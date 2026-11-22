@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -12,12 +13,14 @@ import (
 
 type AppSettings struct {
 	AppDir                                                                                   string
+	AnthropicWorkspaceID                                                                     string
 	DataDir, DrawCLI, ModelsDir, Model, Meter, ReferenceCache, FFmpeg, FFprobe, MediaBackend string
 	Port                                                                                     int
 	DefaultData                                                                              bool
 }
 
 var configuredMediaTools = map[string]string{}
+var anthropicWorkspaceID = regexp.MustCompile(`^wrkspc_[A-Za-z0-9_-]+$`)
 
 func defaultDataDir(home, system string, env func(string) string) string {
 	switch system {
@@ -52,6 +55,7 @@ func loadAppSettings(local, home, system string, env func(string) string) (AppSe
 	data := defaultDataDir(home, system, env)
 	settings := AppSettings{AppDir: filepath.Dir(local), DataDir: data, DrawCLI: "/opt/homebrew/bin/draw-things-cli", ModelsDir: filepath.Join(data, "models"), Model: "juggernaut_xl_v9_lightning_q6p_q8p.ckpt", Meter: filepath.Join(home, "Applications", "Mini Meter.app", "Contents", "MacOS", "MiniMeter"), ReferenceCache: filepath.Join(filepath.Dir(local), "references"), FFmpeg: "ffmpeg", FFprobe: "ffprobe", MediaBackend: "auto", Port: 4492, DefaultData: true}
 	names := map[string]string{"data_dir": "STORYBOARD_DATA_DIR", "port": "STORYBOARD_PORT", "draw_cli": "STORYBOARD_DRAW_CLI", "models_dir": "STORYBOARD_MODELS_DIR", "model": "STORYBOARD_DRAW_MODEL", "meter": "STORYBOARD_METER", "reference_cache": "STORYBOARD_REFERENCE_CACHE", "ffmpeg": "STORYBOARD_FFMPEG", "ffprobe": "STORYBOARD_FFPROBE", "media_backend": "STORYBOARD_MEDIA_BACKEND"}
+	names["anthropic_workspace_id"] = "STORYBOARD_ANTHROPIC_WORKSPACE_ID"
 	values := map[string]json.RawMessage{}
 	if bytes, err := os.ReadFile(local); err == nil {
 		if json.Unmarshal(bytes, &values) != nil || values == nil {
@@ -102,6 +106,11 @@ func loadAppSettings(local, home, system string, env func(string) string) (AppSe
 			if nullJSON(raw) || json.Unmarshal(raw, target) != nil || strings.TrimSpace(*target) == "" {
 				return settings, fmt.Errorf("choose a nonempty value for %s", key)
 			}
+		}
+	}
+	if raw, ok := values["anthropic_workspace_id"]; ok {
+		if json.Unmarshal(raw, &settings.AnthropicWorkspaceID) != nil || !anthropicWorkspaceID.MatchString(settings.AnthropicWorkspaceID) {
+			return settings, fmt.Errorf("copy the wrkspc_ ID from Claude Console for anthropic_workspace_id")
 		}
 	}
 	if filepath.Base(settings.Model) != settings.Model || strings.ContainsAny(settings.Model, "/\\:") {

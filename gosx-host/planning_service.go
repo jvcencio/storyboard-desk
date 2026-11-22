@@ -32,7 +32,11 @@ func (s *ProjectStore) Planning() (*planningService, error) {
 	s.featuresMu.Lock()
 	defer s.featuresMu.Unlock()
 	if s.planner == nil {
-		p, err := newPlanningService(s, newClaudePlanner(), newOpenAIPlanner())
+		var workspaceID string
+		if s.settings != nil {
+			workspaceID = s.settings.AnthropicWorkspaceID
+		}
+		p, err := newPlanningService(s, newClaudePlanner(workspaceID), newOpenAIPlanner())
 		if err != nil {
 			return nil, err
 		}

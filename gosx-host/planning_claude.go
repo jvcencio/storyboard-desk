@@ -23,16 +23,19 @@ type planningResponse struct {
 	Rejected, Received bool
 }
 type planningAPI struct {
-	spec   plannerSpec
-	base   string
-	client *http.Client
-	key    func(context.Context) (string, error)
+	spec        plannerSpec
+	base        string
+	client      *http.Client
+	key         func(context.Context) (string, error)
+	workspaceID string
 }
 
 type claudePlanner struct{ *planningAPI }
 
-func newClaudePlanner() *claudePlanner {
-	return &claudePlanner{newPlanningAPI(claudeSpec, "https://api.anthropic.com/v1/", claudeKey)}
+func newClaudePlanner(workspaceID string) *claudePlanner {
+	api := newPlanningAPI(claudeSpec, "https://api.anthropic.com/v1/", claudeKey)
+	api.workspaceID = workspaceID
+	return &claudePlanner{api}
 }
 func newPlanningAPI(spec plannerSpec, base string, key func(context.Context) (string, error)) *planningAPI {
 	return &planningAPI{spec: spec, base: base, key: key, client: &http.Client{Timeout: 3 * time.Minute, Transport: &http.Transport{Proxy: nil}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
@@ -53,6 +56,9 @@ func (c *planningAPI) call(ctx context.Context, method, path string, body []byte
 	} else {
 		req.Header.Set("x-api-key", key)
 		req.Header.Set("anthropic-version", "2023-06-01")
+		if c.workspaceID != "" {
+			req.Header.Set("anthropic-workspace-id", c.workspaceID)
+		}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.client.Do(req)
@@ -68,6 +74,15 @@ func (c *planningAPI) call(ctx context.Context, method, path string, body []byte
 		switch resp.StatusCode {
 		case 400, 401, 402, 403, 404, 413, 422, 429:
 			receipt.Rejected = true
+		}
+		if c.spec.Name == claudeSpec.Name && resp.StatusCode == http.StatusBadRequest {
+			var detail struct{ Error struct{ Message string } }
+			if json.NewDecoder(io.LimitReader(resp.Body, 16384)).Decode(&detail) == nil && strings.Contains(strings.ToLower(detail.Error.Message), "anthropic-workspace-id") {
+				if c.workspaceID == "" {
+					return fmt.Errorf("this Claude key needs a workspace ID. Set anthropic_workspace_id in settings.local.json and reopen Storyboard Desk")
+				}
+				return fmt.Errorf("Anthropic could not use the configured workspace ID. Check it against the ID in Claude Console")
+			}
 		}
 		return fmt.Errorf("%s returned HTTP %d. Check your API key, billing and model access", c.spec.Name, resp.StatusCode)
 	}

@@ -204,13 +204,32 @@ func TestPlanningRecoveryKeepsUncertainCharge(t *testing.T) {
 type planningTransport func(*http.Request) (*http.Response, error)
 
 func (f planningTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestClaudeConnectionWithoutWorkspaceID(t *testing.T) {
+	c := newClaudePlanner("")
+	c.key = func(context.Context) (string, error) { return "fixture", nil }
+	c.client.Transport = planningTransport(func(r *http.Request) (*http.Response, error) {
+		if _, sent := r.Header[http.CanonicalHeaderKey("anthropic-workspace-id")]; sent {
+			t.Fatal("scoped key received an empty workspace header")
+		}
+		return &http.Response{StatusCode: 400, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"This request must include the anthropic-workspace-id header."}}`))}, nil
+	})
+	if err := c.Check(context.Background()); err == nil || !strings.Contains(err.Error(), "settings.local.json") {
+		t.Fatal("missing workspace instruction on connection check")
+	}
+}
+
 func TestClaudePlanningWireAndCitations(t *testing.T) {
 	checks, posts := 0, 0
-	provider := newClaudePlanner()
+	const workspaceID = "wrkspc_Fixture01"
+	provider := newClaudePlanner(workspaceID)
 	provider.key = func(context.Context) (string, error) { return "fixture-private-key", nil }
 	provider.client.Transport = planningTransport(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Scheme != "https" || r.URL.Host != "api.anthropic.com" || r.Header.Get("x-api-key") != "fixture-private-key" || r.Header.Get("anthropic-version") != "2023-06-01" {
 			t.Fatal("wrong host or auth")
+		}
+		if r.Header.Get("anthropic-workspace-id") != workspaceID {
+			t.Fatal("missing Claude workspace on a planning request")
 		}
 		var result any = map[string]string{"id": planningModel}
 		if r.URL.Path == "/v1/models/"+planningModel && r.Method == "GET" {
