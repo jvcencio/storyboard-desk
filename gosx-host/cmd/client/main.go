@@ -9,6 +9,8 @@ import (
 )
 
 func main() {
+	os.Unsetenv("ANTHROPIC_API_KEY")
+	os.Unsetenv("OPENAI_API_KEY")
 	dir, err := os.Getwd()
 	if err == nil {
 		err = clientbuild.Build(dir)

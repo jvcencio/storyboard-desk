@@ -23,6 +23,7 @@ const maxProjectBytes = 64 << 20
 var ErrRevision = errors.New("project changed; reload before saving")
 var ErrNotFound = errors.New("project or shot not found")
 var errNoProjectChange = errors.New("project already contains this operation")
+var errProjectStoreOwned = errors.New("another Storyboard Desk process owns this data directory")
 
 // ProjectDocument retains all fields, including data owned by unported workflows.
 type ProjectDocument map[string]json.RawMessage
@@ -41,6 +42,7 @@ type ProjectStore struct {
 	settings    *AppSettings
 	cloud       *CloudService
 	drawing     *DrawingService
+	planner     *planningService
 	mu          sync.Mutex
 	root        *os.Root
 	path        string
@@ -117,7 +119,7 @@ func OpenProjectStore(path string, create bool) (*ProjectStore, error) {
 		return nil, err
 	}
 	if err = lockStorage(s.owner); err != nil {
-		return nil, fmt.Errorf("another Storyboard Desk process owns this data directory: %w", err)
+		return nil, fmt.Errorf("%w: %w", errProjectStoreOwned, err)
 	}
 	if err = s.check(); err != nil {
 		return nil, err
@@ -145,7 +147,11 @@ func OpenProjectStore(path string, create bool) (*ProjectStore, error) {
 func (s *ProjectStore) Close() error {
 	s.featuresMu.Lock()
 	drawing := s.drawing
+	planner := s.planner
 	s.featuresMu.Unlock()
+	if planner != nil {
+		planner.close()
+	}
 	if drawing != nil {
 		drawing.Close()
 	}
@@ -442,6 +448,12 @@ func (s *ProjectStore) mutate(id string, revision int, edit func(ProjectDocument
 }
 
 func (s *ProjectStore) mutateChecked(id string, check, edit func(ProjectDocument) error) (ProjectDocument, error) {
+	return s.changeDocument(id, true, check, edit)
+}
+
+// Planning receipts share the project's atomic file. A worker updating a receipt
+// must not invalidate a shot editor or advance the creative revision of its input.
+func (s *ProjectStore) changeDocument(id string, creative bool, check, edit func(ProjectDocument) error) (ProjectDocument, error) {
 	s.workflowMu.RLock()
 	defer s.workflowMu.RUnlock()
 	s.mu.Lock()
@@ -450,8 +462,10 @@ func (s *ProjectStore) mutateChecked(id string, check, edit func(ProjectDocument
 	if err != nil {
 		return nil, err
 	}
-	if err = check(p); err != nil {
-		return nil, err
+	if check != nil {
+		if err = check(p); err != nil {
+			return nil, err
+		}
 	}
 	revision := documentRevision(p)
 	if err = edit(p); errors.Is(err, errNoProjectChange) {
@@ -459,10 +473,12 @@ func (s *ProjectStore) mutateChecked(id string, check, edit func(ProjectDocument
 	} else if err != nil {
 		return nil, err
 	}
-	if revision == int(^uint(0)>>1) {
-		return nil, fmt.Errorf("project revision overflow")
+	if creative {
+		if revision == int(^uint(0)>>1) {
+			return nil, fmt.Errorf("project revision overflow")
+		}
+		p["revision"] = rawValue(revision + 1)
 	}
-	p["revision"] = rawValue(revision + 1)
 	p["updated_at"] = rawValue(time.Now().UTC().Format(time.RFC3339Nano))
 	// These values are recalculated by Python on load, not authoritative state.
 	delete(p, "music_timing")

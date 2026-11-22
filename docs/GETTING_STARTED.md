@@ -1,5 +1,29 @@
 # First session in Storyboard Desk
 
+## Plan a song on Mac
+
+1. Double-click **Start Christmas Song Pilot.command** in the repository to reopen your song. For a new song, enter its title, starting idea and any lyrics under **Start a song**. Use **A new story → Start song planning** for additional songs. In **Creator notes**, save an idea and choose **Use as direction** to include it as the accepted concept in future requests.
+2. Create an API key in the Anthropic workspace you want billed. Copy it for the next step. [Anthropic Console keys](https://platform.claude.com/settings/keys)
+3. Double-click **Set Up Claude Key.command**. Paste the key at the hidden password prompt, press Return and repeat if prompted. The script saves a generic password named **Storyboard Desk Claude** with account **StoryboardDesk** in your default Mac keychain. Run the same script to replace the key.
+4. In **Song planning → Claude & allowance**, choose **Check Claude connection**. This reads the key and looks up the model. Song text is sent only when you authorize a task. A 401 usually means you need a fresh key. For a 403 or 404, check the key's workspace and model access.
+5. Choose **Save allowance** to authorize a total planning allowance for this song. The initial balance is zero and the form suggests $5. In **Ask Claude**, choose **Explore concepts**, enter a request, check **Authorize this paid planning request**, and select **Send to Claude**. Other projects stay available while it runs.
+6. Review the options, select a direction and choose **Apply selected items**. Then request a treatment or shot outline. Select only the edits you want. The app prompts you to review an older proposal against the current song. **Research references** allows one web search and requires sources cited by the provider. Web search must be enabled in your Anthropic workspace. [Web search setup](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool)
+
+To connect OpenAI, create a key for the API project you want billed and double-click **Set Up OpenAI Key.command**. Paste at the hidden prompt. In **Song planning**, select **OpenAI** above the task and choose **Check OpenAI connection**. You can switch providers between research, treatment and shot-design requests. The keychain items are separate. [OpenAI project keys](https://platform.openai.com/api-keys)
+
+Each song starts with a shared planning allowance of $0. Sending a task reserves an amount against that allowance. A completed receipt replaces the reservation with an estimate from reported token usage and search calls. Each provider supplies the final bill. Missing usage keeps the reservation. Check provider activity after an interrupted submission. OpenRouter media generation has its own allowance.
+
+| Provider and model | Writing reservation | Research reservation |
+| --- | ---: | ---: |
+| Anthropic Messages · `claude-sonnet-4-6` | $0.32 | $3.40 |
+| OpenAI Responses · `gpt-5.4-mini-2026-03-17` | $0.09 | $0.45 |
+
+Both integrations cap output at 3,000 tokens. Claude estimates use $3 per million input tokens and $15 per million output tokens. OpenAI estimates use $0.75 per million input tokens, $0.075 for cached input and $4.50 for output. Both include $0.01 per web search. OpenAI requests use standard processing and disable response storage. [Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing) · [OpenAI model rates](https://developers.openai.com/api/docs/models/gpt-5.4-mini) · [OpenAI tool pricing](https://developers.openai.com/api/docs/pricing)
+
+The pilot stores projects in `~/Library/Application Support/Storyboard Desk Christmas Pilot`. Quit with Control-C in the pilot launcher. To carry everything to another folder or Mac, close the app and copy the entire pilot data folder to a new location. The app holds a single-writer lock. Each project's `project.json` contains its conversation, accepted choices, retrieved citations, task receipts and revision. A review ZIP includes that record and selected media. Template import creates new identities. Restore the full folder to resume a film with its original media and IDs. Configure the key separately on each machine.
+
+For a foreground server on another platform, set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in the server environment. The server removes these keys from the environment before launching the editor or media tools.
+
 ## Learn the board without an API key
 
 Build with `go -C gosx-host run ./cmd/package`, then use **Start Storyboard Desk**. Windows opens GoSX natively; Mac/Linux use the GoSX browser workspace. Existing projects appear from the configured data folder. For a new workspace, create a project or import the reusable template. Pick a shot and edit **Purpose**, **Composition**, **Action** and **Camera**. Save it, then insert a shot before or after it. Shot identity stays stable when reordering.

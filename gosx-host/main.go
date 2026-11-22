@@ -66,6 +66,7 @@ func run() error {
 	flag.Bool("workspace", false, "select the GoSX workspace (the default)")
 	native := flag.Bool("native", runtime.GOOS == "windows", "open a native window (default on Windows)")
 	browser := flag.Bool("browser", false, "open the GoSX workspace in a browser")
+	songPlanning := flag.Bool("song-planning", false, "open the song planning workspace")
 	noOpen := flag.Bool("no-open", false, "print the address without opening a browser or window")
 	background := flag.Bool("background", false, "start or reuse a detached Go workspace and print startup JSON")
 	port := flag.Int("port", -1, "workspace port (0 chooses an available loopback port)")
@@ -176,6 +177,10 @@ func run() error {
 		return launchBackground(data, initialize, selectedPort, *settingsFile, !*noOpen)
 	}
 	runtimeGenerationKey = strings.TrimSpace(os.Getenv("OPENROUTER_API_KEY"))
+	runtimeClaudeKey = strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY"))
+	runtimeOpenAIKey = strings.TrimSpace(os.Getenv("OPENAI_API_KEY"))
+	os.Unsetenv("ANTHROPIC_API_KEY")
+	os.Unsetenv("OPENAI_API_KEY")
 	if *askKey {
 		runtimeGenerationKey, err = askGenerationKey()
 		if err != nil {
@@ -188,7 +193,7 @@ func run() error {
 		*noOpen = true
 	}
 	useNative := *native && !*browser && !*editor && (!*noOpen || explicit["native"])
-	return startWorkspace(data, initialize, selectedPort, !*noOpen, useNative, config)
+	return startWorkspace(data, initialize, selectedPort, !*noOpen, useNative, *songPlanning, config)
 }
 
 func main() {

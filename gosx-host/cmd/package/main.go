@@ -190,6 +190,8 @@ func contains(items []string, value string) bool {
 	return false
 }
 func main() {
+	os.Unsetenv("ANTHROPIC_API_KEY")
+	os.Unsetenv("OPENAI_API_KEY")
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

@@ -34,6 +34,8 @@ For an on-demand launcher such as Mini Meter, run `./build/gosx/storyboard-desk-
 
 ## First useful session
 
+For the Christmas-song pilot on Mac, open **Start Christmas Song Pilot.command**. Each song's **Song planning** tab saves creator notes, conversations, cited research and the decisions you apply to its storyboard. Choose Claude or OpenAI for each task. Both draw on the song’s planning allowance and bill through your own API accounts. [Mac key setup and first planning task](docs/GETTING_STARTED.md#plan-a-song-on-mac)
+
 The Go workspace starts empty. Create a project, edit its direction, import an image or clip, and compare takes. For a blank three-shot episode, import [the reusable project template](templates/storyboard-project-template.json).
 
 For a music video:

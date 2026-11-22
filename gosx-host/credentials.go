@@ -15,6 +15,32 @@ import (
 )
 
 var runtimeGenerationKey string
+var runtimeClaudeKey string
+var runtimeOpenAIKey string
+
+const claudeKeychainService = "Storyboard Desk Claude"
+
+func claudeKey(ctx context.Context) (string, error) {
+	return planningKey(ctx, runtimeClaudeKey, claudeKeychainService, "Claude", "ANTHROPIC_API_KEY")
+}
+func openAIKey(ctx context.Context) (string, error) {
+	return planningKey(ctx, runtimeOpenAIKey, "Storyboard Desk OpenAI", "OpenAI", "OPENAI_API_KEY")
+}
+func planningKey(ctx context.Context, envKey, service, label, variable string) (string, error) {
+	if envKey != "" {
+		return envKey, nil
+	}
+	if runtime.GOOS == "darwin" {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "/usr/bin/security", "find-generic-password", "-s", service, "-a", "StoryboardDesk", "-w")
+		cmd.Env = childEnvironment()
+		if out, err := cmd.Output(); err == nil && strings.TrimSpace(string(out)) != "" {
+			return strings.TrimSpace(string(out)), nil
+		}
+	}
+	return "", fmt.Errorf("add a key using Set Up %s Key.command on Mac, or start the server with %s", label, variable)
+}
 
 func generationKey() (string, error) {
 	if runtimeGenerationKey != "" {
@@ -69,7 +95,7 @@ func askGenerationKey() (string, error) {
 func childEnvironment() []string {
 	env := []string{}
 	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, "OPENROUTER_API_KEY=") {
+		if !strings.HasPrefix(entry, "OPENROUTER_API_KEY=") && !strings.HasPrefix(entry, "ANTHROPIC_API_KEY=") && !strings.HasPrefix(entry, "OPENAI_API_KEY=") {
 			env = append(env, entry)
 		}
 	}

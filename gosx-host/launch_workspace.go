@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -18,7 +19,7 @@ import (
 	"m31labs.dev/gosx/desktop"
 )
 
-func serveWorkspace(store *ProjectStore, port int, open, native bool, label string) error {
+func serveWorkspace(store *ProjectStore, port int, open, native, planning bool, label string) error {
 	if _, err := editorManifest(); err != nil {
 		return err
 	}
@@ -35,6 +36,9 @@ func serveWorkspace(store *ProjectStore, port int, open, native bool, label stri
 	}
 	defer listener.Close()
 	target := "http://" + listener.Addr().String() + "/"
+	if planning {
+		target += "?view=planning"
+	}
 	fmt.Printf("%s: %s\n", label, target)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -105,13 +109,36 @@ func openWorkspaceBrowser(target string) error {
 	go command.Wait()
 	return nil
 }
-func startWorkspace(data string, initialize bool, port int, open, native bool, config AppSettings) error {
+func startWorkspace(data string, initialize bool, port int, open, native, planning bool, config AppSettings) error {
 	store, err := OpenProjectStore(data, initialize)
 	if err != nil {
+		if planning && !native && port > 0 && errors.Is(err, errProjectStoreOwned) {
+			path, pathErr := filepath.EvalSymlinks(data)
+			if pathErr != nil {
+				return err
+			}
+			path, pathErr = filepath.Abs(path)
+			if pathErr != nil {
+				return err
+			}
+			target := fmt.Sprintf("http://127.0.0.1:%d/", port)
+			ready, checkErr := backgroundReady(target, storageIdentity(path))
+			if checkErr != nil {
+				return checkErr
+			}
+			if ready {
+				target += "?view=planning"
+				fmt.Println("Song planning is already open at", target)
+				if open {
+					return openWorkspaceBrowser(target)
+				}
+				return nil
+			}
+		}
 		return err
 	}
 	defer store.Close()
 	store.settings = &config
 	configuredMediaTools = map[string]string{"ffmpeg": config.FFmpeg, "ffprobe": config.FFprobe, "backend": config.MediaBackend, "app_root": config.AppDir}
-	return serveWorkspace(store, port, open, native, "GoSX workspace")
+	return serveWorkspace(store, port, open, native, planning, "GoSX workspace")
 }

@@ -19,7 +19,21 @@ type workspaceClient struct {
 func (ui *workspaceClient) mount() {
 	ctx, cancel := context.WithCancel(context.Background())
 	ui.cancel = cancel
-	ui.disposers = append(ui.disposers, mountFormState(ctx, ui.doc).Dispose, mountCapabilities(ctx, ui.doc).Dispose)
+	forms := mountFormState(ctx, ui.doc)
+	ui.disposers = append(ui.disposers, forms.Dispose, mountCapabilities(ctx, ui.doc).Dispose)
+	if pending := query(ui.doc, "[data-planning-events]"); pending.Truthy() && js.Global().Get("EventSource").Type() == js.TypeFunction {
+		scope := newEventScope(ctx)
+		stream := js.Global().Get("EventSource").New(attr(pending, "data-planning-events"))
+		scope.on(stream, "settled", func(js.Value) {
+			stream.Call("close")
+			if len(forms.dirty) == 0 {
+				js.Global().Get("location").Call("reload")
+				return
+			}
+			setText(pending, "Task finished. Save your draft, then refresh to see the result.")
+		})
+		ui.disposers = append(ui.disposers, func() { stream.Call("close"); scope.Dispose() })
+	}
 	if room := query(ui.doc, "[data-room-events]"); room.Truthy() {
 		ui.disposers = append(ui.disposers, mountRoom(ctx, room))
 	}

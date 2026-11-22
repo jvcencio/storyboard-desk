@@ -43,6 +43,10 @@ type workspacePage struct {
 	submission                                          action.View
 	nativeSave                                          bool
 	shared                                              bool
+	planning                                            songPlanning
+	backend                                             plannerSpec
+	planningVerified                                    bool
+	planningError, planningToken                        string
 }
 
 func el(tag string, children ...any) gosx.Node { return gosx.El(tag, children...) }
@@ -129,6 +133,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspaceHeaders(rw, "'self'")
+	if r.Method == "GET" && r.URL.Path == "/planning-events" {
+		h.planningEvents(rw, r)
+		return
+	}
 	if (r.Method == "GET" || r.Method == "HEAD") && strings.HasPrefix(r.URL.Path, "/client/assets/") {
 		h.clientAsset(rw, r)
 		return
@@ -211,7 +219,7 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 	var updated ProjectDocument
 	if r.URL.Path == "/create" {
-		raw := ProjectDocument{"title": rawValue(values.Get("title")), "brief": rawValue(values.Get("brief")), "aspect": rawValue(values.Get("aspect")), "music_video": rawValue(values.Get("music_video") == "true"), "shots": rawValue([]ProjectDocument{{"title": rawValue("The opening"), "purpose": rawValue("Establish the story.")}})}
+		raw := ProjectDocument{"title": rawValue(values.Get("title")), "brief": rawValue(values.Get("brief")), "lyrics": rawValue(values.Get("lyrics")), "aspect": rawValue(values.Get("aspect")), "music_video": rawValue(values.Get("music_video") == "true" || values.Get("start") == "planning"), "shots": rawValue([]ProjectDocument{{"title": rawValue("The opening"), "purpose": rawValue("Establish the story.")}})}
 		if values.Get("template") != "" {
 			raw, err = decodeDocument(values.Get("template"))
 			if err == nil && shotText(raw, "template_kind") != "storyboard-project-v1" {
@@ -226,6 +234,8 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		rev, err = strconv.Atoi(values.Get("revision"))
 		if err == nil {
 			switch r.URL.Path {
+			case "/planning-check", "/planning-budget", "/planning-note", "/planning-decide", "/planning-send", "/planning-apply", "/planning-stop", "/planning-reconcile":
+				err = h.planningCommand(r, id, rev)
 			case "/download":
 				err = h.downloadSaved(rw, r, id, values)
 				if err == nil {
@@ -285,7 +295,7 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 				if err == nil {
 					return
 				}
-			case "/cloud-connect", "/cloud-allowance", "/cloud-brief", "/cloud-approve-brief", "/cloud-submit", "/cloud-resume":
+			case "/cloud-connect", "/cloud-allowance", "/cloud-brief", "/cloud-approve-brief", "/cloud-submit", "/cloud-resume", "/cloud-reconcile":
 				updated, err = h.cloudCommand(rw, r, id, rev, values)
 			case "/music-cue", "/section-save", "/section-split", "/coverage-add", "/coverage-edit", "/section-edit", "/section-undo", "/section-reel", "/section-export":
 				var rel string
@@ -356,6 +366,9 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		q.Set("project", id)
 		q.Set("shot", sid)
 		q.Set("view", view)
+		if values.Get("planner") == openAISpec.Name {
+			q.Set("planner", openAISpec.Name)
+		}
 		r.URL.RawQuery = q.Encode()
 		h.render(rw, r, status, formFailure(r.URL.Path, formValues(values), err))
 		return
@@ -365,12 +378,30 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/create" {
 		view = "board"
+		if values.Get("start") == "planning" && values.Get("template") == "" {
+			view = "planning"
+		}
 		sid = ""
 	}
 	// Keep a root redirect for original form clients; richer navigation supplies view.
 	target := "/"
 	if values.Has("view") {
 		target = pageURL(id, view, sid, values.Get("scene_filter"))
+	}
+	if strings.HasPrefix(r.URL.Path, "/planning-") {
+		if values.Has("view") && values.Get("planner") == openAISpec.Name {
+			target += "&planner=" + openAISpec.Name
+		}
+		switch r.URL.Path {
+		case "/planning-budget", "/planning-check":
+			target += "#planning-settings"
+		case "/planning-send", "/planning-stop", "/planning-reconcile", "/planning-apply":
+			target += "#planning-activity"
+		case "/planning-note":
+			target += "#planning-notes"
+		case "/planning-decide":
+			target += "#planning-direction"
+		}
 	}
 	http.Redirect(rw, r, target, 303)
 }
@@ -402,6 +433,10 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 		projects: projects, project: project.document, shots: project.shots, csrf: h.csrf,
 		view: query.Get("view"), scene: query.Get("scene"), message: submission.Message(), submission: submission}
 	w.promptProvider = query.Get("provider")
+	w.backend, _ = choosePlanner(query.Get("planner"))
+	if w.backend.Name == "" {
+		w.backend = claudeSpec
+	}
 	if !containsField([]string{"grok", "flow", "gemini", "other"}, w.promptProvider) {
 		w.promptProvider = "grok"
 	}
@@ -422,7 +457,11 @@ func (w workspacePage) render() gosx.Node {
 		if shotText(p, "id") == shotText(w.project, "id") {
 			class += " active"
 		}
-		nav = append(nav, link(shotText(p, "title"), pageURL(shotText(p, "id"), "board", "", ""), class))
+		view := "board"
+		if w.view == "planning" {
+			view = "planning"
+		}
+		nav = append(nav, link(shotText(p, "title"), pageURL(shotText(p, "id"), view, "", ""), class))
 	}
 	sidebar := cls("aside", "sidebar", link("▤  STORYBOARD DESK", "/", "brand"), cls("p", "eyebrow", txt("YOUR PROJECTS")), el("nav", attrs("aria-label", "Projects"), fragment(nav...)), link("＋ New project", "#new-project", "button secondary"), cls("p", "local-status", txt("● Saved on your computer")))
 	saveStatus := "Saved locally"
@@ -434,7 +473,7 @@ func (w workspacePage) render() gosx.Node {
 		main = append(main, cls("div", "error", attrs("role", "alert"), txt(w.message+". Your submitted values remain below.")))
 	}
 	if w.project == nil {
-		main = append(main, cls("section", "paper welcome", cls("p", "eyebrow", txt("FROM AN IDEA TO A SEQUENCE")), el("h1", txt("A place for your next story.")), el("p", txt("Plan the shots, collect takes and shape the sequence."))))
+		main = append(main, cls("section", "paper welcome", cls("p", "eyebrow", txt("FROM AN IDEA TO A SEQUENCE")), el("h1", txt("A place for your next story.")), el("p", txt("Plan the shots, collect takes and shape the sequence."))), w.songKickoff())
 	} else {
 		seconds := 0.0
 		for _, s := range w.shots {
@@ -442,12 +481,15 @@ func (w workspacePage) render() gosx.Node {
 		}
 		heading := cls("section", "project-heading", cls("p", "eyebrow", txt("FROM AN IDEA TO A SEQUENCE")), el("h1", txt(shotText(w.project, "title"))), el("p", txt(shotText(w.project, "brief"))))
 		stats := fmt.Sprintf("%d shots · %.1f seconds · %s · revision %d", len(w.shots), seconds, shotText(w.project, "aspect"), documentRevision(w.project))
-		main = append(main, heading, cls("div", "project-bar", txt(stats)))
-		export := w.controls("/export")
-		export = append(export, button("Export review package ↓"))
-		main = append(main, el("form", export...))
+		main = append(main, heading)
+		if w.view != "planning" {
+			main = append(main, cls("div", "project-bar", txt(stats)))
+			export := w.controls("/export")
+			export = append(export, button("Export review package ↓"))
+			main = append(main, el("form", export...))
+		}
 		tabs := []any{}
-		for _, tab := range [][2]string{{"episode", "Episode map"}, {"board", "Storyboard"}, {"review", "Review sequence"}, {"library", "Media Library"}, {"generate", "Generate"}, {"music", "Music & lyrics"}, {"sections", "Song sections"}, {"direction", "Brief & appearance"}, {"references", "References"}, {"handoff", "Plans & handoffs"}, {"exports", "Exports"}} {
+		for _, tab := range [][2]string{{"board", "Storyboard"}, {"planning", "Song planning"}, {"episode", "Episode map"}, {"review", "Review sequence"}, {"library", "Media Library"}, {"generate", "Generate"}, {"music", "Music & lyrics"}, {"sections", "Song sections"}, {"direction", "Brief & appearance"}, {"references", "References"}, {"handoff", "Plans & handoffs"}, {"exports", "Exports"}} {
 			class := "tab"
 			if w.view == tab[0] {
 				class += " active"
@@ -456,6 +498,8 @@ func (w workspacePage) render() gosx.Node {
 		}
 		main = append(main, cls("nav", "tabs", attrs("aria-label", "Workspace views"), fragment(tabs...)))
 		switch w.view {
+		case "planning":
+			main = append(main, w.planningWorkspace())
 		case "exports":
 			main = append(main, w.exports())
 		case "review":
@@ -485,7 +529,9 @@ func (w workspacePage) render() gosx.Node {
 }
 
 func (w workspacePage) createForm() gosx.Node {
-	children := []any{w.formAttrs("/create"), hidden("csrf", w.csrf), hidden("view", "board"), w.field("/create", "Project title", "title", "", "text"), w.field("/create", "Your idea", "brief", "", "textarea"), w.selectField("/create", "Format", "aspect", "9:16", []string{"9:16", "16:9", "1:1"}), w.field("/create", "Music video", "music_video", "false", "checkbox"), button("Create storyboard"), el("details", el("summary", txt("Start from a template")), jsonFileField("template"), w.field("/create", "Project template JSON", "template", "", "textarea"), el("p", attrs("class", "fine"), txt("A template creates a new project with fresh shot identities and no media or approvals.")))}
+	children := []any{w.formAttrs("/create"), hidden("csrf", w.csrf), hidden("view", "board"), w.field("/create", "Project title", "title", "", "text"), w.field("/create", "Your idea", "brief", "", "textarea"), w.selectField("/create", "Format", "aspect", "9:16", []string{"9:16", "16:9", "1:1"}), w.field("/create", "Music video", "music_video", "false", "checkbox"),
+		cls("div", "button-row", button("Create storyboard"), el("button", attrs("type", "submit", "name", "start", "value", "planning", "class", "button secondary"), txt("Start song planning"))),
+		el("details", el("summary", txt("Start from a template")), jsonFileField("template"), w.field("/create", "Project template JSON", "template", "", "textarea"), el("p", attrs("class", "fine"), txt("A template creates a new project with fresh shot identities and no media or approvals.")))}
 	return cls("details", "paper new-project", attrs("id", "new-project"), el("summary", txt("＋ A new story")), el("form", children...))
 }
 

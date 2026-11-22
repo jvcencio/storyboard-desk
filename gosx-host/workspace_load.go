@@ -41,6 +41,25 @@ func (h *workspaceHandler) loadPageFeatures(w *workspacePage) {
 	}
 	id := shotText(w.project, "id")
 	switch w.view {
+	case "planning":
+		service, err := h.store.Planning()
+		if err == nil {
+			// Initializing the service may have recovered a previous session.
+			var p ProjectDocument
+			p, err = h.store.Load(id)
+			if err == nil {
+				w.project = p
+				w.planning, err = readPlanning(p)
+			}
+			w.planningVerified = service.providers[w.backend.Name].verified.Load()
+			w.planningError = service.saveError(id)
+		}
+		if err == nil {
+			w.planningToken, err = newStorageID()
+		}
+		if err != nil {
+			w.planningError = err.Error()
+		}
 	case "exports":
 		files, err := h.store.Exports(id)
 		if err != nil {

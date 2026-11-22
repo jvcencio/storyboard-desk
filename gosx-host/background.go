@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -51,7 +52,7 @@ func launchBackground(data string, initialize bool, port int, settings string, o
 	if err != nil {
 		// A concurrent background launch may own storage before its HTTP server
 		// is ready. Join the launch lock below before deciding whether to reuse.
-		if !strings.Contains(err.Error(), "another Storyboard Desk process owns this data directory") {
+		if !errors.Is(err, errProjectStoreOwned) {
 			return err
 		}
 		resolved, e := filepath.EvalSymlinks(data)

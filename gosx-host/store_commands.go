@@ -340,40 +340,45 @@ func editShot(shotID string, patch ProjectDocument) func(ProjectDocument) error 
 }
 
 func (s *ProjectStore) Insert(id, anchor, position string, revision int) (ProjectDocument, error) {
-	if position != "before" && position != "after" {
-		return nil, fmt.Errorf("choose before or after")
-	}
 	return s.mutate(id, revision, func(p ProjectDocument) error {
-		shots, err := documentShots(p)
-		if err != nil {
-			return err
-		}
-		if len(shots) >= maxShots {
-			return fmt.Errorf("a storyboard supports at most %d shots", maxShots)
-		}
-		for i, shot := range shots {
-			if shotText(shot, "id") != anchor {
-				continue
-			}
-			var music bool
-			_ = json.Unmarshal(p["music_video"], &music)
-			draft, err := newDraftShot("A new beat", shotText(shot, "scene"), music)
-			if err != nil {
-				return err
-			}
-			draft["story_status"] = rawValue("proposed")
-			if position == "after" {
-				i++
-			}
-			shots = append(shots, nil)
-			copy(shots[i+1:], shots[i:])
-			shots[i] = draft
-			stripDerivedShots(shots)
-			p["shots"] = rawValue(shots)
-			return nil
-		}
-		return ErrNotFound
+		_, err := insertDraftShot(p, anchor, position)
+		return err
 	})
+}
+
+func insertDraftShot(p ProjectDocument, anchor, position string) (string, error) {
+	if position != "before" && position != "after" {
+		return "", fmt.Errorf("choose before or after")
+	}
+	shots, err := documentShots(p)
+	if err != nil {
+		return "", err
+	}
+	if len(shots) >= maxShots {
+		return "", fmt.Errorf("a storyboard supports at most %d shots", maxShots)
+	}
+	for i, shot := range shots {
+		if shotText(shot, "id") != anchor {
+			continue
+		}
+		var music bool
+		_ = json.Unmarshal(p["music_video"], &music)
+		draft, err := newDraftShot("A new beat", shotText(shot, "scene"), music)
+		if err != nil {
+			return "", err
+		}
+		draft["story_status"] = rawValue("proposed")
+		if position == "after" {
+			i++
+		}
+		shots = append(shots, nil)
+		copy(shots[i+1:], shots[i:])
+		shots[i] = draft
+		stripDerivedShots(shots)
+		p["shots"] = rawValue(shots)
+		return shotText(draft, "id"), nil
+	}
+	return "", ErrNotFound
 }
 
 func (s *ProjectStore) Reorder(id string, revision int, order []string) (ProjectDocument, error) {
