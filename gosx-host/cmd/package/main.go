@@ -125,7 +125,7 @@ func run() error {
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	env := []string{}
 	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, "GOOS=") && !strings.HasPrefix(entry, "GOARCH=") && !strings.HasPrefix(entry, "CGO_ENABLED=") && !strings.HasPrefix(entry, "OPENROUTER_API_KEY=") {
+		if !strings.HasPrefix(entry, "GOOS=") && !strings.HasPrefix(entry, "GOARCH=") && !strings.HasPrefix(entry, "CGO_ENABLED=") && !strings.HasPrefix(entry, "FAL_KEY=") && !strings.HasPrefix(entry, "OPENROUTER_API_KEY=") {
 			env = append(env, entry)
 		}
 	}
@@ -169,11 +169,11 @@ func run() error {
 				}
 			}
 		}
-		script := "#!/bin/sh\nexec \"$(dirname \"$0\")/storyboard-desk-go\" -native \"$@\"\n"
+		script := "#!/bin/sh\nexport PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\"\nexec \"$(dirname \"$0\")/storyboard-desk-go\" -native \"$@\"\n"
 		if err = os.WriteFile(filepath.Join(macos, "start-workspace"), []byte(script), 0755); err != nil {
 			return err
 		}
-		plist := `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.gosx.storyboarddesk</string><key>CFBundleName</key><string>Storyboard Desk</string><key>CFBundleExecutable</key><string>start-workspace</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>0.12.0</string><key>LSMinimumSystemVersion</key><string>13.0</string><key>NSHighResolutionCapable</key><true/><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>`
+		plist := `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.gosx.storyboarddesk</string><key>CFBundleName</key><string>Storyboard Desk</string><key>CFBundleExecutable</key><string>start-workspace</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>0.12.0</string><key>LSMinimumSystemVersion</key><string>13.0</string><key>NSMicrophoneUsageDescription</key><string>Record your dialogue as a take in the current Storyboard Desk scene.</string><key>NSHighResolutionCapable</key><true/><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>`
 		if err = os.WriteFile(filepath.Join(bundle, "Info.plist"), []byte(plist), 0644); err != nil {
 			return err
 		}

@@ -14,6 +14,7 @@ import (
 	"time"
 )
 
+var runtimeFalKey string
 var runtimeGenerationKey string
 var runtimeClaudeKey string
 var runtimeOpenAIKey string
@@ -57,6 +58,9 @@ func generationKey() (string, error) {
 			return strings.TrimSpace(string(out)), nil
 		}
 	}
+	if runtime.GOOS == "darwin" && os.Getenv("STORYBOARD_OPENROUTER_KEYCHAIN_SERVICE") == "" {
+		return planningKey(context.Background(), "", "Storyboard Desk OpenRouter", "OpenRouter", "OPENROUTER_API_KEY")
+	}
 	return "", fmt.Errorf("start with -ask-openrouter-key or set OPENROUTER_API_KEY in the server environment")
 }
 func askGenerationKey() (string, error) {
@@ -95,7 +99,7 @@ func askGenerationKey() (string, error) {
 func childEnvironment() []string {
 	env := []string{}
 	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, "OPENROUTER_API_KEY=") && !strings.HasPrefix(entry, "ANTHROPIC_API_KEY=") && !strings.HasPrefix(entry, "OPENAI_API_KEY=") {
+		if !strings.HasPrefix(entry, "FAL_KEY=") && !strings.HasPrefix(entry, "OPENROUTER_API_KEY=") && !strings.HasPrefix(entry, "ANTHROPIC_API_KEY=") && !strings.HasPrefix(entry, "OPENAI_API_KEY=") {
 			env = append(env, entry)
 		}
 	}

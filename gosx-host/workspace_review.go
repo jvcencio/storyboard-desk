@@ -22,10 +22,27 @@ func (w workspacePage) review() gosx.Node {
 			}
 			preview = w.reviewPreview(a)
 		}
-		rows = append(rows, cls("article", "review-shot", attrs("data-review-shot", "true", "data-duration", fmt.Sprint(number(s, "duration")), "data-song-start", fmt.Sprint(elapsed), "data-start", fmt.Sprint(number(a, "in_seconds")), "data-available", fmt.Sprint(available), "data-kind", kind), el("h2", txt(shotText(s, "title"))), preview, el("p", txt(shotText(s, "purpose"))), link("Choose a take ↗", w.href("library", shotText(s, "id")), "button secondary")))
+		start, sceneSrc := elapsed, ""
+		if audioFirst(w.project) {
+			timing := timingForScene(w.project, s)
+			master := lockedPerformance(w.project, s, timing)
+			if master != nil {
+				start = timing.start
+				sceneSrc = mediaURL(shotText(w.project, "id"), shotText(master, "path"))
+				if a == nil {
+					kind = "audio"
+					preview = cls("div", "review-gap", el("p", txt(shotText(s, "dialogue"))), el("p", txt("Picture pending")))
+				}
+			}
+		}
+		rows = append(rows, cls("article", "review-shot", attrs("data-review-shot", "true", "data-scene-src", sceneSrc, "data-duration", fmt.Sprint(number(s, "duration")), "data-song-start", fmt.Sprint(start), "data-start", fmt.Sprint(number(a, "in_seconds")), "data-available", fmt.Sprint(available), "data-kind", kind), el("h2", txt(shotText(s, "title"))), preview, el("p", txt(shotText(s, "purpose"))), link("Choose a take ↗", w.href("library", shotText(s, "id")), "button secondary")))
 		elapsed += number(s, "duration")
 	}
-	return w.sequenceReview("Review the selected sequence", "Playback follows storyboard order and target durations, stops at missing footage, and never stretches a source take. Clips are muted; the original song supplies music.", rows)
+	description := "Playback follows storyboard order and target durations, stops at missing footage, and never stretches a source take. Clips are muted; the original song supplies music."
+	if audioFirst(w.project) {
+		description = "Hear the locked scene performance across storyboard cuts. Shots awaiting picture show the script. Playback pauses at a scene awaiting audio approval."
+	}
+	return w.sequenceReview("Review the selected sequence", description, rows)
 }
 func (w workspacePage) reviewPreview(a ProjectDocument) gosx.Node {
 	if shotText(a, "kind") == "clip" {
@@ -35,7 +52,9 @@ func (w workspacePage) reviewPreview(a ProjectDocument) gosx.Node {
 }
 func (w workspacePage) sequenceReview(title, description string, rows []any) gosx.Node {
 	content := []any{attrs("data-review", "true"), el("h2", txt(title)), el("p", txt(description)), el("div", attrs("class", "button-row"), el("button", attrs("type", "button", "data-review-prev", "true"), txt("← Previous")), el("button", attrs("type", "button", "data-review-play", "true"), txt("Play / pause")), el("button", attrs("type", "button", "data-review-next", "true"), txt("Next →"))), el("p", attrs("role", "status", "data-review-status", "true"), txt("Ready to review"))}
-	if track := object(w.project, "soundtrack"); track != nil && boolean(w.project, "music_video") {
+	if audioFirst(w.project) {
+		content = append(content, el("audio", attrs("data-review-audio", "true", "data-scene-master", "true", "preload", "metadata")))
+	} else if track := object(w.project, "soundtrack"); track != nil && boolean(w.project, "music_video") {
 		content = append(content, el("audio", attrs("data-review-audio", "true", "preload", "metadata", "src", mediaURL(shotText(w.project, "id"), shotText(track, "path")))))
 	}
 	content = append(content, fragment(rows...))

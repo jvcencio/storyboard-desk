@@ -58,6 +58,19 @@ The separate **Export editor package** action can include individual silent sour
 
 Look at the whole take. A good starter does not guarantee stable hands, props, faces or endings. Trim before drift or reference-sheet tails. Different angles and takes can help the edit without requiring a perfect match.
 
+## Compare versions and close an edit
+
+1. Import the two cuts in **Media Library**. Attach the PCM soundtrack for a song or lock the performance for a dialogue scene. In **Compare cuts**, choose the two files, their starting frames, the shared audio start and the length. All four frame fields use the displayed comparison frame rate. Include the lead-in and exit when a handoff is the question.
+2. Name the point to review and the performance to protect. A cue such as `3751 | Crib rail` marks that frame in the shared audio. Play the side-by-side comparison, step a frame or jump to a cue.
+3. To get an independent review, confirm the displayed reservation for each reviewer you want. Claude receives frame grids and measured quiet intervals. Neon receives the sound-on preview, the isolated audio and the grids. Both use the project allowance shown in **Generate**. An interrupted submission retains its reservation for reconciliation.
+4. Record a finding at a master frame and give it a status. Save the director’s decision for the passage. When creating the next comparison, choose whether to carry its open findings and protected choices. **Saved comparisons** reopens an earlier version. The review package includes the previews, project decisions and recorded jobs.
+
+## Scout footage and package a release
+
+Use **Scouting library → Save a found moment** for a clip or image. Enter where you found it and why it matters. For a clip, the last frame is exclusive and the frame numbers use the source frame rate. Constant-frame-rate video supports exact source ranges. Open a project to copy the moment to a shot. The shelf shows each shot placement and its range.
+
+In **Exports → Release masters**, attach the exported picture file and any separate audio, timed captions, credit artwork or thumbnail. Choose the exact files, name the release version, and optionally link an approved passage. **Verify files and export package** creates a ZIP containing the selected files and their SHA-256 hashes in `release.json`. The ZIP appears in the Exports list. On another machine, run `storyboard-desk-go -verify-release /path/to/release.zip` to check every file against its recorded hash. Use **Link this version to its upload** when you have its destination URL. Media imports accept individual files up to 256 MiB.
+
 ## Common questions
 
 **Where are my projects?** Windows: `%LOCALAPPDATA%\Storyboard Desk`; Mac: `~/Library/Application Support/Storyboard Desk`; Linux: `~/.local/share/storyboard-desk` (or your XDG data home). The app shows the active data path. The Git checkout is separate from project storage.

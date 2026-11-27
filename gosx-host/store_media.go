@@ -145,12 +145,18 @@ func mediaSignature(ext string, head []byte) bool {
 		return strings.HasPrefix(s, "\xff\xd8\xff")
 	case ".webp":
 		return len(head) >= 12 && s[:4] == "RIFF" && s[8:12] == "WEBP"
-	case ".mp4":
+	case ".mp3":
+		return strings.HasPrefix(s, "ID3") || len(head) >= 2 && head[0] == 0xff && head[1]&0xe0 == 0xe0
+	case ".m4a", ".mp4":
 		return len(head) >= 8 && s[4:8] == "ftyp"
 	case ".mov":
 		return len(head) >= 8 && containsField([]string{"ftyp", "wide", "mdat", "moov"}, s[4:8])
 	case ".webm":
 		return strings.HasPrefix(s, "\x1a\x45\xdf\xa3")
+	case ".srt":
+		return len(head) > 0 && !strings.Contains(s, "\x00")
+	case ".vtt":
+		return strings.HasPrefix(strings.TrimPrefix(s, "\ufeff"), "WEBVTT")
 	case ".wav":
 		return len(head) >= 12 && s[:4] == "RIFF" && s[8:12] == "WAVE"
 	}
@@ -217,6 +223,9 @@ func (s *ProjectStore) ImportMedia(id, sid, kind, filename string, length int64,
 	return s.importMedia(id, sid, kind, filename, length, src, rev, title, notes, nil)
 }
 func (s *ProjectStore) importMedia(id, sid, kind, filename string, length int64, src io.Reader, rev int, title, notes string, generation ProjectDocument) (ProjectDocument, error) {
+	return s.copyAsset(id, sid, kind, filename, length, src, rev, title, notes, generation, nil)
+}
+func (s *ProjectStore) copyAsset(id, sid, kind, filename string, length int64, src io.Reader, rev int, title, notes string, generation, scout ProjectDocument) (ProjectDocument, error) {
 	ext, err := assetExtension(kind, filename)
 	if err != nil {
 		return nil, err
@@ -231,6 +240,17 @@ func (s *ProjectStore) importMedia(id, sid, kind, filename string, length int64,
 		return nil, err
 	}
 	p, err := s.mutate(id, rev, func(p ProjectDocument) error {
+		if scout != nil {
+			shot, e := findShot(p, sid)
+			if e != nil {
+				return e
+			}
+			for _, a := range list(shot, "assets") {
+				if shotText(object(a, "scouted_moment"), "id") == shotText(scout, "id") {
+					return errNoProjectChange
+				}
+			}
+		}
 		if generation != nil {
 			shot, err := findShot(p, sid)
 			if err != nil {
@@ -328,6 +348,9 @@ func (s *ProjectStore) importMedia(id, sid, kind, filename string, length int64,
 				} else {
 					record["cloud_generation"] = rawValue(generation)
 					record["provider"] = rawValue("OpenRouter · Google")
+					if shotText(generation, "provider") == "fal" {
+						record["provider"] = rawValue("fal · " + shotText(generation, "model"))
+					}
 					record["keyframe_id"] = rawOr(generation, "starter_id", nil)
 					record["prompt_snapshot"] = rawValue(ProjectDocument{"source": rawValue("cloud-job"), "job_id": generation["job_id"], "generation_prompt": generation["prompt"]})
 				}
@@ -351,6 +374,14 @@ func (s *ProjectStore) importMedia(id, sid, kind, filename string, length int64,
 					}
 				} else {
 					record["probe_error"] = rawValue(e.Error())
+				}
+			}
+			if scout != nil {
+				record["scouted_moment"] = rawValue(scout)
+				record["title"], record["notes"] = scout["title"], scout["notes"]
+				if kind == "clip" {
+					seconds := number(scout, "fps_den") / number(scout, "fps_num")
+					record["in_seconds"], record["out_seconds"] = rawValue(number(scout, "in_frame")*seconds), rawValue(number(scout, "out_frame")*seconds)
 				}
 			}
 			shot["assets"] = rawValue(append(assets, record))

@@ -74,7 +74,18 @@ func run() error {
 	askKey := flag.Bool("ask-openrouter-key", false, "read a hidden OpenRouter key for this process only")
 	shareProject := flag.String("share-project", "", "host an invite-only browser room for an existing project ID")
 	shareOrigin := flag.String("share-origin", "", "room HTTPS origin when using a loopback reverse proxy")
+	verifyRelease := flag.String("verify-release", "", "verify every dependency in an exported release ZIP")
 	flag.Parse()
+	if *verifyRelease != "" {
+		if flag.NFlag() != 1 || flag.NArg() != 0 {
+			return fmt.Errorf("use -verify-release with the path to one SBD release ZIP")
+		}
+		version, n, err := verifyReleaseArchive(*verifyRelease)
+		if err == nil {
+			fmt.Printf("Verified %s · %d release files\n", version, n)
+		}
+		return err
+	}
 	explicit := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
 	if flag.NArg() != 0 {
@@ -176,6 +187,8 @@ func run() error {
 		}
 		return launchBackground(data, initialize, selectedPort, *settingsFile, !*noOpen)
 	}
+	runtimeFalKey = strings.TrimSpace(os.Getenv("FAL_KEY"))
+	os.Unsetenv("FAL_KEY")
 	runtimeGenerationKey = strings.TrimSpace(os.Getenv("OPENROUTER_API_KEY"))
 	runtimeClaudeKey = strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY"))
 	runtimeOpenAIKey = strings.TrimSpace(os.Getenv("OPENAI_API_KEY"))

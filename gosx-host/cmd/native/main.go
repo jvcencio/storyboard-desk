@@ -57,7 +57,7 @@ func run() error {
 		cmd := exec.Command(xcrun, "--sdk", "macosx", "swiftc", "-sdk", strings.TrimSpace(string(sdk)), "-target", arch+"-apple-macosx13.0", "-O", filepath.Join(filepath.Dir(module), name+".swift"), "-o", filepath.Join(tmp, name))
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 		for _, entry := range os.Environ() {
-			if !strings.HasPrefix(entry, "OPENROUTER_API_KEY=") {
+			if !strings.HasPrefix(entry, "FAL_KEY=") && !strings.HasPrefix(entry, "OPENROUTER_API_KEY=") {
 				cmd.Env = append(cmd.Env, entry)
 			}
 		}

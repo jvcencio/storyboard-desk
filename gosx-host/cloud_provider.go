@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-var providerPath = regexp.MustCompile(`^(auth/key|images(/models)?|videos(/models|/[A-Za-z0-9_-]{1,200}(/content)?)?)$`)
+var providerPath = regexp.MustCompile(`^(chat/completions|auth/key|images(/models)?|videos(/models|/[A-Za-z0-9_-]{1,200}(/content)?)?)$`)
 var remoteJobID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,200}$`)
 var preparedJobID = regexp.MustCompile(`^[a-f0-9]{12}$`)
 var imageModels = []string{"google/gemini-3-pro-image", "google/gemini-3.1-flash-image", "google/gemini-nano-banana-2.1"}
@@ -46,6 +46,9 @@ func (p *openRouterProvider) request(path string, body any, auth bool) ([]byte, 
 		method = "POST"
 	}
 	timeout := 60 * time.Second
+	if path == "chat/completions" {
+		timeout = 10 * time.Minute
+	}
 	if path == "images" {
 		timeout = 240 * time.Second
 	}

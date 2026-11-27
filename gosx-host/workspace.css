@@ -65,3 +65,17 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
     contain-intrinsic-block-size: auto 30rem;
   }
 }
+
+.cut-review {max-width:1120px;min-width:0;scroll-margin-top:12px}
+.cut-review h2 {margin:6px 0}
+.cut-review video {width:100%;height:auto;display:block;background:#1b2723;border-radius:4px}
+.cut-scrub,.cut-cues {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+.cut-scrub output {margin-right:auto;font-variant-numeric:tabular-nums;font-weight:600}
+.cut-review details {margin:14px 0;padding:12px 0;border-block:1px solid var(--line)}
+.cut-review form {max-width:650px}
+.cut-review button:disabled {opacity:.55}
+
+[data-recorder] button:disabled {opacity:.5;cursor:default}
+[data-record-clock] {font-variant-numeric:tabular-nums}
+[data-record-result] audio,[data-performance] audio {display:block;margin:10px 0}
+[data-audition-cue] {max-width:9rem}

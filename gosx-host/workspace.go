@@ -34,7 +34,7 @@ type workspacePage struct {
 	store                                               *ProjectStore
 	cloudState, quote                                   ProjectDocument
 	cloudError, drawError, handoffClaude, handoffIntake string
-	drawJobs                                            []ProjectDocument
+	drawJobs, voiceQuotes                               []ProjectDocument
 	quoteID                                             string
 	projects                                            []ProjectDocument
 	project, shot                                       ProjectDocument
@@ -47,6 +47,10 @@ type workspacePage struct {
 	backend                                             plannerSpec
 	planningVerified                                    bool
 	planningError, planningToken                        string
+	scouts                                              []ProjectDocument
+	scoutUsage                                          map[string][]scoutUse
+	scoutSearch                                         string
+	comparison                                          *cutComparison
 }
 
 func el(tag string, children ...any) gosx.Node { return gosx.El(tag, children...) }
@@ -167,8 +171,27 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(rw, scriptText(p))
 		return
 	}
+	if (r.Method == "GET" || r.Method == "HEAD") && r.URL.Path == "/fal-dialogue.wav" {
+		h.falDialoguePreview(rw, r)
+		return
+	}
 	if r.Method == "GET" && r.URL.Path == "/" {
 		h.render(rw, r, 200, action.View{})
+		return
+	}
+	if r.Method == "GET" && r.URL.Path == "/scouted-media" {
+		_, f, e := h.store.openScout(r.URL.Query().Get("id"))
+		if e != nil {
+			http.NotFound(rw, r)
+			return
+		}
+		defer f.Close()
+		st, e := f.Stat()
+		if e != nil {
+			http.NotFound(rw, r)
+			return
+		}
+		http.ServeContent(rw, r, st.Name(), st.ModTime(), f)
 		return
 	}
 	if r.Method == "GET" && r.URL.Path == "/download/plan" {
@@ -194,7 +217,7 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "Invalid origin", 403)
 		return
 	}
-	if r.URL.Path == "/upload" {
+	if r.URL.Path == "/upload" || r.URL.Path == "/recording-copy" {
 		h.upload(rw, r)
 		return
 	}
@@ -227,6 +250,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if err == nil {
+			if values.Get("start") == "drama" {
+				raw["audio_first"] = rawValue(true)
+				raw["music_video"] = rawValue(false)
+			}
 			updated, err = h.store.CreateTemplate(raw)
 		}
 	} else {
@@ -234,6 +261,40 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		rev, err = strconv.Atoi(values.Get("revision"))
 		if err == nil {
 			switch r.URL.Path {
+			case "/scene-audio-lock":
+				updated, err = h.store.lockSceneAudio(id, sid, values.Get("asset"), rev)
+			case "/scene-audio-cuts":
+				updated, err = h.store.setSceneCuts(id, sid, rev, formValues(values))
+			case "/scene-audio-mode":
+				updated, err = h.store.UpdateProject(id, rev, ProjectDocument{"audio_first": rawValue(values.Get("enabled") == "true")})
+			case "/production-receipt":
+				var cs *CloudService
+				cs, err = h.store.Cloud()
+				if err == nil {
+					err = cs.recordReceipt(id, sid, values)
+				}
+			case "/release-link":
+				updated, err = h.store.linkRelease(id, rev, values.Get("release"), values.Get("upload_url"))
+			case "/release-save":
+				updated, err = h.store.saveRelease(id, rev, values)
+			case "/release-package":
+				_, err = h.store.releasePackage(id, values.Get("release"))
+			case "/scout-promote":
+				updated, err = h.store.promoteScout(id, values.Get("target_shot"), values.Get("moment"), rev)
+			case "/passage-review":
+				var cloud *CloudService
+				cloud, err = h.store.Cloud()
+				if err == nil {
+					err = cloud.reviewPassage(id, values.Get("model"), values.Get("basis"), values.Get("confirmed") == "true", h.screenPassage)
+				}
+			case "/comparison-note":
+				updated, err = h.store.saveCutNote(id, rev, values)
+			case "/comparison-create":
+				updated, err = h.store.preparePassage(id, sid, rev, values)
+			case "/comparison-open":
+				updated, err = h.store.switchPassage(id, rev, values.Get("basis"))
+			case "/comparison-decision":
+				updated, err = h.store.saveComparisonDecision(id, rev, values.Get("basis"), values.Get("decision"), values.Get("note"))
 			case "/planning-check", "/planning-budget", "/planning-note", "/planning-decide", "/planning-send", "/planning-apply", "/planning-stop", "/planning-reconcile":
 				err = h.planningCommand(r, id, rev)
 			case "/download":
@@ -290,12 +351,12 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 					}
 				}
 
-			case "/cloud-prepare":
+			case "/cloud-prepare", "/scene-voice-price":
 				_, err = h.cloudCommand(rw, r, id, rev, values)
 				if err == nil {
 					return
 				}
-			case "/cloud-connect", "/cloud-allowance", "/cloud-brief", "/cloud-approve-brief", "/cloud-submit", "/cloud-resume", "/cloud-reconcile":
+			case "/fal-connect", "/fal-bill", "/cloud-connect", "/cloud-allowance", "/cloud-brief", "/cloud-approve-brief", "/cloud-submit", "/cloud-resume", "/cloud-reconcile":
 				updated, err = h.cloudCommand(rw, r, id, rev, values)
 			case "/music-cue", "/section-save", "/section-split", "/coverage-add", "/coverage-edit", "/section-edit", "/section-undo", "/section-reel", "/section-export":
 				var rel string
@@ -366,6 +427,9 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		q.Set("project", id)
 		q.Set("shot", sid)
 		q.Set("view", view)
+		if view == "scene-audio" {
+			q.Set("quote", values.Get("comparison_quote"))
+		}
 		if values.Get("planner") == openAISpec.Name {
 			q.Set("planner", openAISpec.Name)
 		}
@@ -378,6 +442,9 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/create" {
 		view = "board"
+		if values.Get("start") == "drama" {
+			view = "scene-audio"
+		}
 		if values.Get("start") == "planning" && values.Get("template") == "" {
 			view = "planning"
 		}
@@ -387,6 +454,9 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	target := "/"
 	if values.Has("view") {
 		target = pageURL(id, view, sid, values.Get("scene_filter"))
+	}
+	if view == "scene-audio" && preparedJobID.MatchString(values.Get("comparison_quote")) {
+		target += "&quote=" + url.QueryEscape(values.Get("comparison_quote")) + "#scene-voice"
 	}
 	if strings.HasPrefix(r.URL.Path, "/planning-") {
 		if values.Has("view") && values.Get("planner") == openAISpec.Name {
@@ -409,7 +479,7 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 func workspaceHeaders(w http.ResponseWriter, connectSources string) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; media-src 'self'; connect-src "+connectSources+"; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; media-src 'self' blob:; connect-src "+connectSources+"; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 }
 
 func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, status int, submission action.View) {
@@ -420,7 +490,11 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	}
 	query := r.URL.Query()
 	id := query.Get("project")
-	projects, project, err := h.workspaceProjects(id)
+	var scoutUsage map[string][]scoutUse
+	if query.Get("view") == "scouting" {
+		scoutUsage = map[string][]scoutUse{}
+	}
+	projects, project, err := h.workspaceProjects(id, scoutUsage)
 	if err != nil {
 		http.Error(rw, err.Error(), 500)
 		return
@@ -432,6 +506,14 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	w := workspacePage{store: h.store, nativeSave: h.saveFile != nil, quoteID: query.Get("quote"),
 		projects: projects, project: project.document, shots: project.shots, csrf: h.csrf,
 		view: query.Get("view"), scene: query.Get("scene"), message: submission.Message(), submission: submission}
+	w.scoutSearch = query.Get("q")
+	w.scoutUsage = scoutUsage
+	if w.view == "scouting" {
+		w.scouts, err = h.store.scoutRows()
+		if err != nil {
+			w.message = err.Error()
+		}
+	}
 	w.promptProvider = query.Get("provider")
 	w.backend, _ = choosePlanner(query.Get("planner"))
 	if w.backend.Name == "" {
@@ -463,7 +545,7 @@ func (w workspacePage) render() gosx.Node {
 		}
 		nav = append(nav, link(shotText(p, "title"), pageURL(shotText(p, "id"), view, "", ""), class))
 	}
-	sidebar := cls("aside", "sidebar", link("▤  STORYBOARD DESK", "/", "brand"), cls("p", "eyebrow", txt("YOUR PROJECTS")), el("nav", attrs("aria-label", "Projects"), fragment(nav...)), link("＋ New project", "#new-project", "button secondary"), cls("p", "local-status", txt("● Saved on your computer")))
+	sidebar := cls("aside", "sidebar", link("▤  STORYBOARD DESK", "/", "brand"), cls("p", "eyebrow", txt("YOUR PROJECTS")), el("nav", attrs("aria-label", "Projects"), fragment(nav...)), link("＋ New project", "#new-project", "button secondary"), link("Scouting library", w.href("scouting", shotText(w.shot, "id")), "project-link"), cls("p", "local-status", txt("● Saved on your computer")))
 	saveStatus := "Saved locally"
 	if w.submission.Submitted() && !downloadForm(w.submission.Name) {
 		saveStatus = "Unsaved changes"
@@ -472,7 +554,9 @@ func (w workspacePage) render() gosx.Node {
 	if w.message != "" {
 		main = append(main, cls("div", "error", attrs("role", "alert"), txt(w.message+". Your submitted values remain below.")))
 	}
-	if w.project == nil {
+	if w.view == "scouting" && w.project == nil {
+		main = append(main, w.scoutShelf())
+	} else if w.project == nil {
 		main = append(main, cls("section", "paper welcome", cls("p", "eyebrow", txt("FROM AN IDEA TO A SEQUENCE")), el("h1", txt("A place for your next story.")), el("p", txt("Plan the shots, collect takes and shape the sequence."))), w.songKickoff())
 	} else {
 		seconds := 0.0
@@ -489,21 +573,30 @@ func (w workspacePage) render() gosx.Node {
 			main = append(main, el("form", export...))
 		}
 		tabs := []any{}
-		for _, tab := range [][2]string{{"board", "Storyboard"}, {"planning", "Song planning"}, {"episode", "Episode map"}, {"review", "Review sequence"}, {"library", "Media Library"}, {"generate", "Generate"}, {"music", "Music & lyrics"}, {"sections", "Song sections"}, {"direction", "Brief & appearance"}, {"references", "References"}, {"handoff", "Plans & handoffs"}, {"exports", "Exports"}} {
+		for _, tab := range [][2]string{{"board", "Storyboard"}, {"planning", "Song planning"}, {"episode", "Episode map"}, {"scene-audio", "Scene audio"}, {"review", "Review sequence"}, {"compare", "Compare cuts"}, {"library", "Media Library"}, {"generate", "Generate"}, {"music", "Music & lyrics"}, {"sections", "Song sections"}, {"direction", "Brief & appearance"}, {"references", "References"}, {"handoff", "Plans & handoffs"}, {"exports", "Exports"}} {
 			class := "tab"
 			if w.view == tab[0] {
 				class += " active"
 			}
-			tabs = append(tabs, link(tab[1], w.href(tab[0], ""), class))
+			tabs = append(tabs, link(tab[1], w.href(tab[0], shotText(w.shot, "id")), class))
 		}
 		main = append(main, cls("nav", "tabs", attrs("aria-label", "Workspace views"), fragment(tabs...)))
 		switch w.view {
 		case "planning":
 			main = append(main, w.planningWorkspace())
+		case "scouting":
+			main = append(main, w.scoutShelf())
 		case "exports":
-			main = append(main, w.exports())
+			main = append(main, w.releasePanel(), w.exports())
 		case "review":
+			if w.comparison != nil {
+				main = append(main, link("Compare cuts · "+w.comparison.Title, w.href("compare", ""), "button secondary"))
+			}
 			main = append(main, w.review())
+		case "scene-audio":
+			main = append(main, w.sceneAudioView())
+		case "compare":
+			main = append(main, w.compareCuts())
 		case "generate":
 			main = append(main, w.generation())
 		case "music":
@@ -530,7 +623,7 @@ func (w workspacePage) render() gosx.Node {
 
 func (w workspacePage) createForm() gosx.Node {
 	children := []any{w.formAttrs("/create"), hidden("csrf", w.csrf), hidden("view", "board"), w.field("/create", "Project title", "title", "", "text"), w.field("/create", "Your idea", "brief", "", "textarea"), w.selectField("/create", "Format", "aspect", "9:16", []string{"9:16", "16:9", "1:1"}), w.field("/create", "Music video", "music_video", "false", "checkbox"),
-		cls("div", "button-row", button("Create storyboard"), el("button", attrs("type", "submit", "name", "start", "value", "planning", "class", "button secondary"), txt("Start song planning"))),
+		cls("div", "button-row", button("Create storyboard"), el("button", attrs("type", "submit", "name", "start", "value", "drama", "class", "button secondary"), txt("Start audio-first drama")), el("button", attrs("type", "submit", "name", "start", "value", "planning", "class", "button secondary"), txt("Start song planning"))),
 		el("details", el("summary", txt("Start from a template")), jsonFileField("template"), w.field("/create", "Project template JSON", "template", "", "textarea"), el("p", attrs("class", "fine"), txt("A template creates a new project with fresh shot identities and no media or approvals.")))}
 	return cls("details", "paper new-project", attrs("id", "new-project"), el("summary", txt("＋ A new story")), el("form", children...))
 }

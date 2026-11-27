@@ -187,6 +187,11 @@ func directionBasis(p, s ProjectDocument) string {
 		}
 		v["visual_references"] = rawValue(rows)
 	}
+	if audioFirst(p) {
+		timing := timingForScene(p, s)
+		a := lockedPerformance(p, s, timing)
+		v["scene_audio"] = rawValue(ProjectDocument{"basis": rawValue(timing.basis), "take": rawOr(a, "id", nil), "sha256": rawOr(a, "sha256", nil)})
+	}
 	if boolean(p, "music_video") {
 		v["music"] = rawValue(ProjectDocument{"lyrics": rawOr(p, "lyrics", ""), "soundtrack": rawOr(object(p, "soundtrack"), "sha256", nil)})
 	}

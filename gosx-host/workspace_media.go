@@ -87,11 +87,34 @@ func (h *workspaceHandler) upload(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer file.Close()
-	_, err = h.store.ImportMedia(values.Get("project"), values.Get("shot"), values.Get("kind"), header.Filename, header.Size, file, rev, values.Get("title"), values.Get("notes"))
+	if r.URL.Path == "/recording-copy" {
+		ext := strings.ToLower(filepath.Ext(header.Filename))
+		if h.saveFile == nil || !containsField([]string{".webm", ".m4a", ".wav"}, ext) || header.Size <= 0 || header.Size > maxUpload {
+			http.Error(rw, "Choose a microphone recording", 400)
+			return
+		}
+		if err := h.saveDownload(rw, r, filepath.Base(header.Filename), file); err != nil {
+			http.Error(rw, err.Error(), 400)
+		}
+		return
+	}
+	if values.Get("kind") == "scouting" {
+		err = h.store.saveScout(values, header.Filename, header.Size, file)
+	} else if values.Get("kind") == "release_file" {
+		_, err = h.store.importReleaseFile(values.Get("project"), rev, values.Get("role"), header.Filename, header.Size, file)
+	} else if values.Get("kind") == "scene_audio" {
+		_, err = h.store.importPerformance(values.Get("project"), values.Get("shot"), header.Filename, header.Size, file, rev, performanceImport{source: values.Get("source"), parent: values.Get("parent"), note: values.Get("notes"), captureID: values.Get("capture_id"), captureScene: values.Get("capture_scene")})
+	} else {
+		_, err = h.store.ImportMedia(values.Get("project"), values.Get("shot"), values.Get("kind"), header.Filename, header.Size, file, rev, values.Get("title"), values.Get("notes"))
+	}
 	if err != nil {
 		status := 400
 		if err == ErrRevision {
 			status = 409
+		}
+		if r.Header.Get("Accept") == "application/json" {
+			http.Error(rw, err.Error(), status)
+			return
 		}
 		q := r.URL.Query()
 		q.Set("project", values.Get("project"))
@@ -99,6 +122,10 @@ func (h *workspaceHandler) upload(rw http.ResponseWriter, r *http.Request) {
 		q.Set("view", values.Get("view"))
 		r.URL.RawQuery = q.Encode()
 		h.render(rw, r, status, formFailure("/upload", formValues(values), err))
+		return
+	}
+	if r.Header.Get("Accept") == "application/json" {
+		rw.WriteHeader(http.StatusNoContent)
 		return
 	}
 	http.Redirect(rw, r, pageURL(values.Get("project"), values.Get("view"), values.Get("shot"), values.Get("scene_filter")), 303)

@@ -38,6 +38,12 @@ For the Christmas-song pilot on Mac, open **Start Christmas Song Pilot.command**
 
 The Go workspace starts empty. Create a project, edit its direction, import an image or clip, and compare takes. For a blank three-shot episode, import [the reusable project template](templates/storyboard-project-template.json).
 
+For a dramatic scene, choose **Start audio-first drama**, or enable audio-first production in an existing project's **Scene audio** view.
+
+1. Open the scene, press **Record**, allow microphone access, and perform against the lines shown. Press **Stop** to listen back and **Save take** to keep it. Capture and audio conversion run locally.
+2. In **Voice takes through fal**, select your recording and a target voice. Edit the spoken lines for Eleven v3 and add directions such as `[whispers]`. **Get fal estimates** shows the cost for transforming the original and for synthesizing the text. Set the project allowance here, then generate either read. Use **Check / recover this existing job** to bring a queued result into the scene. Each take has its own receipt. **Save WAV** and file import are also available for externally produced performances.
+3. Enter the scene second where the line starts and use **Play from cue** on each take. Set the shot cuts and choose **Lock this performance** on the delivery you want to animate. **Review sequence** plays it across the boards, including shots awaiting picture. Script and timing edits reopen the lock. The review package includes the master and each shot’s source range.
+
 For a music video:
 
 1. Create a project, enable **Music video**, and attach the original PCM WAV in **Music & lyrics**.
@@ -47,6 +53,12 @@ For a music video:
 5. Choose **Preferred source ranges**, then **Export selects reel MP4**. Import that silent overlength reel into iMovie or another editor; split, trim and rearrange it against the original song.
 
 The footage reel may be longer than its song section. That extra material is deliberate: SBD supplies options; you decide what survives the edit. It does not automatically synchronize, stretch or finish the music video.
+
+**Compare cuts** screens two imported versions on one soundtrack or locked dialogue cue. Choose the source frames, mark the moments to check, and record a decision for that passage. Claude and Neon have separate review reservations and receipts. Open findings can follow the next comparison.
+
+**Scouting library** keeps a found clip or still before a project exists. Save its source, the original frame range and what caught your eye. Copy a moment into a shot and use the library to see where you placed it.
+
+In **Exports → Release masters**, record a version with its picture, audio, captions, thumbnail and credit artwork. SBD checks the files when packaging the release. You can attach the private or public upload URL later.
 
 See [the first-session walkthrough](docs/GETTING_STARTED.md) for image/video generation and common questions.
 
@@ -70,7 +82,11 @@ For browser access through an existing private HTTPS proxy, add `-share-origin h
 
 The room shares one board and its selected preview images. Media management, generation, downloads and project settings are available in the local editor. The saved board uses the existing project format.
 
-## Optional Google image and Veo generation
+## Generate with fal or OpenRouter
+
+For a dialogue shot, lock the performance in **Scene audio**, approve the starter image, and open **Generate**. Choose the fal Seedance route, listen to the prepared audio excerpt, check the duration and estimate, then confirm against the project allowance. On a Mac, [Set Up fal Key.command](<Set Up fal Key.command>) saves the key in the login Keychain. **Production spending** lists recorded charges, billed units and outstanding reservations. Use a provider request ID to record a paid reject or work completed outside SBD.
+
+### Google image and Veo generation
 
 The **Generate** workspace calls supported Google image models and silent Veo video through **OpenRouter**. Your own OpenRouter API credits and account access are required; a Google/ChatGPT/Claude consumer subscription does not configure this route.
 

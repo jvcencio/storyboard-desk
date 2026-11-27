@@ -41,6 +41,23 @@ func (h *workspaceHandler) downloadSaved(w http.ResponseWriter, r *http.Request,
 		return fmt.Errorf("native saving is unavailable in browser mode")
 	}
 	switch values.Get("kind") {
+	case "performance":
+		p, err := h.store.Load(id)
+		if err != nil {
+			return err
+		}
+		for _, take := range list(p, "scene_audio_takes") {
+			if shotText(take, "id") == values.Get("take") {
+				f, err := h.store.OpenMedia(id, shotText(take, "path"))
+				if err != nil {
+					return err
+				}
+				defer f.Close()
+				title := filepath.Base(shotText(take, "original_name"))
+				return h.saveDownload(w, r, strings.TrimSuffix(title, filepath.Ext(title))+".wav", f)
+			}
+		}
+		return fmt.Errorf("choose a performance in this project")
 	case "export":
 		return h.finishExport(w, r, id, values.Get("path"))
 	case "plan", "script":

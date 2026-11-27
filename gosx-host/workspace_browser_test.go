@@ -624,6 +624,17 @@ func TestWorkspaceGoClientReviewAndCloudControls(t *testing.T) {
 	if prompt != "My custom direction" {
 		t.Fatal("kind switch replaced a custom prompt")
 	}
+	var falControls bool
+	if err = chromedp.Run(ctx, chromedp.Evaluate(`(() => {
+		const f=document.querySelector("[data-cloud-form]").elements;
+		const set=(field,value)=>{field.value=value; field.dispatchEvent(new Event("change",{bubbles:true}));};
+		set(f.kind,"video");set(f.model,"bytedance/seedance-2.5/us/reference-to-video");set(f.duration,"12");
+		const ready=!f.use_dialogue.disabled && !f.duration.selectedOptions[0].disabled && f.resolution.value==="720p" && f.prompt.value==="My custom direction";
+		set(f.model,"google/veo-3.1-fast");
+		return ready && f.use_dialogue.disabled && f.duration.value==="8";
+	})()`, &falControls)); err != nil || !falControls {
+		t.Fatalf("fal dialogue controls: %v", err)
+	}
 	if err = chromedp.Run(ctx, emulation.SetDeviceMetricsOverride(390, 844, 1, true)); err != nil {
 		t.Fatal(err)
 	}

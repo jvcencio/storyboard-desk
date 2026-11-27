@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"path/filepath"
 	"sort"
@@ -24,6 +25,10 @@ type CloudService struct {
 	mu                sync.Mutex
 	store             *ProjectStore
 	provider          generationProvider
+	fal               generationProvider
+	voices            map[string]generationProvider
+	falEntry          ProjectDocument
+	falConnected      bool
 	catalog           ProjectDocument
 	jobs              map[string]ProjectDocument
 	loaded, connected bool
@@ -51,7 +56,13 @@ func newCloudService(s *ProjectStore, provider generationProvider) (*CloudServic
 	if err != nil {
 		return nil, err
 	}
-	return &CloudService{store: s, provider: provider, catalog: saved, jobs: map[string]ProjectDocument{}, message: "Check OpenRouter before generating. Every paid request needs a reviewed confirmation."}, nil
+	voices := map[string]generationProvider{}
+	for _, model := range []string{falVoiceChange, falVoiceTTS} {
+		v := newFalProvider()
+		v.model = model
+		voices[model] = v
+	}
+	return &CloudService{store: s, voices: voices, provider: provider, fal: newFalProvider(), falEntry: falEntry(), catalog: saved, jobs: map[string]ProjectDocument{}, message: "OpenRouter connection has not been checked."}, nil
 }
 func (c *CloudService) load() error {
 	if c.loaded {
@@ -119,24 +130,46 @@ func (c *CloudService) update(j ProjectDocument, patch ProjectDocument) error {
 	}
 	return nil
 }
+func jobCommitment(j ProjectDocument) float64 {
+	// A reported cost always counts. Without one, the reservation counts
+	// unless the job stopped before any request was sent.
+	cost := 0.0
+	if cloudJobRuleFor(j).charges {
+		cost = number(j, "reserved_usd")
+		// Keep older prorated voice jobs covered until fal reports a charge.
+		if shotText(j, "model") == falVoiceChange {
+			cost = max(cost, voiceReservation(j))
+		}
+		if unitCost := number(j, "usage_cost_usd"); finite(unitCost) && unitCost > cost {
+			cost = unitCost
+		}
+	}
+	if v, ok := j["actual_cost_usd"]; ok && !nullJSON(v) && finite(number(j, "actual_cost_usd")) && number(j, "actual_cost_usd") >= 0 {
+		cost = number(j, "actual_cost_usd")
+	}
+	return cost
+}
 func (c *CloudService) spent(id string) float64 {
 	sum := 0.0
+	var correction float64
 	for _, j := range c.jobs {
 		if shotText(j, "project_id") != id || shotText(j, "status") == "cancelled" {
 			continue
 		}
-		// A reported cost always counts. Without one, the reservation counts
-		// unless the job stopped before any request was sent.
-		cost := 0.0
-		if cloudJobRuleFor(j).charges {
-			cost = number(j, "reserved_usd")
-		}
-		if v, ok := j["actual_cost_usd"]; ok && !nullJSON(v) && finite(number(j, "actual_cost_usd")) && number(j, "actual_cost_usd") >= 0 {
-			cost = number(j, "actual_cost_usd")
-		}
-		sum += cost
+		cost := jobCommitment(j)
+		// Many small jobs can exactly fill the allowance. Compensate for
+		// rounding as they accumulate, independent of map iteration order.
+		y := cost - correction
+		next := sum + y
+		correction = (next - sum) - y
+		sum = next
 	}
 	return sum
+}
+
+// Allow only the floating-point roundoff from adding decimal USD amounts.
+func exceedsAllowance(total, allowance float64) bool {
+	return !finite(total) || !finite(allowance) || total > math.Nextafter(allowance, math.Inf(1))
 }
 func (c *CloudService) brief(id string) (ProjectDocument, error) {
 	return c.store.auxJSON(id, "cloud/production-brief.json", nil)
@@ -177,7 +210,8 @@ func (c *CloudService) status(id string) (ProjectDocument, error) {
 			videos = append(videos, m)
 		}
 	}
-	return ProjectDocument{"connected": rawValue(c.connected), "connection_message": rawValue(c.message), "catalog_observed_at": rawOr(c.catalog, "observed_at", ""), "image_models": rawValue(images), "video_models": rawValue(videos), "allowance_usd": rawOr(config, "allowance_usd", 0), "committed_usd": rawValue(c.spent(id)), "jobs": rawValue(jobs), "brief": rawValue(brief)}, nil
+	videos = append(videos, c.falEntry)
+	return ProjectDocument{"fal_connected": rawValue(c.falConnected), "connected": rawValue(c.connected), "connection_message": rawValue(c.message), "catalog_observed_at": rawOr(c.catalog, "observed_at", ""), "image_models": rawValue(images), "video_models": rawValue(videos), "allowance_usd": rawOr(config, "allowance_usd", 0), "committed_usd": rawValue(c.spent(id)), "jobs": rawValue(jobs), "brief": rawValue(brief)}, nil
 }
 func (c *CloudService) Status(id string) (ProjectDocument, error) {
 	c.mu.Lock()
@@ -228,7 +262,7 @@ func (c *CloudService) Allowance(id string, value float64) error {
 	if _, err := c.store.Load(id); err != nil {
 		return err
 	}
-	if !finite(value) || value < 0 || value > 1000 || value+1e-6 < c.spent(id) {
+	if value < 0 || value > 1000 || exceedsAllowance(c.spent(id), value) {
 		return fmt.Errorf("allowance must be between existing charges/reservations and $1,000")
 	}
 	return c.store.writeAuxJSON(id, "cloud/config.json", ProjectDocument{"allowance_usd": rawValue(value), "at": rawValue(stamp())})
@@ -354,19 +388,25 @@ func (c *CloudService) Prepare(id, sid string, rev int, raw ProjectDocument) (Pr
 	group := "images"
 	allowed := imageModels
 	if kind == "video" {
+		if audioFirst(p) && lockedPerformance(p, s, timingForScene(p, s)) == nil {
+			return nil, fmt.Errorf("lock the scene performance in Scene audio before animating")
+		}
 		group = "videos"
 		allowed = videoModels
 	} else if kind != "image" {
 		return nil, fmt.Errorf("choose image or video")
 	}
-	if !containsField(allowed, model) {
-		return nil, fmt.Errorf("choose a supported Google model")
+	if !containsField(allowed, model) && !(kind == "video" && model == falModel) {
+		return nil, fmt.Errorf("choose a supported model")
 	}
 	var m ProjectDocument
 	for _, row := range list(c.catalog, group) {
 		if shotText(row, "id") == model {
 			m = row
 		}
+	}
+	if model == falModel {
+		m = c.falEntry
 	}
 	if m == nil {
 		return nil, fmt.Errorf("model absent from the catalog; check connection to refresh it")
@@ -404,6 +444,35 @@ func (c *CloudService) Prepare(id, sid string, rev int, raw ProjectDocument) (Pr
 			return nil, fmt.Errorf("image model does not advertise this frame and resolution")
 		}
 		q["resolution"], q["reserved_usd"], q["price_note"] = rawValue("1K"), rawValue(1.0), rawValue("Conservative $1 image reservation. Actual token-based cost is reported afterward; this is not a provider-enforced maximum charge.")
+	} else if model == falModel {
+		duration, resolution := number(raw, "duration"), shotText(raw, "resolution")
+		if duration != 4 && duration != 6 && duration != 8 && duration != 12 || resolution != "720p" || !containsField(stringsList(m, "supported_aspect_ratios"), shotText(p, "aspect")) {
+			return nil, fmt.Errorf("choose 4, 6, 8 or 12 seconds at 720p in a supported aspect ratio")
+		}
+		dialogue := boolean(raw, "use_dialogue")
+		if imageApproved(p, s) {
+			ref, _, err := c.input(p, shotText(s, "selected_keyframe"))
+			if err != nil {
+				return nil, err
+			}
+			refs = append(refs, ref)
+		} else if audioFirst(p) && dialogue {
+			q["needs_starter"] = rawValue(true)
+		} else {
+			return nil, fmt.Errorf("select and approve a finished starter image first")
+		}
+		if dialogue {
+			ref, _, err := c.dialogueRef(p, s, duration)
+			if err != nil {
+				return nil, err
+			}
+			refs = append(refs, ref)
+		}
+		q["provider"], q["duration"], q["resolution"], q["generate_audio"], q["starter_id"] = rawValue("fal"), rawValue(duration), rawValue(resolution), rawValue(dialogue), s["selected_keyframe"]
+		q["reserved_usd"], q["price_note"] = rawValue(falReserve(m, duration)), rawValue("Estimated USD for one 720p take. The reservation counts toward the project allowance until fal reports a charge.")
+		if m["rate"] != nil {
+			q["rate"] = m["rate"]
+		}
 	} else {
 		if !imageApproved(p, s) {
 			return nil, fmt.Errorf("select and approve a finished starter image first")
@@ -451,7 +520,7 @@ func (c *CloudService) Prepare(id, sid string, rev int, raw ProjectDocument) (Pr
 	if brief != nil {
 		q["brief_sha256"] = rawValue(pythonDigest(object(brief, "content")))
 	}
-	if len(refs) > 0 {
+	if len(refs) > 0 && model != falModel {
 		prompt += "\n\nINPUT IMAGE GUIDE"
 		for i, r := range refs {
 			prompt += fmt.Sprintf("\nImage %d: %s", i+1, shotText(r, "title"))
@@ -478,15 +547,22 @@ func (c *CloudService) Submit(qid string, confirmed bool) (ProjectDocument, erro
 	if err := c.load(); err != nil {
 		return nil, err
 	}
-	if !c.connected {
-		return nil, fmt.Errorf("check the OpenRouter connection first")
-	}
 	if job, ok := c.jobs[qid]; ok {
 		return cloneDocument(job), nil
 	}
 	q, err := c.store.auxJSON("", "cloud/quotes/"+qid+".json", nil)
 	if err != nil || q == nil {
 		return nil, fmt.Errorf("prepared request unavailable")
+	}
+	if shotText(q, "kind") == "review" {
+		return nil, fmt.Errorf("use Compare cuts for passage reviews")
+	}
+	if shotText(q, "model") == falModel {
+		if !c.falConnected {
+			return nil, fmt.Errorf("check the fal connection first")
+		}
+	} else if !voiceModel(shotText(q, "model")) && !c.connected {
+		return nil, fmt.Errorf("check the OpenRouter connection first")
 	}
 	created, err := time.Parse(time.RFC3339Nano, shotText(q, "created_at"))
 	if err != nil || time.Since(created) < 0 || time.Since(created) > 15*time.Minute {
@@ -501,26 +577,34 @@ func (c *CloudService) Submit(qid string, confirmed bool) (ProjectDocument, erro
 	if err != nil {
 		return nil, err
 	}
-	if documentRevision(p) != int(number(q, "revision")) || directionBasis(p, s) != shotText(q, "basis") {
-		return nil, fmt.Errorf("project or starter changed; prepare a fresh request")
-	}
-	group := "images"
-	if shotText(q, "kind") == "video" {
-		group = "videos"
-	}
-	var model ProjectDocument
-	for _, m := range list(c.catalog, group) {
-		if shotText(m, "id") == shotText(q, "model") {
-			model = m
+	modelID := shotText(q, "model")
+	if voiceModel(modelID) {
+		if err = c.checkVoiceQuote(q, p, s); err != nil {
+			return nil, err
 		}
+	} else if err = c.checkPictureQuote(q, p, s); err != nil {
+		return nil, err
 	}
-	if model == nil || pythonDigest(model) != shotText(q, "catalog_sha256") {
-		return nil, fmt.Errorf("model capabilities or prices changed; prepare a fresh request")
+	config, err := c.config(id)
+	if err != nil {
+		return nil, err
+	}
+	reserved, spent, allowance := number(q, "reserved_usd"), c.spent(id), number(config, "allowance_usd")
+	if reserved <= 0 || exceedsAllowance(spent+reserved, allowance) {
+		return nil, fmt.Errorf("request exceeds the remaining project allowance ($%.4f estimated, $%.4f available)", reserved, allowance-spent)
 	}
 	refs := list(q, "refs")
 	snapshots := [][]byte{}
 	for _, ref := range refs {
-		current, data, err := c.input(p, shotText(ref, "id"))
+		var current ProjectDocument
+		var data []byte
+		if modelID == falVoiceChange {
+			current, data, err = c.voiceInput(p, s, shotText(q, "original_id"))
+		} else if shotText(ref, "role") == "dialogue" && shotText(q, "model") == falModel {
+			current, data, err = c.dialogueRef(p, s, number(q, "duration"))
+		} else {
+			current, data, err = c.input(p, shotText(ref, "id"))
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -529,28 +613,16 @@ func (c *CloudService) Submit(qid string, confirmed bool) (ProjectDocument, erro
 		}
 		snapshots = append(snapshots, data)
 	}
-	brief, err := c.brief(id)
-	if err != nil {
-		return nil, err
-	}
-	hash := shotText(q, "brief_sha256")
-	if hash == "" || brief == nil || shotText(brief, "approved_sha256") != hash || pythonDigest(object(brief, "content")) != hash {
-		return nil, fmt.Errorf("review and approve the production brief before generating")
-	}
-	config, err := c.config(id)
-	if err != nil {
-		return nil, err
-	}
-	reserved := number(q, "reserved_usd")
-	if !finite(reserved) || reserved <= 0 || reserved+c.spent(id) > number(config, "allowance_usd")+1e-6 {
-		return nil, fmt.Errorf("request exceeds the remaining project allowance")
-	}
 	for _, j := range c.jobs {
-		if shotText(j, "project_id") == id && shotText(j, "shot_id") == sid && cloudJobRuleFor(j).unfinished {
-			return nil, fmt.Errorf("this shot already has an active cloud job (%s); check or reconcile it before creating another", shotText(j, "status"))
+		sameWork := shotText(j, "shot_id") == sid && !voiceModel(shotText(j, "model"))
+		if voiceModel(modelID) {
+			sameWork = shotText(j, "model") == modelID && shotText(j, "scene") == shotText(q, "scene")
+		}
+		if shotText(j, "project_id") == id && sameWork && cloudJobRuleFor(j).unfinished {
+			return nil, fmt.Errorf("this request already has an active cloud job (%s); check or reconcile it before creating another", shotText(j, "status"))
 		}
 	}
-	if err = c.provider.Ready(); err != nil {
+	if err = c.providerFor(shotText(q, "model")).Ready(); err != nil {
 		return nil, err
 	}
 	for i, ref := range refs {
@@ -568,8 +640,46 @@ func (c *CloudService) Submit(qid string, confirmed bool) (ProjectDocument, erro
 	c.jobs[qid] = q
 	return cloneDocument(q), nil
 }
+func (c *CloudService) checkPictureQuote(q, p, s ProjectDocument) error {
+	id := shotText(p, "id")
+	if shotText(q, "model") == falModel && (boolean(q, "needs_starter") || !imageApproved(p, s) || shotText(q, "starter_id") != shotText(s, "selected_keyframe")) {
+		return fmt.Errorf("approve the starter image and prepare a new request before generating")
+	}
+	if documentRevision(p) != int(number(q, "revision")) || directionBasis(p, s) != shotText(q, "basis") {
+		return fmt.Errorf("project or starter changed; prepare a fresh request")
+	}
+	group := "images"
+	if shotText(q, "kind") == "video" {
+		group = "videos"
+	}
+	var model ProjectDocument
+	for _, m := range list(c.catalog, group) {
+		if shotText(m, "id") == shotText(q, "model") {
+			model = m
+		}
+	}
+	if shotText(q, "model") == falModel {
+		model = c.falEntry
+		if number(q, "reserved_usd") < falReserve(model, number(q, "duration")) {
+			return fmt.Errorf("the Seedance estimate has increased. Prepare a fresh request")
+		}
+	}
+	if model == nil || pythonDigest(model) != shotText(q, "catalog_sha256") {
+		return fmt.Errorf("model capabilities or prices changed; prepare a fresh request")
+	}
+	brief, err := c.brief(id)
+	if err != nil {
+		return err
+	}
+	hash := shotText(q, "brief_sha256")
+	if hash == "" || brief == nil || shotText(brief, "approved_sha256") != hash || pythonDigest(object(brief, "content")) != hash {
+		return fmt.Errorf("review and approve the production brief before generating")
+	}
+	return nil
+}
 func (c *CloudService) body(job ProjectDocument) (ProjectDocument, error) {
 	images := []ProjectDocument{}
+	var imageURLs, audioURLs []string
 	for _, ref := range list(job, "refs") {
 		snapshot := shotText(ref, "snapshot")
 		data, err := c.store.readAux("", "cloud/"+snapshot)
@@ -581,7 +691,38 @@ func (c *CloudService) body(job ProjectDocument) (ProjectDocument, error) {
 			return nil, fmt.Errorf("saved generation input changed")
 		}
 		mediaType := mime.TypeByExtension(filepath.Ext(snapshot))
-		images = append(images, ProjectDocument{"type": rawValue("image_url"), "image_url": rawValue(ProjectDocument{"url": rawValue("data:" + mediaType + ";base64," + base64.StdEncoding.EncodeToString(data))})})
+		if shotText(ref, "role") == "dialogue" {
+			mediaType = "audio/wav"
+		}
+		if shotText(job, "model") == falVoiceChange && len(data) > 2<<20 {
+			data, err = c.voiceTransfer(snapshot)
+			if err != nil {
+				return nil, fmt.Errorf("could not prepare the audio transfer copy: %w", err)
+			}
+			mediaType = "audio/mpeg"
+		}
+		uri := "data:" + mediaType + ";base64," + base64.StdEncoding.EncodeToString(data)
+		if shotText(job, "model") == falModel || voiceModel(shotText(job, "model")) {
+			if shotText(ref, "role") == "dialogue" {
+				audioURLs = append(audioURLs, uri)
+			} else {
+				imageURLs = append(imageURLs, uri)
+			}
+		} else {
+			images = append(images, ProjectDocument{"type": rawValue("image_url"), "image_url": rawValue(ProjectDocument{"url": rawValue(uri)})})
+		}
+	}
+	if voiceModel(shotText(job, "model")) {
+		body := ProjectDocument{"voice": job["voice"], "output_format": rawValue("mp3_44100_128")}
+		if shotText(job, "model") == falVoiceChange {
+			if len(audioURLs) != 1 {
+				return nil, fmt.Errorf("missing recorded performance")
+			}
+			body["audio_url"] = rawValue(audioURLs[0])
+		} else {
+			body["text"] = job["prompt"]
+		}
+		return body, nil
 	}
 	body := ProjectDocument{}
 	for _, k := range []string{"model", "prompt", "aspect", "resolution"} {
@@ -590,6 +731,18 @@ func (c *CloudService) body(job ProjectDocument) (ProjectDocument, error) {
 			name = "aspect_ratio"
 		}
 		body[name] = job[k]
+	}
+	if shotText(job, "model") == falModel {
+		if len(imageURLs) != 1 || (boolean(job, "generate_audio") && len(audioURLs) != 1) {
+			return nil, fmt.Errorf("missing fal shot references")
+		}
+		delete(body, "model")
+		body["image_urls"] = rawValue(imageURLs)
+		if len(audioURLs) > 0 {
+			body["audio_urls"] = rawValue(audioURLs)
+		}
+		body["duration"], body["generate_audio"], body["task"] = rawValue(fmt.Sprintf("%.0f", number(job, "duration"))), job["generate_audio"], rawValue("reference")
+		return body, nil
 	}
 	if shotText(job, "kind") == "image" {
 		body["n"], body["input_references"] = rawValue(1), rawValue(images)
