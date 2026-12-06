@@ -182,6 +182,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		h.media(rw, r)
 		return
 	}
+	if r.Method == "GET" && r.URL.Path == "/blocking/headless-preview" {
+		h.blockingHeadlessPreview(rw, r)
+		return
+	}
 	if r.Method != "POST" {
 		http.NotFound(rw, r)
 		return

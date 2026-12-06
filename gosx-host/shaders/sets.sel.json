@@ -1,0 +1,377 @@
+{
+  "schema": "selena.artifact.v1",
+  "compiler": "v0.7.1",
+  "languageVersion": "selena.lang.v1",
+  "source": {
+    "path": "shaders/sets.sel",
+    "sha256": "1e39b5d5f0a73ef7bdfea7bac9618418aea495362254b18915856959c719e3b8"
+  },
+  "options": {
+    "targets": [
+      "wgsl",
+      "gles"
+    ],
+    "modules": [
+      "lighting"
+    ]
+  },
+  "default": "SetNightConcrete",
+  "materials": [
+    {
+      "name": "SetPorchWood",
+      "layout": {
+        "schemaVersion": "selena.descriptor.v1",
+        "languageVersion": "selena.lang.v1",
+        "material": "SetPorchWood",
+        "kind": "surface",
+        "entryPoints": {
+          "vertex": "",
+          "fragment": "selenaSurface"
+        },
+        "uniformBlock": {
+          "size": 48,
+          "fields": [
+            {
+              "name": "plankTint",
+              "type": "vec3",
+              "offset": 0,
+              "size": 12
+            },
+            {
+              "name": "darkGrain",
+              "type": "vec3",
+              "offset": 16,
+              "size": 12
+            },
+            {
+              "name": "seamTint",
+              "type": "vec3",
+              "offset": 32,
+              "size": 12
+            }
+          ],
+          "defaults": [
+            {
+              "name": "plankTint",
+              "type": "vec3",
+              "values": [
+                0.54,
+                0.37,
+                0.23
+              ]
+            },
+            {
+              "name": "darkGrain",
+              "type": "vec3",
+              "values": [
+                0.32,
+                0.2,
+                0.12
+              ]
+            },
+            {
+              "name": "seamTint",
+              "type": "vec3",
+              "values": [
+                0.14,
+                0.09,
+                0.05
+              ]
+            }
+          ]
+        },
+        "attributes": [],
+        "textures": [],
+        "wgsl": {
+          "group": 2,
+          "binding": 0
+        },
+        "metal": {
+          "buffer": 0
+        },
+        "surface": {
+          "abi": "selena.surface.v1",
+          "function": "selenaSurface",
+          "glUniformPrefix": "selena_"
+        }
+      },
+      "shaders": [
+        {
+          "target": "wgsl",
+          "source": "struct SelenaSurfaceGeo {\n  worldPos : vec3<f32>,\n  worldNormal : vec3<f32>,\n  uv : vec2<f32>,\n  tangent : vec3<f32>,\n  bitangent : vec3<f32>,\n  viewDir : vec3<f32>,\n  color : vec4<f32>,\n};\nstruct SelenaSurface {\n  baseColor : vec3<f32>,\n  alpha : f32,\n  normal : vec3<f32>,\n  roughness : f32,\n  metallic : f32,\n  occlusion : f32,\n  emissive : vec3<f32>,\n  clearcoat : f32,\n  clearcoatRoughness : f32,\n  sheen : f32,\n  transmission : f32,\n};\nstruct SelenaSurfaceParams {\n  plankTint : vec3<f32>,\n  darkGrain : vec3<f32>,\n  seamTint : vec3<f32>,\n};\n@group(2) @binding(0) var<uniform> selenaParams : SelenaSurfaceParams;\nfn selenaSurface(selenaGeo : SelenaSurfaceGeo) -> SelenaSurface {\n  let p = selenaGeo.worldPos.xz;\n  let boardY = (p.y * 4.2);\n  let boardIdx = floor(boardY);\n  let boardFrac = fract(boardY);\n  let seamV = (smoothstep(0.0, 0.035, boardFrac) * (1.0 - smoothstep(0.965, 1.0, boardFrac)));\n  let jointX = fract(((p.x * 0.28) + fract((sin((boardIdx * 12.9898)) * 43758.5453))));\n  let seamH = (smoothstep(0.0, 0.012, jointX) * (1.0 - smoothstep(0.988, 1.0, jointX)));\n  let seam = (seamV * seamH);\n  let plankShift = fract((sin((boardIdx * 78.233)) * 19341.13));\n  let grainWave = ((sin(((p.x * 2.4) + (sin(((p.y * 19.0) + (boardIdx * 3.1))) * 1.4))) * 0.5) + 0.5);\n  let fineGrain = ((sin((((p.y * 54.0) + (p.x * 5.0)) + (plankShift * 12.0))) * 0.5) + 0.5);\n  let grain = mix(grainWave, fineGrain, 0.35);\n  let wood = mix(selenaParams.darkGrain, selenaParams.plankTint, clamp(((grain * 0.72) + (plankShift * 0.28)), 0.0, 1.0));\n  let albedo = mix(selenaParams.seamTint, wood, seam);\n  let rough = mix(0.96, mix(0.84, 0.62, grain), seam);\n  let selenaOut_baseColor = albedo;\n  let selenaOut_alpha = 1.0;\n  let selenaOut_normal = normalize(selenaGeo.worldNormal);\n  let selenaOut_roughness = rough;\n  let selenaOut_metallic = 0.0;\n  let selenaOut_occlusion = 1.0;\n  let selenaOut_emissive = vec3<f32>(0.0, 0.0, 0.0);\n  let selenaOut_clearcoat = 0.0;\n  let selenaOut_clearcoatRoughness = 0.03;\n  let selenaOut_sheen = 0.0;\n  let selenaOut_transmission = 0.0;\n  return SelenaSurface(selenaOut_baseColor, selenaOut_alpha, selenaOut_normal, selenaOut_roughness, selenaOut_metallic, selenaOut_occlusion, selenaOut_emissive, selenaOut_clearcoat, selenaOut_clearcoatRoughness, selenaOut_sheen, selenaOut_transmission);\n}\n"
+        },
+        {
+          "target": "gles",
+          "fragment": "struct SelenaSurfaceGeo {\n  vec3 worldPos;\n  vec3 worldNormal;\n  vec2 uv;\n  vec3 tangent;\n  vec3 bitangent;\n  vec3 viewDir;\n  vec4 color;\n};\nstruct SelenaSurface {\n  vec3 baseColor;\n  float alpha;\n  vec3 normal;\n  float roughness;\n  float metallic;\n  float occlusion;\n  vec3 emissive;\n  float clearcoat;\n  float clearcoatRoughness;\n  float sheen;\n  float transmission;\n};\nuniform vec3 selena_plankTint;\nuniform vec3 selena_darkGrain;\nuniform vec3 selena_seamTint;\nSelenaSurface selenaSurface(SelenaSurfaceGeo selenaGeo) {\n  vec2 p = selenaGeo.worldPos.xz;\n  float boardY = (p.y * 4.2);\n  float boardIdx = floor(boardY);\n  float boardFrac = fract(boardY);\n  float seamV = (smoothstep(0.0, 0.035, boardFrac) * (1.0 - smoothstep(0.965, 1.0, boardFrac)));\n  float jointX = fract(((p.x * 0.28) + fract((sin((boardIdx * 12.9898)) * 43758.5453))));\n  float seamH = (smoothstep(0.0, 0.012, jointX) * (1.0 - smoothstep(0.988, 1.0, jointX)));\n  float seam = (seamV * seamH);\n  float plankShift = fract((sin((boardIdx * 78.233)) * 19341.13));\n  float grainWave = ((sin(((p.x * 2.4) + (sin(((p.y * 19.0) + (boardIdx * 3.1))) * 1.4))) * 0.5) + 0.5);\n  float fineGrain = ((sin((((p.y * 54.0) + (p.x * 5.0)) + (plankShift * 12.0))) * 0.5) + 0.5);\n  float grain = mix(grainWave, fineGrain, 0.35);\n  vec3 wood = mix(selena_darkGrain, selena_plankTint, clamp(((grain * 0.72) + (plankShift * 0.28)), 0.0, 1.0));\n  vec3 albedo = mix(selena_seamTint, wood, seam);\n  float rough = mix(0.96, mix(0.84, 0.62, grain), seam);\n  vec3 selenaOut_baseColor = albedo;\n  float selenaOut_alpha = 1.0;\n  vec3 selenaOut_normal = normalize(selenaGeo.worldNormal);\n  float selenaOut_roughness = rough;\n  float selenaOut_metallic = 0.0;\n  float selenaOut_occlusion = 1.0;\n  vec3 selenaOut_emissive = vec3(0.0, 0.0, 0.0);\n  float selenaOut_clearcoat = 0.0;\n  float selenaOut_clearcoatRoughness = 0.03;\n  float selenaOut_sheen = 0.0;\n  float selenaOut_transmission = 0.0;\n  return SelenaSurface(selenaOut_baseColor, selenaOut_alpha, selenaOut_normal, selenaOut_roughness, selenaOut_metallic, selenaOut_occlusion, selenaOut_emissive, selenaOut_clearcoat, selenaOut_clearcoatRoughness, selenaOut_sheen, selenaOut_transmission);\n}\n"
+        }
+      ]
+    },
+    {
+      "name": "SetStreetAsphalt",
+      "layout": {
+        "schemaVersion": "selena.descriptor.v1",
+        "languageVersion": "selena.lang.v1",
+        "material": "SetStreetAsphalt",
+        "kind": "surface",
+        "entryPoints": {
+          "vertex": "",
+          "fragment": "selenaSurface"
+        },
+        "uniformBlock": {
+          "size": 48,
+          "fields": [
+            {
+              "name": "roadTint",
+              "type": "vec3",
+              "offset": 0,
+              "size": 12
+            },
+            {
+              "name": "aggregateTint",
+              "type": "vec3",
+              "offset": 16,
+              "size": 12
+            },
+            {
+              "name": "stripeTint",
+              "type": "vec3",
+              "offset": 32,
+              "size": 12
+            }
+          ],
+          "defaults": [
+            {
+              "name": "roadTint",
+              "type": "vec3",
+              "values": [
+                0.24,
+                0.26,
+                0.29
+              ]
+            },
+            {
+              "name": "aggregateTint",
+              "type": "vec3",
+              "values": [
+                0.35,
+                0.36,
+                0.39
+              ]
+            },
+            {
+              "name": "stripeTint",
+              "type": "vec3",
+              "values": [
+                0.84,
+                0.74,
+                0.42
+              ]
+            }
+          ]
+        },
+        "attributes": [],
+        "textures": [],
+        "wgsl": {
+          "group": 2,
+          "binding": 0
+        },
+        "metal": {
+          "buffer": 0
+        },
+        "surface": {
+          "abi": "selena.surface.v1",
+          "function": "selenaSurface",
+          "glUniformPrefix": "selena_"
+        }
+      },
+      "shaders": [
+        {
+          "target": "wgsl",
+          "source": "struct SelenaSurfaceGeo {\n  worldPos : vec3<f32>,\n  worldNormal : vec3<f32>,\n  uv : vec2<f32>,\n  tangent : vec3<f32>,\n  bitangent : vec3<f32>,\n  viewDir : vec3<f32>,\n  color : vec4<f32>,\n};\nstruct SelenaSurface {\n  baseColor : vec3<f32>,\n  alpha : f32,\n  normal : vec3<f32>,\n  roughness : f32,\n  metallic : f32,\n  occlusion : f32,\n  emissive : vec3<f32>,\n  clearcoat : f32,\n  clearcoatRoughness : f32,\n  sheen : f32,\n  transmission : f32,\n};\nstruct SelenaSurfaceParams {\n  roadTint : vec3<f32>,\n  aggregateTint : vec3<f32>,\n  stripeTint : vec3<f32>,\n};\n@group(2) @binding(0) var<uniform> selenaParams : SelenaSurfaceParams;\nfn selenaSurface(selenaGeo : SelenaSurfaceGeo) -> SelenaSurface {\n  let p = selenaGeo.worldPos.xz;\n  let gritA = ((sin(((p.x * 17.3) + sin((p.y * 13.7)))) * 0.5) + 0.5);\n  let gritB = ((sin(((p.y * 23.1) - cos((p.x * 19.4)))) * 0.5) + 0.5);\n  let speckle = ((gritA * 0.55) + (gritB * 0.45));\n  let dampPatch = smoothstep(0.52, 0.84, (((sin(((p.x * 0.38) + 0.7)) * cos(((p.y * 0.44) - 0.5))) * 0.5) + 0.5));\n  let base = (mix(selenaParams.roadTint, selenaParams.aggregateTint, (speckle * 0.65)) * mix(1.0, 0.72, dampPatch));\n  let centerBand = (1.0 - smoothstep(0.06, 0.09, abs(p.y)));\n  let dash = (smoothstep(0.18, 0.22, fract((p.x * 0.22))) * (1.0 - smoothstep(0.68, 0.72, fract((p.x * 0.22)))));\n  let stripeMask = ((centerBand * dash) * (0.7 + (0.3 * speckle)));\n  let albedo = mix(base, selenaParams.stripeTint, (stripeMask * 0.85));\n  let rough = mix(mix(0.9, 0.76, speckle), 0.26, (dampPatch * (1.0 - (stripeMask * 0.7))));\n  let selenaOut_baseColor = albedo;\n  let selenaOut_alpha = 1.0;\n  let selenaOut_normal = normalize(selenaGeo.worldNormal);\n  let selenaOut_roughness = rough;\n  let selenaOut_metallic = 0.0;\n  let selenaOut_occlusion = 1.0;\n  let selenaOut_emissive = vec3<f32>(0.0, 0.0, 0.0);\n  let selenaOut_clearcoat = 0.0;\n  let selenaOut_clearcoatRoughness = 0.03;\n  let selenaOut_sheen = 0.0;\n  let selenaOut_transmission = 0.0;\n  return SelenaSurface(selenaOut_baseColor, selenaOut_alpha, selenaOut_normal, selenaOut_roughness, selenaOut_metallic, selenaOut_occlusion, selenaOut_emissive, selenaOut_clearcoat, selenaOut_clearcoatRoughness, selenaOut_sheen, selenaOut_transmission);\n}\n"
+        },
+        {
+          "target": "gles",
+          "fragment": "struct SelenaSurfaceGeo {\n  vec3 worldPos;\n  vec3 worldNormal;\n  vec2 uv;\n  vec3 tangent;\n  vec3 bitangent;\n  vec3 viewDir;\n  vec4 color;\n};\nstruct SelenaSurface {\n  vec3 baseColor;\n  float alpha;\n  vec3 normal;\n  float roughness;\n  float metallic;\n  float occlusion;\n  vec3 emissive;\n  float clearcoat;\n  float clearcoatRoughness;\n  float sheen;\n  float transmission;\n};\nuniform vec3 selena_roadTint;\nuniform vec3 selena_aggregateTint;\nuniform vec3 selena_stripeTint;\nSelenaSurface selenaSurface(SelenaSurfaceGeo selenaGeo) {\n  vec2 p = selenaGeo.worldPos.xz;\n  float gritA = ((sin(((p.x * 17.3) + sin((p.y * 13.7)))) * 0.5) + 0.5);\n  float gritB = ((sin(((p.y * 23.1) - cos((p.x * 19.4)))) * 0.5) + 0.5);\n  float speckle = ((gritA * 0.55) + (gritB * 0.45));\n  float dampPatch = smoothstep(0.52, 0.84, (((sin(((p.x * 0.38) + 0.7)) * cos(((p.y * 0.44) - 0.5))) * 0.5) + 0.5));\n  vec3 base = (mix(selena_roadTint, selena_aggregateTint, (speckle * 0.65)) * mix(1.0, 0.72, dampPatch));\n  float centerBand = (1.0 - smoothstep(0.06, 0.09, abs(p.y)));\n  float dash = (smoothstep(0.18, 0.22, fract((p.x * 0.22))) * (1.0 - smoothstep(0.68, 0.72, fract((p.x * 0.22)))));\n  float stripeMask = ((centerBand * dash) * (0.7 + (0.3 * speckle)));\n  vec3 albedo = mix(base, selena_stripeTint, (stripeMask * 0.85));\n  float rough = mix(mix(0.9, 0.76, speckle), 0.26, (dampPatch * (1.0 - (stripeMask * 0.7))));\n  vec3 selenaOut_baseColor = albedo;\n  float selenaOut_alpha = 1.0;\n  vec3 selenaOut_normal = normalize(selenaGeo.worldNormal);\n  float selenaOut_roughness = rough;\n  float selenaOut_metallic = 0.0;\n  float selenaOut_occlusion = 1.0;\n  vec3 selenaOut_emissive = vec3(0.0, 0.0, 0.0);\n  float selenaOut_clearcoat = 0.0;\n  float selenaOut_clearcoatRoughness = 0.03;\n  float selenaOut_sheen = 0.0;\n  float selenaOut_transmission = 0.0;\n  return SelenaSurface(selenaOut_baseColor, selenaOut_alpha, selenaOut_normal, selenaOut_roughness, selenaOut_metallic, selenaOut_occlusion, selenaOut_emissive, selenaOut_clearcoat, selenaOut_clearcoatRoughness, selenaOut_sheen, selenaOut_transmission);\n}\n"
+        }
+      ]
+    },
+    {
+      "name": "SetDesertSand",
+      "layout": {
+        "schemaVersion": "selena.descriptor.v1",
+        "languageVersion": "selena.lang.v1",
+        "material": "SetDesertSand",
+        "kind": "surface",
+        "entryPoints": {
+          "vertex": "",
+          "fragment": "selenaSurface"
+        },
+        "uniformBlock": {
+          "size": 48,
+          "fields": [
+            {
+              "name": "sunlitSand",
+              "type": "vec3",
+              "offset": 0,
+              "size": 12
+            },
+            {
+              "name": "troughSand",
+              "type": "vec3",
+              "offset": 16,
+              "size": 12
+            },
+            {
+              "name": "pebbleTint",
+              "type": "vec3",
+              "offset": 32,
+              "size": 12
+            }
+          ],
+          "defaults": [
+            {
+              "name": "sunlitSand",
+              "type": "vec3",
+              "values": [
+                0.84,
+                0.69,
+                0.47
+              ]
+            },
+            {
+              "name": "troughSand",
+              "type": "vec3",
+              "values": [
+                0.65,
+                0.49,
+                0.31
+              ]
+            },
+            {
+              "name": "pebbleTint",
+              "type": "vec3",
+              "values": [
+                0.56,
+                0.45,
+                0.33
+              ]
+            }
+          ]
+        },
+        "attributes": [],
+        "textures": [],
+        "wgsl": {
+          "group": 2,
+          "binding": 0
+        },
+        "metal": {
+          "buffer": 0
+        },
+        "surface": {
+          "abi": "selena.surface.v1",
+          "function": "selenaSurface",
+          "glUniformPrefix": "selena_"
+        }
+      },
+      "shaders": [
+        {
+          "target": "wgsl",
+          "source": "struct SelenaSurfaceGeo {\n  worldPos : vec3<f32>,\n  worldNormal : vec3<f32>,\n  uv : vec2<f32>,\n  tangent : vec3<f32>,\n  bitangent : vec3<f32>,\n  viewDir : vec3<f32>,\n  color : vec4<f32>,\n};\nstruct SelenaSurface {\n  baseColor : vec3<f32>,\n  alpha : f32,\n  normal : vec3<f32>,\n  roughness : f32,\n  metallic : f32,\n  occlusion : f32,\n  emissive : vec3<f32>,\n  clearcoat : f32,\n  clearcoatRoughness : f32,\n  sheen : f32,\n  transmission : f32,\n};\nstruct SelenaSurfaceParams {\n  sunlitSand : vec3<f32>,\n  troughSand : vec3<f32>,\n  pebbleTint : vec3<f32>,\n};\n@group(2) @binding(0) var<uniform> selenaParams : SelenaSurfaceParams;\nfn selenaSurface(selenaGeo : SelenaSurfaceGeo) -> SelenaSurface {\n  let p = selenaGeo.worldPos.xz;\n  let wind = ((p.x * 0.85) + (p.y * 0.52));\n  let drift = (sin(((p.y * 0.45) + (cos((p.x * 0.32)) * 1.3))) * 0.6);\n  let ripple = ((sin(((wind + drift) * 5.2)) * 0.5) + 0.5);\n  let dune = ((sin(((p.x * 0.22) - (p.y * 0.18))) * 0.5) + 0.5);\n  let grain = (((sin(((p.x * 29.0) + (p.y * 23.0))) * cos(((p.x * 19.0) - (p.y * 31.0)))) * 0.5) + 0.5);\n  let sand = mix(selenaParams.troughSand, selenaParams.sunlitSand, clamp(((ripple * 0.62) + (dune * 0.38)), 0.0, 1.0));\n  let albedo = mix(sand, selenaParams.pebbleTint, (smoothstep(0.82, 0.96, grain) * 0.35));\n  let rough = mix(0.95, 0.78, ((ripple * 0.7) + (grain * 0.3)));\n  let selenaOut_baseColor = albedo;\n  let selenaOut_alpha = 1.0;\n  let selenaOut_normal = normalize(selenaGeo.worldNormal);\n  let selenaOut_roughness = rough;\n  let selenaOut_metallic = 0.0;\n  let selenaOut_occlusion = 1.0;\n  let selenaOut_emissive = vec3<f32>(0.0, 0.0, 0.0);\n  let selenaOut_clearcoat = 0.0;\n  let selenaOut_clearcoatRoughness = 0.03;\n  let selenaOut_sheen = 0.0;\n  let selenaOut_transmission = 0.0;\n  return SelenaSurface(selenaOut_baseColor, selenaOut_alpha, selenaOut_normal, selenaOut_roughness, selenaOut_metallic, selenaOut_occlusion, selenaOut_emissive, selenaOut_clearcoat, selenaOut_clearcoatRoughness, selenaOut_sheen, selenaOut_transmission);\n}\n"
+        },
+        {
+          "target": "gles",
+          "fragment": "struct SelenaSurfaceGeo {\n  vec3 worldPos;\n  vec3 worldNormal;\n  vec2 uv;\n  vec3 tangent;\n  vec3 bitangent;\n  vec3 viewDir;\n  vec4 color;\n};\nstruct SelenaSurface {\n  vec3 baseColor;\n  float alpha;\n  vec3 normal;\n  float roughness;\n  float metallic;\n  float occlusion;\n  vec3 emissive;\n  float clearcoat;\n  float clearcoatRoughness;\n  float sheen;\n  float transmission;\n};\nuniform vec3 selena_sunlitSand;\nuniform vec3 selena_troughSand;\nuniform vec3 selena_pebbleTint;\nSelenaSurface selenaSurface(SelenaSurfaceGeo selenaGeo) {\n  vec2 p = selenaGeo.worldPos.xz;\n  float wind = ((p.x * 0.85) + (p.y * 0.52));\n  float drift = (sin(((p.y * 0.45) + (cos((p.x * 0.32)) * 1.3))) * 0.6);\n  float ripple = ((sin(((wind + drift) * 5.2)) * 0.5) + 0.5);\n  float dune = ((sin(((p.x * 0.22) - (p.y * 0.18))) * 0.5) + 0.5);\n  float grain = (((sin(((p.x * 29.0) + (p.y * 23.0))) * cos(((p.x * 19.0) - (p.y * 31.0)))) * 0.5) + 0.5);\n  vec3 sand = mix(selena_troughSand, selena_sunlitSand, clamp(((ripple * 0.62) + (dune * 0.38)), 0.0, 1.0));\n  vec3 albedo = mix(sand, selena_pebbleTint, (smoothstep(0.82, 0.96, grain) * 0.35));\n  float rough = mix(0.95, 0.78, ((ripple * 0.7) + (grain * 0.3)));\n  vec3 selenaOut_baseColor = albedo;\n  float selenaOut_alpha = 1.0;\n  vec3 selenaOut_normal = normalize(selenaGeo.worldNormal);\n  float selenaOut_roughness = rough;\n  float selenaOut_metallic = 0.0;\n  float selenaOut_occlusion = 1.0;\n  vec3 selenaOut_emissive = vec3(0.0, 0.0, 0.0);\n  float selenaOut_clearcoat = 0.0;\n  float selenaOut_clearcoatRoughness = 0.03;\n  float selenaOut_sheen = 0.0;\n  float selenaOut_transmission = 0.0;\n  return SelenaSurface(selenaOut_baseColor, selenaOut_alpha, selenaOut_normal, selenaOut_roughness, selenaOut_metallic, selenaOut_occlusion, selenaOut_emissive, selenaOut_clearcoat, selenaOut_clearcoatRoughness, selenaOut_sheen, selenaOut_transmission);\n}\n"
+        }
+      ]
+    },
+    {
+      "name": "SetNightConcrete",
+      "layout": {
+        "schemaVersion": "selena.descriptor.v1",
+        "languageVersion": "selena.lang.v1",
+        "material": "SetNightConcrete",
+        "kind": "surface",
+        "entryPoints": {
+          "vertex": "",
+          "fragment": "selenaSurface"
+        },
+        "uniformBlock": {
+          "size": 48,
+          "fields": [
+            {
+              "name": "slabTint",
+              "type": "vec3",
+              "offset": 0,
+              "size": 12
+            },
+            {
+              "name": "wearTint",
+              "type": "vec3",
+              "offset": 16,
+              "size": 12
+            },
+            {
+              "name": "jointTint",
+              "type": "vec3",
+              "offset": 32,
+              "size": 12
+            }
+          ],
+          "defaults": [
+            {
+              "name": "slabTint",
+              "type": "vec3",
+              "values": [
+                0.17,
+                0.2,
+                0.24
+              ]
+            },
+            {
+              "name": "wearTint",
+              "type": "vec3",
+              "values": [
+                0.24,
+                0.27,
+                0.32
+              ]
+            },
+            {
+              "name": "jointTint",
+              "type": "vec3",
+              "values": [
+                0.08,
+                0.1,
+                0.13
+              ]
+            }
+          ]
+        },
+        "attributes": [],
+        "textures": [],
+        "wgsl": {
+          "group": 2,
+          "binding": 0
+        },
+        "metal": {
+          "buffer": 0
+        },
+        "surface": {
+          "abi": "selena.surface.v1",
+          "function": "selenaSurface",
+          "glUniformPrefix": "selena_"
+        }
+      },
+      "shaders": [
+        {
+          "target": "wgsl",
+          "source": "struct SelenaSurfaceGeo {\n  worldPos : vec3<f32>,\n  worldNormal : vec3<f32>,\n  uv : vec2<f32>,\n  tangent : vec3<f32>,\n  bitangent : vec3<f32>,\n  viewDir : vec3<f32>,\n  color : vec4<f32>,\n};\nstruct SelenaSurface {\n  baseColor : vec3<f32>,\n  alpha : f32,\n  normal : vec3<f32>,\n  roughness : f32,\n  metallic : f32,\n  occlusion : f32,\n  emissive : vec3<f32>,\n  clearcoat : f32,\n  clearcoatRoughness : f32,\n  sheen : f32,\n  transmission : f32,\n};\nstruct SelenaSurfaceParams {\n  slabTint : vec3<f32>,\n  wearTint : vec3<f32>,\n  jointTint : vec3<f32>,\n};\n@group(2) @binding(0) var<uniform> selenaParams : SelenaSurfaceParams;\nfn selenaSurface(selenaGeo : SelenaSurfaceGeo) -> SelenaSurface {\n  let p = selenaGeo.worldPos.xz;\n  let cell = abs((fract(((p * 0.42) - vec2<f32>(0.5, 0.5))) - vec2<f32>(0.5, 0.5)));\n  let joint = smoothstep(0.008, 0.022, min(cell.x, cell.y));\n  let mottleA = ((sin(((p.x * 1.15) + cos((p.y * 0.95)))) * 0.5) + 0.5);\n  let mottleB = ((sin(((p.y * 3.4) - sin((p.x * 2.7)))) * 0.5) + 0.5);\n  let mottle = ((mottleA * 0.6) + (mottleB * 0.4));\n  let sheen = smoothstep(0.55, 0.85, (((sin(((p.x * 0.55) - 0.9)) * sin(((p.y * 0.48) + 0.6))) * 0.5) + 0.5));\n  let slab = (mix(selenaParams.slabTint, selenaParams.wearTint, mottle) * mix(1.0, 0.78, sheen));\n  let albedo = mix(selenaParams.jointTint, slab, joint);\n  let rough = mix(0.94, mix(0.82, 0.28, sheen), joint);\n  let selenaOut_baseColor = albedo;\n  let selenaOut_alpha = 1.0;\n  let selenaOut_normal = normalize(selenaGeo.worldNormal);\n  let selenaOut_roughness = rough;\n  let selenaOut_metallic = 0.04;\n  let selenaOut_occlusion = 1.0;\n  let selenaOut_emissive = vec3<f32>(0.0, 0.0, 0.0);\n  let selenaOut_clearcoat = 0.0;\n  let selenaOut_clearcoatRoughness = 0.03;\n  let selenaOut_sheen = 0.0;\n  let selenaOut_transmission = 0.0;\n  return SelenaSurface(selenaOut_baseColor, selenaOut_alpha, selenaOut_normal, selenaOut_roughness, selenaOut_metallic, selenaOut_occlusion, selenaOut_emissive, selenaOut_clearcoat, selenaOut_clearcoatRoughness, selenaOut_sheen, selenaOut_transmission);\n}\n"
+        },
+        {
+          "target": "gles",
+          "fragment": "struct SelenaSurfaceGeo {\n  vec3 worldPos;\n  vec3 worldNormal;\n  vec2 uv;\n  vec3 tangent;\n  vec3 bitangent;\n  vec3 viewDir;\n  vec4 color;\n};\nstruct SelenaSurface {\n  vec3 baseColor;\n  float alpha;\n  vec3 normal;\n  float roughness;\n  float metallic;\n  float occlusion;\n  vec3 emissive;\n  float clearcoat;\n  float clearcoatRoughness;\n  float sheen;\n  float transmission;\n};\nuniform vec3 selena_slabTint;\nuniform vec3 selena_wearTint;\nuniform vec3 selena_jointTint;\nSelenaSurface selenaSurface(SelenaSurfaceGeo selenaGeo) {\n  vec2 p = selenaGeo.worldPos.xz;\n  vec2 cell = abs((fract(((p * 0.42) - vec2(0.5, 0.5))) - vec2(0.5, 0.5)));\n  float joint = smoothstep(0.008, 0.022, min(cell.x, cell.y));\n  float mottleA = ((sin(((p.x * 1.15) + cos((p.y * 0.95)))) * 0.5) + 0.5);\n  float mottleB = ((sin(((p.y * 3.4) - sin((p.x * 2.7)))) * 0.5) + 0.5);\n  float mottle = ((mottleA * 0.6) + (mottleB * 0.4));\n  float sheen = smoothstep(0.55, 0.85, (((sin(((p.x * 0.55) - 0.9)) * sin(((p.y * 0.48) + 0.6))) * 0.5) + 0.5));\n  vec3 slab = (mix(selena_slabTint, selena_wearTint, mottle) * mix(1.0, 0.78, sheen));\n  vec3 albedo = mix(selena_jointTint, slab, joint);\n  float rough = mix(0.94, mix(0.82, 0.28, sheen), joint);\n  vec3 selenaOut_baseColor = albedo;\n  float selenaOut_alpha = 1.0;\n  vec3 selenaOut_normal = normalize(selenaGeo.worldNormal);\n  float selenaOut_roughness = rough;\n  float selenaOut_metallic = 0.04;\n  float selenaOut_occlusion = 1.0;\n  vec3 selenaOut_emissive = vec3(0.0, 0.0, 0.0);\n  float selenaOut_clearcoat = 0.0;\n  float selenaOut_clearcoatRoughness = 0.03;\n  float selenaOut_sheen = 0.0;\n  float selenaOut_transmission = 0.0;\n  return SelenaSurface(selenaOut_baseColor, selenaOut_alpha, selenaOut_normal, selenaOut_roughness, selenaOut_metallic, selenaOut_occlusion, selenaOut_emissive, selenaOut_clearcoat, selenaOut_clearcoatRoughness, selenaOut_sheen, selenaOut_transmission);\n}\n"
+        }
+      ]
+    }
+  ]
+}

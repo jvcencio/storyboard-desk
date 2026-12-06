@@ -140,6 +140,7 @@ func blockingRender(spec blockingScene, aspect, view string, images storyboardIm
 	if view == "plan" {
 		plan = 1
 	}
+	_, setLook := blockingSetLookFor(spec.SetPreset)
 	ratio := blockingAspect(aspect)
 	props := scene.Props{Label: "Shot blocking", AriaLabel: "Shot blocking stage", Width: 960, Height: 600,
 		Responsive: scene.Bool(true), FillHeight: scene.Bool(true), AutoRotate: scene.Bool(false), DragToRotate: scene.Bool(false),
@@ -147,12 +148,12 @@ func blockingRender(spec blockingScene, aspect, view string, images storyboardIm
 		AdaptiveQuality: scene.Bool(false),
 		// Scene3D caps a shadow map at 1024 pixels a side unless the scene asks.
 		Shadows:   scene.Shadows{MaxPixels: scene.ShadowMaxPixels4096},
-		MaxPixels: 960 * 960, Stats: scene.Bool(false), Background: blockingBackdropColour,
+		MaxPixels: 960 * 960, Stats: scene.Bool(false), Background: setLook.backdrop,
 		// Naming the fill here also stops Scene3D adding its own cool fill
 		// light. The fog melts the far floor into the backdrop, like a studio
 		// cyclorama; Plan view looks straight down and has none.
-		Environment: scene.Environment{AmbientColor: "#ffffff", AmbientIntensity: 0.1, SkyColor: "#f6f3ec", SkyIntensity: 0.08,
-			GroundColor: "#b3ab9b", GroundIntensity: 0.04, FogColor: blockingBackdropColour, FogDensity: 0.03 * (1 - plan)},
+		Environment: scene.Environment{AmbientColor: setLook.ambientColor, AmbientIntensity: setLook.ambientInt, SkyColor: setLook.skyColor, SkyIntensity: setLook.skyInt,
+			GroundColor: setLook.groundColor, GroundIntensity: setLook.groundInt, FogColor: setLook.fogColor, FogDensity: setLook.fogDensity * (1 - plan)},
 		UnsupportedMessage: "The 3D preview needs WebGPU or WebGL 2. You can still edit and save positions below.",
 		Camera: scene.PerspectiveCamera{Position: scene.Vec3(spec.Camera.X, spec.Camera.Y, spec.Camera.Z), Rotation: scene.Euler{X: spec.Camera.Tilt * math.Pi / 180, Y: spec.Camera.Pan * math.Pi / 180},
 			FOV: spec.Camera.verticalFOV(ratio), Near: .1, Far: 100}}
@@ -161,9 +162,9 @@ func blockingRender(spec blockingScene, aspect, view string, images storyboardIm
 	}
 	toLight := blockingKeyLight(spec)
 	nodes := []scene.Node{
-		scene.DirectionalLight{ID: "key-light", Color: "#fff4e4", Intensity: 3, Direction: at(toLight.times(-1)),
+		scene.DirectionalLight{ID: "key-light", Color: setLook.keyColor, Intensity: setLook.keyIntensity, Direction: at(toLight.times(-1)),
 			CastShadow: true, ShadowSize: 4096, ShadowBias: 0.0012, ShadowSoftness: 0.02},
-		scene.HemisphereLight{ID: "fill-light", SkyColor: "#f6f3ec", GroundColor: "#b3ab9b", Intensity: 0.22},
+		scene.HemisphereLight{ID: "fill-light", SkyColor: setLook.skyColor, GroundColor: setLook.groundColor, Intensity: setLook.fillIntensity},
 	}
 	if shaderTarget == "frame" {
 		// The XZ plane faces the overhead camera. Its UVs span the entire
@@ -174,6 +175,9 @@ func blockingRender(spec blockingScene, aspect, view string, images storyboardIm
 		props.Environment.FogDensity = 0
 		return props, nil
 	}
+	props.ControlZoom = scene.Bool(true)
+	props.ControlPan = scene.Bool(true)
+	props.PostFX = blockingPostFX(spec, view, shaderTarget)
 	forward, _ := blockingCameraGround(spec.Camera)
 	marks := materials.marks
 	marks.Uniforms = map[string]any{
@@ -182,7 +186,10 @@ func blockingRender(spec blockingScene, aspect, view string, images storyboardIm
 		// Half the horizontal view of a 36 mm wide frame, and how far to draw it.
 		"lens": []float32{float32(18 / spec.Camera.Lens), 14},
 	}
-	var floor scene.Material = scene.StandardMaterial{Color: blockingFloorColour, Roughness: 1}
+	floor, err := blockingSetFloorMaterial(spec.SetPreset)
+	if err != nil {
+		return scene.Props{}, err
+	}
 	if shaderTarget == "floor" {
 		floor = custom
 	}
@@ -238,6 +245,14 @@ func blockingRender(spec blockingScene, aspect, view string, images storyboardIm
 		nodes = append(nodes, scene.Mesh{ID: actor.ID + "-mark", Position: scene.Vec3(actor.X, 0.008, actor.Z),
 			Geometry: scene.RingGeometry(reach, reach+0.045, 40, 1, 0, 2*math.Pi),
 			Material: scene.StandardMaterial{Color: actor.Colour, Roughness: 1, Emissive: 0.5}})
+	}
+
+	if atlas, badgeNodes := blockingActorBadgeAtlas(spec); len(badgeNodes) > 0 {
+		props.TextAtlases = []scene.TextAtlas{atlas}
+		nodes = append(nodes, badgeNodes...)
+	}
+	if view == "plan" {
+		nodes = append(nodes, blockingStageSlate(spec))
 	}
 
 	props.Graph = scene.NewGraph(nodes...)

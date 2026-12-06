@@ -17,7 +17,6 @@ import (
 	"m31labs.dev/gosx"
 	"m31labs.dev/gosx/action"
 	"m31labs.dev/gosx/island"
-	"m31labs.dev/gosx/scene"
 	"m31labs.dev/gosx/server"
 )
 
@@ -108,7 +107,7 @@ func (s *ProjectStore) saveBlocking(id, sid string, revision int, base string, s
 			} else {
 				delete(poster, "texture_sources")
 			}
-			if saved.Shader.active() {
+			if saved.Shader.active() || saved.CameraEnd != nil {
 				poster["time_seconds"] = rawValue(atSeconds)
 			} else {
 				delete(poster, "time_seconds")
@@ -227,6 +226,15 @@ func (s *ProjectStore) useBlockingPoster(id, sid, base string) (ProjectDocument,
 	}
 	study := ProjectDocument{"integration": rawValue("blocking"), "job_id": rawValue(job), "scene_version": rawValue(base),
 		"poster_sha256": poster["sha256"], "actors": rawValue(actors), "camera": rawValue(spec.Camera), "light": rawValue(blockingLightPhrase(spec))}
+	if setEnv := blockingSetPhrase(spec); setEnv != "" {
+		study["set_environment"] = rawValue(setEnv)
+	}
+	if camMove := blockingCameraMovePhrase(spec); camMove != "" {
+		study["camera_move"] = rawValue(camMove)
+	}
+	if dofNote := blockingDOFPhrase(spec); dofNote != "" {
+		study["dof"] = rawValue(dofNote)
+	}
 	if spec.Shader.active() {
 		study["shader_target"] = rawValue(spec.Shader.Target)
 		study["time_seconds"] = rawOr(poster, "time_seconds", 0)
@@ -317,8 +325,7 @@ func (h *workspaceHandler) blockingRequest(w http.ResponseWriter, r *http.Reques
 		}
 		// A pose change only moves meshes. Sending transforms instead of whole
 		// records keeps the two shader sources out of every drag update.
-		commands := scene.DiffScene(previous.SceneIR(), next.SceneIR(), scene.DiffOptions{PatchTransforms: true}).Commands
-		commands = append(commands, scene.Command{Kind: scene.CommandSetCamera, Data: blockingCameraPayload(next)})
+		commands := blockingPreviewCommands(previous, next)
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"commands": commands})
 		return
@@ -414,7 +421,9 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 		camera = append(camera, blockingField(form, field[1], "camera."+field[0], fields["camera."+field[0]], "number"))
 	}
 	camera = append(camera, blockingSelect(form, "Key light", "light", fields["light"], blockingLights))
-	controls = append(controls, fragment(actors...), cls("fieldset", "blocking-camera", fragment(camera...)))
+	camera = append(camera, blockingSelect(form, "Set preset", "set_preset", fields["set_preset"], blockingSetPresets))
+	controls = append(controls, fragment(actors...), cls("fieldset", "blocking-camera", fragment(camera...)),
+		cameraMoveEditor(form, fields), dofEditor(form, fields))
 	sketch := w.form("/blocking/sketch")
 	var posterNode, noteNode, offerNode gosx.Node
 	poster, posterState := blockingPoster(w.project, w.shot)
@@ -464,7 +473,7 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 		}
 		initialFields = attrs("data-blocking-initial", saved.Encode())
 	}
-	editor := cls("section", "blocking-editor", attrs("data-blocking-editor", "true", "data-mode", "plan", "data-aspect", shotText(w.project, "aspect"), "data-saved", strconv.FormatBool(len(w.shot["blocking_scene"]) > 0)), initialFields,
+	editor := cls("section", "blocking-editor", attrs("data-blocking-editor", "true", "data-mode", "plan", "data-aspect", shotText(w.project, "aspect"), "data-saved", strconv.FormatBool(len(w.shot["blocking_scene"]) > 0), "data-has-camera-move", strconv.FormatBool(spec.CameraEnd != nil)), initialFields,
 		failure,
 		cls("header", "blocking-heading", el("div", cls("p", "eyebrow", txt("SHOT BLOCKING")), el("h2", txt(shotText(w.shot, "title")))), link("Back to storyboard", w.href("board", shotText(w.shot, "id")), "button secondary")),
 		cls("div", "blocking-layout", el("div", cls("div", "blocking-toolbar", el("div", attrs("role", "group", "aria-label", "Stage view"), el("button", attrs("type", "button", "data-blocking-view", "plan", "aria-pressed", "true"), txt("Plan")), el("button", attrs("type", "button", "data-blocking-view", "camera", "aria-pressed", "false"), txt("Camera"))),
@@ -474,7 +483,11 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 			cls("div", "blocking-viewport", stage), blockingMotionControls(seconds, atSeconds), el("p", attrs("class", "fine", "id", "blocking-help"), txt("Select an actor, then click or drag in Plan to place them. Positions are in metres.")),
 			el("p", attrs("role", "status", "id", "blocking-status"), txt("Preparing preview…")), posterNode, noteNode, offerNode), cls("aside", "paper blocking-inspector", el("fieldset", selection...), el("form", controls...))))
 	_ = renderer.RequireFeature("motion-transport")
-	return server.MotionScope(blockingMotionProgram(seconds), editor)
+	program, err := blockingMotionProgram(seconds, spec, shotText(w.project, "aspect"))
+	if err != nil {
+		program, _ = blockingMotionProgram(seconds, blockingScene{}, shotText(w.project, "aspect"))
+	}
+	return server.MotionScope(program, editor)
 }
 
 func blockingSelect(form FormView, label, name, value string, options []blockingChoice) gosx.Node {

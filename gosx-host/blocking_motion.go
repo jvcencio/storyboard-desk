@@ -18,20 +18,25 @@ func blockingDuration(shot ProjectDocument) float64 {
 	return 5
 }
 
-func blockingMotionProgram(seconds float64) *motion.Program {
+func blockingMotionProgram(seconds float64, spec blockingScene, aspect string) (*motion.Program, error) {
 	span := time.Duration(seconds * float64(time.Second))
 	program := motion.NewProgram(blockingMotionID).WithTransport(motion.TransportOptions{
 		Duration: span, Scenes: []string{".blocking-surface"},
 	})
-	program.Playhead("shot-time")
-	return program
+	clock := program.Playhead("shot-time")
+	if plan := blockingCameraTimeline(spec, aspect, seconds); plan != nil {
+		if err := plan.BindMotion(program, clock, ".blocking-surface"); err != nil {
+			return nil, err
+		}
+	}
+	return program, nil
 }
 
 func blockingMotionControls(seconds, at float64) gosx.Node {
 	control := func(action server.MotionTransportAction, text string) gosx.Node {
 		return server.MotionControl(server.MotionControlProps{Transport: blockingMotionID, Action: action}, txt(text))
 	}
-	return cls("div", "blocking-motion", attrs("role", "group", "aria-label", "Shader playback"),
+	return cls("div", "blocking-motion", attrs("role", "group", "aria-label", "Shot playback"),
 		el("label", attrs("for", "shot-playhead"), txt("Shot time")),
 		el("input", attrs("id", "shot-playhead", "type", "range", "min", "0", "max", fmt.Sprint(seconds),
 			"step", "any", "value", fmt.Sprint(at), "disabled", "disabled")),

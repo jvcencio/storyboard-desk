@@ -1,0 +1,93 @@
+material SetPorchWood {
+    param plankTint : color = rgb(0.54, 0.37, 0.23)
+    param darkGrain : color = rgb(0.32, 0.20, 0.12)
+    param seamTint : color = rgb(0.14, 0.09, 0.05)
+
+    surface(geo) -> Surface {
+        let p = geo.worldPos.xz
+        let boardY = p.y * 4.2
+        let boardIdx = floor(boardY)
+        let boardFrac = fract(boardY)
+        let seamV = smoothstep(0.0, 0.035, boardFrac) * (1.0 - smoothstep(0.965, 1.0, boardFrac))
+
+        let jointX = fract(p.x * 0.28 + fract(sin(boardIdx * 12.9898) * 43758.5453))
+        let seamH = smoothstep(0.0, 0.012, jointX) * (1.0 - smoothstep(0.988, 1.0, jointX))
+        let seam = seamV * seamH
+
+        let plankShift = fract(sin(boardIdx * 78.233) * 19341.13)
+        let grainWave = sin(p.x * 2.4 + sin(p.y * 19.0 + boardIdx * 3.1) * 1.4) * 0.5 + 0.5
+        let fineGrain = sin(p.y * 54.0 + p.x * 5.0 + plankShift * 12.0) * 0.5 + 0.5
+        let grain = mix(grainWave, fineGrain, 0.35)
+
+        let wood = mix(darkGrain, plankTint, clamp(grain * 0.72 + plankShift * 0.28, 0.0, 1.0))
+        let albedo = mix(seamTint, wood, seam)
+        let rough = mix(0.96, mix(0.84, 0.62, grain), seam)
+        return pbr(albedo, rough, 0.0)
+    }
+}
+
+material SetStreetAsphalt {
+    param roadTint : color = rgb(0.24, 0.26, 0.29)
+    param aggregateTint : color = rgb(0.35, 0.36, 0.39)
+    param stripeTint : color = rgb(0.84, 0.74, 0.42)
+
+    surface(geo) -> Surface {
+        let p = geo.worldPos.xz
+        let gritA = sin(p.x * 17.3 + sin(p.y * 13.7)) * 0.5 + 0.5
+        let gritB = sin(p.y * 23.1 - cos(p.x * 19.4)) * 0.5 + 0.5
+        let speckle = gritA * 0.55 + gritB * 0.45
+
+        let dampPatch = smoothstep(0.52, 0.84, sin(p.x * 0.38 + 0.7) * cos(p.y * 0.44 - 0.5) * 0.5 + 0.5)
+        let base = mix(roadTint, aggregateTint, speckle * 0.65) * mix(1.0, 0.72, dampPatch)
+
+        let centerBand = 1.0 - smoothstep(0.06, 0.09, abs(p.y))
+        let dash = smoothstep(0.18, 0.22, fract(p.x * 0.22)) * (1.0 - smoothstep(0.68, 0.72, fract(p.x * 0.22)))
+        let stripeMask = centerBand * dash * (0.7 + 0.3 * speckle)
+
+        let albedo = mix(base, stripeTint, stripeMask * 0.85)
+        let rough = mix(mix(0.90, 0.76, speckle), 0.26, dampPatch * (1.0 - stripeMask * 0.7))
+        return pbr(albedo, rough, 0.0)
+    }
+}
+
+material SetDesertSand {
+    param sunlitSand : color = rgb(0.84, 0.69, 0.47)
+    param troughSand : color = rgb(0.65, 0.49, 0.31)
+    param pebbleTint : color = rgb(0.56, 0.45, 0.33)
+
+    surface(geo) -> Surface {
+        let p = geo.worldPos.xz
+        let wind = p.x * 0.85 + p.y * 0.52
+        let drift = sin(p.y * 0.45 + cos(p.x * 0.32) * 1.3) * 0.6
+        let ripple = sin((wind + drift) * 5.2) * 0.5 + 0.5
+        let dune = sin(p.x * 0.22 - p.y * 0.18) * 0.5 + 0.5
+        let grain = sin(p.x * 29.0 + p.y * 23.0) * cos(p.x * 19.0 - p.y * 31.0) * 0.5 + 0.5
+
+        let sand = mix(troughSand, sunlitSand, clamp(ripple * 0.62 + dune * 0.38, 0.0, 1.0))
+        let albedo = mix(sand, pebbleTint, smoothstep(0.82, 0.96, grain) * 0.35)
+        let rough = mix(0.95, 0.78, ripple * 0.7 + grain * 0.3)
+        return pbr(albedo, rough, 0.0)
+    }
+}
+
+material SetNightConcrete {
+    param slabTint : color = rgb(0.17, 0.20, 0.24)
+    param wearTint : color = rgb(0.24, 0.27, 0.32)
+    param jointTint : color = rgb(0.08, 0.10, 0.13)
+
+    surface(geo) -> Surface {
+        let p = geo.worldPos.xz
+        let cell = abs(fract(p * 0.42 - vec2f(0.5, 0.5)) - vec2f(0.5, 0.5))
+        let joint = smoothstep(0.008, 0.022, min(cell.x, cell.y))
+
+        let mottleA = sin(p.x * 1.15 + cos(p.y * 0.95)) * 0.5 + 0.5
+        let mottleB = sin(p.y * 3.4 - sin(p.x * 2.7)) * 0.5 + 0.5
+        let mottle = mottleA * 0.6 + mottleB * 0.4
+
+        let sheen = smoothstep(0.55, 0.85, sin(p.x * 0.55 - 0.9) * sin(p.y * 0.48 + 0.6) * 0.5 + 0.5)
+        let slab = mix(slabTint, wearTint, mottle) * mix(1.0, 0.78, sheen)
+        let albedo = mix(jointTint, slab, joint)
+        let rough = mix(0.94, mix(0.82, 0.28, sheen), joint)
+        return pbr(albedo, rough, 0.04)
+    }
+}

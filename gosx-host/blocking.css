@@ -43,7 +43,15 @@
 .blocking-shader button { font-size: 12px; padding: 6px 10px; }
 .blocking-shader button:disabled { opacity: 0.55; }
 .blocking-motion { display: none; }
-.blocking-editor[data-mode="camera"][data-has-shader="true"] .blocking-motion { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; margin: 14px 0; }
+.blocking-editor[data-mode="camera"][data-has-shader="true"] .blocking-motion,
+.blocking-editor[data-mode="camera"][data-has-camera-move="true"] .blocking-motion { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; margin: 14px 0; }
+.blocking-previs { margin: 0 0 18px; border-top: 1px solid #d4d6c9; padding-top: 12px; }
+.blocking-previs summary { cursor: pointer; font-weight: 700; margin-bottom: 10px; }
+.blocking-previs .previs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.blocking-previs .blocking-check { grid-column: 1 / -1; display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13px; }
+.blocking-previs .blocking-check input { width: 16px; height: 16px; margin: 0; }
+.blocking-previs .previs-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.blocking-previs .previs-actions button { font-size: 12px; padding: 6px 10px; }
 .blocking-motion input { width: 100%; accent-color: #35483d; }
 .blocking-motion label, .blocking-motion span { font-size: 13px; font-variant-numeric: tabular-nums; }
 .blocking-motion .shader-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }

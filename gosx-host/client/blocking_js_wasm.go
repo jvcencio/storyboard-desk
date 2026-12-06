@@ -47,7 +47,7 @@ func mountBlocking(ctx context.Context, root js.Value, forms *formState) *blocki
 	}
 	changed := func(e js.Value) {
 		if ui.form.Call("contains", e.Get("target")).Bool() {
-			if name := e.Get("target").Get("name").String(); name == "shader_source" || name == "shader_target" {
+			if name := e.Get("target").Get("name").String(); name == "shader_source" || name == "shader_target" || name == "camera_move" {
 				ui.refreshShaderControls()
 			}
 			setText(query(root, "[data-shader-diagnostic]"), "")
@@ -94,11 +94,17 @@ func mountBlocking(ctx context.Context, root js.Value, forms *formState) *blocki
 		if button := closest(e.Get("target"), "[data-blocking-frame]"); button.Truthy() {
 			ui.frameActors(button)
 		}
+		if closest(e.Get("target"), "[data-camera-copy-end]").Truthy() {
+			ui.copyCameraStartToEnd()
+		}
+		if closest(e.Get("target"), "[data-dof-autofocus]").Truthy() {
+			ui.autofocusSelectedActor()
+		}
 		if closest(e.Get("target"), "[data-blocking-capture]").Truthy() {
 			effect := ui.flow.CaptureClicked(attr(root, "data-saved") == "true", forms.protects(root))
 			if effect.Debounce {
 				ui.posterSeconds = 0
-				if ui.motion.Truthy() && attr(root, "data-has-shader") == "true" {
+				if ui.motion.Truthy() && (attr(root, "data-has-shader") == "true" || attr(root, "data-has-camera-move") == "true") {
 					ui.motion.Call("pause")
 					// The scene clock also accounts for reduced-motion preferences.
 					ui.posterSeconds = ui.surface.Get("__gosxScene3DHandle").Call("getAnimationClock").Get("timeSeconds").Float()
@@ -133,13 +139,67 @@ func mountBlocking(ctx context.Context, root js.Value, forms *formState) *blocki
 
 func (ui *blockingClient) refreshShaderControls() {
 	hasSource := strings.TrimSpace(ui.field("shader_source").Get("value").String()) != ""
+	moveField := ui.field("camera_move")
+	hasMove := moveField.Truthy() && moveField.Get("checked").Bool()
 	ui.root.Call("setAttribute", "data-has-shader", strconv.FormatBool(hasSource))
-	if !hasSource && ui.motion.Truthy() {
+	ui.root.Call("setAttribute", "data-has-camera-move", strconv.FormatBool(hasMove))
+	if !hasSource && !hasMove && ui.motion.Truthy() {
 		ui.motion.Call("pause")
 	}
 	query(ui.root, "[data-shader-example]").Set("disabled", hasSource)
 	query(ui.root, "[data-image-example]").Set("disabled", hasSource || query(ui.root, "[data-texture-image]").Get("options").Length() < 2)
 	ui.root.Call("setAttribute", "data-shader-frame", strconv.FormatBool(hasSource && ui.field("shader_target").Get("value").String() == "frame"))
+}
+
+func (ui *blockingClient) copyCameraStartToEnd() {
+	for _, axis := range []string{"x", "y", "z", "pan", "tilt", "lens"} {
+		src, dst := ui.field("camera."+axis), ui.field("camera_end."+axis)
+		if src.Truthy() && dst.Truthy() {
+			dst.Set("value", src.Get("value").String())
+		}
+	}
+	if toggle := ui.field("camera_move"); toggle.Truthy() {
+		toggle.Set("checked", true)
+	}
+	ui.refreshShaderControls()
+	ui.forms.markDirty(ui.form)
+	ui.apply(ui.flow.Changed())
+}
+
+func (ui *blockingClient) autofocusSelectedActor() {
+	checked := query(ui.root, `input[name="selected_actor"]:checked`)
+	index := 0
+	if checked.Truthy() {
+		index, _ = strconv.Atoi(checked.Get("value").String())
+	}
+	readFloat := func(name string) float64 {
+		f := ui.field(name)
+		if !f.Truthy() {
+			return 0
+		}
+		n, _ := strconv.ParseFloat(f.Get("value").String(), 64)
+		return n
+	}
+	ax := readFloat(fmt.Sprintf("actor.%d.x", index))
+	az := readFloat(fmt.Sprintf("actor.%d.z", index))
+	ah := readFloat(fmt.Sprintf("actor.%d.height", index))
+	if ah <= 0 {
+		ah = 1.75
+	}
+	cx, cy, cz := readFloat("camera.x"), readFloat("camera.y"), readFloat("camera.z")
+	dist := math.Sqrt((ax-cx)*(ax-cx) + (ah*0.75-cy)*(ah*0.75-cy) + (az-cz)*(az-cz))
+	if !finite(dist) {
+		dist = 7
+	}
+	dist = math.Max(0.5, math.Min(50, math.Round(dist*100)/100))
+	if focus := ui.field("dof.focus_distance"); focus.Truthy() {
+		focus.Set("value", strconv.FormatFloat(dist, 'f', 2, 64))
+	}
+	if toggle := ui.field("dof.enabled"); toggle.Truthy() {
+		toggle.Set("checked", true)
+	}
+	ui.forms.markDirty(ui.form)
+	ui.apply(ui.flow.Changed())
 }
 
 func (ui *blockingClient) setMode(mode blockingflow.Mode) {

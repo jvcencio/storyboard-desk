@@ -49,8 +49,12 @@ type blockingScene struct {
 	Actors   []blockingActor `json:"actors"`
 	Camera   blockingCamera  `json:"camera"`
 	// Light names an option of blockingLights; the default is stored as "".
-	Light  string          `json:"light,omitempty"`
-	Shader *blockingShader `json:"shader,omitempty"`
+	Light     string          `json:"light,omitempty"`
+	Shader    *blockingShader `json:"shader,omitempty"`
+	CameraEnd *blockingCamera `json:"camera_end,omitempty"`
+	DOF       *blockingDOF    `json:"dof,omitempty"`
+	// SetPreset names an option of blockingSetPresets; the default ("studio") is stored as "".
+	SetPreset string `json:"set_preset,omitempty"`
 }
 
 var blockingID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
@@ -103,6 +107,29 @@ func blockingFields(spec blockingScene) map[string]string {
 	put("camera.tilt", spec.Camera.Tilt)
 	put("camera.lens", spec.Camera.Lens)
 	fields["light"] = blockingChoiceKey(blockingLights, spec.Light)
+	fields["set_preset"] = blockingChoiceKey(blockingSetPresets, spec.SetPreset)
+	endCamera := spec.Camera
+	if spec.CameraEnd != nil {
+		fields["camera_move"] = "true"
+		endCamera = *spec.CameraEnd
+	} else {
+		fields["camera_move"] = ""
+	}
+	put("camera_end.x", endCamera.X)
+	put("camera_end.y", endCamera.Y)
+	put("camera_end.z", endCamera.Z)
+	put("camera_end.pan", endCamera.Pan)
+	put("camera_end.tilt", endCamera.Tilt)
+	put("camera_end.lens", endCamera.Lens)
+	if spec.DOF.active() {
+		fields["dof.enabled"] = "true"
+		put("dof.focus_distance", spec.DOF.FocusDistance)
+		put("dof.f_stop", spec.DOF.FStop)
+	} else {
+		fields["dof.enabled"] = ""
+		put("dof.focus_distance", defaultBlockingFocusDistance(spec))
+		put("dof.f_stop", blockingDOFDefaultStop)
+	}
 	fields["shader_target"], fields["shader_source"] = "frame", ""
 	if spec.Shader != nil {
 		fields["shader_target"], fields["shader_source"] = spec.Shader.Target, spec.Shader.Source
@@ -162,6 +189,7 @@ func decodeBlockingFields(values map[string]string) (blockingScene, map[string]s
 		spec.Actors = append(spec.Actors, actor)
 	}
 	spec.Light = choice("light", blockingLights)
+	spec.SetPreset = choice("set_preset", blockingSetPresets)
 	if src, present := values["shader_source"]; present {
 		// Native form submissions use CRLF, while the textarea API uses LF.
 		// Store one representation so preview, save and capture agree.
@@ -190,6 +218,24 @@ func decodeBlockingFields(values map[string]string) (blockingScene, map[string]s
 	}
 	spec.Camera = blockingCamera{X: num("camera.x", cameraMinPosition.X, cameraMaxPosition.X), Y: num("camera.y", cameraMinPosition.Y, cameraMaxPosition.Y), Z: num("camera.z", cameraMinPosition.Z, cameraMaxPosition.Z),
 		Pan: num("camera.pan", -90, 90), Tilt: num("camera.tilt", -60, 20), Lens: num("camera.lens", 18, 100)}
+	if blockingFlagOn(values["camera_move"]) {
+		endCam := blockingCamera{
+			X:    num("camera_end.x", cameraMinPosition.X, cameraMaxPosition.X),
+			Y:    num("camera_end.y", cameraMinPosition.Y, cameraMaxPosition.Y),
+			Z:    num("camera_end.z", cameraMinPosition.Z, cameraMaxPosition.Z),
+			Pan:  num("camera_end.pan", -90, 90),
+			Tilt: num("camera_end.tilt", -60, 20),
+			Lens: num("camera_end.lens", 18, 100),
+		}
+		spec.CameraEnd = &endCam
+	}
+	if blockingFlagOn(values["dof.enabled"]) {
+		spec.DOF = &blockingDOF{
+			Enabled:       true,
+			FocusDistance: num("dof.focus_distance", blockingDOFMinDistance, blockingDOFMaxDistance),
+			FStop:         num("dof.f_stop", blockingDOFMinFStop, blockingDOFMaxFStop),
+		}
+	}
 	return spec, fields
 }
 
@@ -238,6 +284,28 @@ func mergeBlockingScene(old json.RawMessage, spec blockingScene) json.RawMessage
 		previous["light"] = light
 	} else {
 		delete(previous, "light") // back to the default light
+	}
+	if preset, set := known["set_preset"]; set {
+		previous["set_preset"] = preset
+	} else {
+		delete(previous, "set_preset") // back to the default studio cyc
+	}
+	if spec.CameraEnd != nil {
+		cameraEnd := object(previous, "camera_end")
+		if cameraEnd == nil {
+			cameraEnd = ProjectDocument{}
+		}
+		for key, value := range object(known, "camera_end") {
+			cameraEnd[key] = value
+		}
+		previous["camera_end"] = rawValue(cameraEnd)
+	} else {
+		delete(previous, "camera_end")
+	}
+	if spec.DOF.active() {
+		previous["dof"] = known["dof"]
+	} else {
+		delete(previous, "dof")
 	}
 	if spec.Shader.active() {
 		shader := object(previous, "shader")
@@ -463,6 +531,15 @@ func blockingLegend(shot ProjectDocument) string {
 		}
 		if light := shotText(study, "light"); light != "" {
 			legend += " " + light
+		}
+		if setEnv := shotText(study, "set_environment"); setEnv != "" {
+			legend += " " + setEnv
+		}
+		if camMove := shotText(study, "camera_move"); camMove != "" {
+			legend += " " + camMove
+		}
+		if dofNote := shotText(study, "dof"); dofNote != "" {
+			legend += " " + dofNote
 		}
 		if textureGuide != "" {
 			legend += " " + textureGuide
