@@ -19,7 +19,11 @@ func (h *workspaceHandler) drawingCommand(path, id, sid string, rev int, values 
 		if err != nil {
 			return err
 		}
-		_, err = service.Start(id, sid, rev, values.Get("mode"), values.Get("input_image"), strength)
+		input := values.Get("input_image")
+		if values.Get("mode") == "text" {
+			input = ""
+		}
+		_, err = service.Start(id, sid, rev, values.Get("mode"), input, strength)
 		return err
 	case "/draw-cancel":
 		return service.Cancel(id, values.Get("job"))
@@ -30,13 +34,22 @@ func (h *workspaceHandler) drawingCommand(path, id, sid string, rev int, values 
 }
 func (w workspacePage) localDrawing() gosx.Node {
 	f := w.controls("/draw")
-	f = append(f, w.selectField("/draw", "Local draft type", "mode", "text", []string{"text", "image"}), w.field("/draw", "Image change strength", "strength", "0.4", "number"))
+	studyID := selectedTextureStudy(w.shot)
+	mode := "text"
+	if studyID != "" {
+		mode = "image"
+	}
+	f = append(f, w.selectField("/draw", "Local draft type", "mode", mode, []string{"text", "image"}), w.field("/draw", "Image change strength", "strength", "0.4", "number"))
 	options := []any{attrs("name", "input_image"), el("option", attrs("value", ""), txt("No input · text layout"))}
 	for _, r := range cloudImages(w.project) {
 		if len(shotText(r, "id")) >= 7 && shotText(r, "id")[:7] == "poster-" {
 			continue
 		}
-		options = append(options, el("option", attrs("value", shotText(r, "id")), txt(shotText(r, "label"))))
+		a := attrs("value", shotText(r, "id"))
+		if studyID != "" && studyID == shotText(r, "id") {
+			a = append(a, attrs("selected", "selected")...)
+		}
+		options = append(options, el("option", a, txt(shotText(r, "label"))))
 	}
 	f = append(f, el("label", txt("Starting canvas for image variation"), el("select", options...)), button("Draw one local layout"))
 	return cls("details", "paper", el("summary", txt("Draw locally · optional Mac integration")), el("p", txt("Requires Draw Things CLI, the configured local model and normal memory pressure verified by Mini Meter. A rough layout is a composition candidate; inspect and enhance it before approving a finished starting image.")), el("form", f...))

@@ -262,3 +262,19 @@ func poseFigure(actor blockingActor) blockingFigure {
 	}
 	return figure
 }
+
+func figureExtent(figure blockingFigure) (low, high point3) {
+	low, high = point3{math.Inf(1), math.Inf(1), math.Inf(1)}, point3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
+	grow := func(p point3, r float64) {
+		low = point3{math.Min(low.X, p.X-r), math.Min(low.Y, p.Y-r), math.Min(low.Z, p.Z-r)}
+		high = point3{math.Max(high.X, p.X+r), math.Max(high.Y, p.Y+r), math.Max(high.Z, p.Z+r)}
+	}
+	for _, bone := range figure.Bones {
+		grow(bone.A, bone.Radius)
+		grow(bone.B, bone.Radius)
+	}
+	for _, ball := range figure.Balls {
+		grow(ball.C, ball.Radius)
+	}
+	return low, high
+}

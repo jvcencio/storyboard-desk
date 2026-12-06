@@ -18,9 +18,14 @@ import (
 	"m31labs.dev/gosx/action"
 	"m31labs.dev/gosx/island"
 	"m31labs.dev/gosx/scene"
+	"m31labs.dev/gosx/server"
 )
 
-func (s *ProjectStore) saveBlocking(id, sid string, revision int, base string, spec *blockingScene, image []byte) (ProjectDocument, error) {
+// A full-colour procedural frame can occupy four bytes per canvas pixel.
+const blockingPosterLimit = 4 << 20
+
+func (s *ProjectStore) saveBlocking(id, sid string, revision int, base string, spec *blockingScene, image []byte, atSeconds float64) (ProjectDocument, error) {
+	var saved blockingScene
 	return s.mutateChecked(id, func(project ProjectDocument) error {
 		shot, err := findShot(project, sid)
 		if err != nil {
@@ -29,11 +34,14 @@ func (s *ProjectStore) saveBlocking(id, sid string, revision int, base string, s
 		if revision < 0 || revision > documentRevision(project) || blockingVersion(shot, shotText(project, "aspect")) != base {
 			return ErrRevision
 		}
-		_, err = readBlockingScene(shot)
+		saved, err = readBlockingScene(shot)
 		return err
 	}, func(project ProjectDocument) error {
 		return editShotDocument(project, sid, func(shot ProjectDocument) error {
 			if spec != nil {
+				if _, err := spec.Shader.textureSources(project, sid); err != nil {
+					return err
+				}
 				shot["blocking_scene"] = mergeBlockingScene(shot["blocking_scene"], *spec)
 				if blockingVersion(shot, shotText(project, "aspect")) == base {
 					return errNoProjectChange
@@ -42,6 +50,13 @@ func (s *ProjectStore) saveBlocking(id, sid string, revision int, base string, s
 			}
 			if len(shot["blocking_scene"]) == 0 {
 				return fmt.Errorf("Save the blocking before capturing a poster")
+			}
+			if !finite(atSeconds) || atSeconds < 0 || atSeconds > blockingDuration(shot) {
+				return fmt.Errorf("Choose a time within the shot duration")
+			}
+			sources, err := saved.Shader.textureSources(project, sid)
+			if err != nil {
+				return err
 			}
 			config, err := png.DecodeConfig(bytes.NewReader(image))
 			if err != nil || config.Width < 128 || config.Height < 128 || config.Width > 1920 || config.Height > 1920 || config.Width*config.Height > 1920*1080 {
@@ -64,7 +79,8 @@ func (s *ProjectStore) saveBlocking(id, sid string, revision int, base string, s
 					}
 				}
 			}
-			if len(colours) < 3 {
+			solidArtwork := saved.Shader.active() && saved.Shader.Target == "frame" && len(colours) > 0
+			if len(colours) < 3 && !solidArtwork {
 				return fmt.Errorf("The captured frame is blank. Wait for the preview and try again")
 			}
 			digest := sha256.Sum256(image)
@@ -73,7 +89,7 @@ func (s *ProjectStore) saveBlocking(id, sid string, revision int, base string, s
 			if poster == nil {
 				poster = ProjectDocument{}
 			}
-			if shotText(poster, "sha256") == hash && shotText(poster, "scene_version") == base {
+			if shotText(poster, "sha256") == hash && shotText(poster, "scene_version") == base && number(poster, "time_seconds") == atSeconds {
 				return errNoProjectChange
 			}
 			dir, err := projectDirectory(s.root, id)
@@ -87,6 +103,16 @@ func (s *ProjectStore) saveBlocking(id, sid string, revision int, base string, s
 			}
 			poster["path"], poster["sha256"], poster["scene_version"] = rawValue(rel), rawValue(hash), rawValue(base)
 			poster["width"], poster["height"] = rawValue(config.Width), rawValue(config.Height)
+			if len(sources) > 0 {
+				poster["texture_sources"] = rawValue(sources)
+			} else {
+				delete(poster, "texture_sources")
+			}
+			if saved.Shader.active() {
+				poster["time_seconds"] = rawValue(atSeconds)
+			} else {
+				delete(poster, "time_seconds")
+			}
 			shot["blocking_poster"] = rawValue(poster)
 			return nil
 		})
@@ -99,6 +125,19 @@ func (h *workspaceHandler) saveBlockingAction(ctx *action.Context) error {
 	if err != nil {
 		fields["revision"] = "Reopen the shot to get a valid revision."
 	}
+	if len(fields) == 0 && spec.Shader.active() {
+		var images storyboardImages
+		if len(spec.Shader.Textures) > 0 {
+			project, err := h.store.Load(ctx.FormData["project"])
+			if err != nil {
+				return mutationFailure("/blocking/save", ctx.FormData, err)
+			}
+			images = projectImages(project, ctx.FormData["shot"])
+		}
+		if _, err := spec.Shader.compile(images); err != nil {
+			fields["shader_source"] = err.Error()
+		}
+	}
 	if len(fields) > 0 {
 		return validationFailure(ctx.FormData, fields, "Check the blocking fields")
 	}
@@ -110,7 +149,7 @@ func (h *workspaceHandler) saveBlockingAction(ctx *action.Context) error {
 			return mutationFailure("/blocking/save", ctx.FormData, err)
 		}
 	}
-	project, err := h.store.saveBlocking(ctx.FormData["project"], ctx.FormData["shot"], revision, ctx.FormData["blocking_base"], &spec, nil)
+	project, err := h.store.saveBlocking(ctx.FormData["project"], ctx.FormData["shot"], revision, ctx.FormData["blocking_base"], &spec, nil, 0)
 	if err != nil {
 		return mutationFailure("/blocking/save", ctx.FormData, err)
 	}
@@ -172,7 +211,7 @@ func (s *ProjectStore) useBlockingPoster(id, sid, base string) (ProjectDocument,
 	if err != nil {
 		return nil, fmt.Errorf("The saved poster is missing. Capture it again")
 	}
-	data, err := io.ReadAll(io.LimitReader(file, 1<<20+1))
+	data, err := io.ReadAll(io.LimitReader(file, blockingPosterLimit+1))
 	file.Close()
 	if err != nil {
 		return nil, err
@@ -188,6 +227,13 @@ func (s *ProjectStore) useBlockingPoster(id, sid, base string) (ProjectDocument,
 	}
 	study := ProjectDocument{"integration": rawValue("blocking"), "job_id": rawValue(job), "scene_version": rawValue(base),
 		"poster_sha256": poster["sha256"], "actors": rawValue(actors), "camera": rawValue(spec.Camera), "light": rawValue(blockingLightPhrase(spec))}
+	if spec.Shader.active() {
+		study["shader_target"] = rawValue(spec.Shader.Target)
+		study["time_seconds"] = rawOr(poster, "time_seconds", 0)
+		if len(poster["texture_sources"]) != 0 {
+			study["texture_sources"] = poster["texture_sources"]
+		}
+	}
 	// importMedia rejects a project that changed since Load, so the poster
 	// checked above is the one that becomes the take.
 	return s.importMedia(id, sid, "sketch", "blocking-study.png", int64(len(data)), bytes.NewReader(data), documentRevision(project), "", "", study)
@@ -218,22 +264,55 @@ func (h *workspaceHandler) blockingRequest(w http.ResponseWriter, r *http.Reques
 		http.Error(w, err.Error(), 400)
 		return
 	}
+	if r.URL.Path == "/blocking/frame" {
+		spec, fields := decodeBlockingFields(values)
+		if len(fields) != 0 {
+			http.Error(w, "Check the actor and camera fields before framing.", http.StatusUnprocessableEntity)
+			return
+		}
+		camera, err := frameBlockingActors(spec, shotText(project, "aspect"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(camera)
+		return
+	}
 	if r.URL.Path == "/blocking/preview" {
 		spec, fields := decodeBlockingFields(values)
 		prior, err := url.ParseQuery(values["previous"])
 		before, previousFields := decodeBlockingFields(formValues(prior))
 		if len(fields) > 0 || err != nil || len(previousFields) > 0 {
+			if message := fields["shader_source"]; message != "" {
+				http.Error(w, message, http.StatusUnprocessableEntity)
+				return
+			}
 			http.Error(w, "Check the blocking fields", 400)
 			return
 		}
-		previous, err := blockingRender(before, shotText(project, "aspect"), prior.Get("mode"))
+		var images storyboardImages
+		if (spec.Shader != nil && len(spec.Shader.Textures) != 0) || (before.Shader != nil && len(before.Shader.Textures) != 0) {
+			images = projectImages(project, values["shot"])
+		}
+		// A previously displayed take may have been binned in another tab.
+		// Its old material is only used on the left side of the scene diff.
+		priorImages := images
+		if before.Shader != nil {
+			for _, key := range before.Shader.Textures {
+				if _, ok := images.lookup(key); !ok {
+					priorImages = append(priorImages, storyboardImage{Key: key})
+				}
+			}
+		}
+		previous, err := blockingRender(before, shotText(project, "aspect"), prior.Get("mode"), priorImages)
 		if err != nil {
 			http.Error(w, "Material unavailable", 500)
 			return
 		}
-		next, err := blockingRender(spec, shotText(project, "aspect"), values["mode"])
+		next, err := blockingRender(spec, shotText(project, "aspect"), values["mode"], images)
 		if err != nil {
-			http.Error(w, "Material unavailable", 500)
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 			return
 		}
 		// A pose change only moves meshes. Sending transforms instead of whole
@@ -249,7 +328,7 @@ func (h *workspaceHandler) blockingRequest(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	image, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(values["image"], "data:image/png;base64,"))
-	if err != nil || len(image) == 0 || len(image) > 1<<20 {
+	if err != nil || len(image) == 0 || len(image) > blockingPosterLimit {
 		http.Error(w, "The captured PNG is missing or too large", 400)
 		return
 	}
@@ -258,7 +337,14 @@ func (h *workspaceHandler) blockingRequest(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Invalid revision", 400)
 		return
 	}
-	project, err = h.store.saveBlocking(values["project"], values["shot"], revision, values["blocking_base"], nil, image)
+	var atSeconds float64
+	if value := values["time_seconds"]; value != "" {
+		if atSeconds, err = strconv.ParseFloat(value, 64); err != nil {
+			http.Error(w, "Invalid shot time", http.StatusBadRequest)
+			return
+		}
+	}
+	project, err = h.store.saveBlocking(values["project"], values["shot"], revision, values["blocking_base"], nil, image, atSeconds)
 	if err != nil {
 		status := 400
 		if err == ErrRevision {
@@ -283,7 +369,7 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 	if err != nil {
 		return cls("section", "paper", el("h2", txt("Shot blocking")), el("p", attrs("role", "alert"), txt(err.Error())), link("Back to storyboard", w.href("board", shotText(w.shot, "id")), "button secondary"))
 	}
-	props, err := blockingRender(spec, shotText(w.project, "aspect"), "plan")
+	props, err := blockingRender(spec, shotText(w.project, "aspect"), "plan", nil)
 	if err != nil {
 		return cls("section", "paper", txt("The blocking materials could not be prepared."))
 	}
@@ -297,6 +383,7 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 	form := w.form("/blocking/save")
 	fields := blockingFields(spec)
 	controls := append(form.controls(), hidden("blocking_base", form.value("blocking_base", blockingVersion(w.shot, shotText(w.project, "aspect")))), hidden("actor_count", form.value("actor_count", fields["actor_count"])), button("Save blocking"))
+	controls = append(controls, shaderEditor(form, fields, projectImages(w.project, shotText(w.shot, "id"))))
 	actors := []any{}
 	selection := []any{el("legend", txt("Place an actor"))}
 	for i, actor := range spec.Actors {
@@ -331,13 +418,16 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 	sketch := w.form("/blocking/sketch")
 	var posterNode, noteNode, offerNode gosx.Node
 	poster, posterState := blockingPoster(w.project, w.shot)
+	seconds := blockingDuration(w.shot)
+	atSeconds := 0.0
 	offered := false
 	if posterState == blockingPosterCurrent {
+		atSeconds = min(seconds, max(0, number(poster, "time_seconds")))
 		posterNode = el("img", attrs("src", mediaURL(shotText(w.project, "id"), shotText(poster, "path")), "alt", "Saved camera blocking study", "class", "blocking-poster"))
 		if study := blockingStudy(w.shot, blockingStudyJob(poster)); study != nil && shotText(study, "binned_at") == "" {
 			note := fmt.Sprintf("This poster is sketch take %g. ", number(study, "take"))
 			if shotText(w.shot, "selected_sketch") == shotText(study, "id") {
-				note += "It is the shot's selected composition sketch, so the image prompt explains its figures."
+				note += "It is the shot's selected composition sketch."
 			} else {
 				note += "It is not selected. Select it among the shot's takes to add the figure legend to the image prompt."
 			}
@@ -364,12 +454,27 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 			failure = el("p", attrs("role", "alert", "class", "error"), txt(rejected.Message))
 		}
 	}
-	return cls("section", "blocking-editor", attrs("data-blocking-editor", "true", "data-mode", "plan", "data-aspect", shotText(w.project, "aspect"), "data-saved", strconv.FormatBool(len(w.shot["blocking_scene"]) > 0)),
+	var initialFields gosx.AttrList
+	if form.Rejected != nil {
+		// The canvas mounts the saved Plan, even when the form reopens a
+		// rejected draft. Diff the first correction against that canvas.
+		saved := url.Values{"mode": {"plan"}}
+		for name, value := range fields {
+			saved.Set(name, value)
+		}
+		initialFields = attrs("data-blocking-initial", saved.Encode())
+	}
+	editor := cls("section", "blocking-editor", attrs("data-blocking-editor", "true", "data-mode", "plan", "data-aspect", shotText(w.project, "aspect"), "data-saved", strconv.FormatBool(len(w.shot["blocking_scene"]) > 0)), initialFields,
 		failure,
 		cls("header", "blocking-heading", el("div", cls("p", "eyebrow", txt("SHOT BLOCKING")), el("h2", txt(shotText(w.shot, "title")))), link("Back to storyboard", w.href("board", shotText(w.shot, "id")), "button secondary")),
-		cls("div", "blocking-layout", el("div", cls("div", "blocking-toolbar", el("div", attrs("role", "group", "aria-label", "Stage view"), el("button", attrs("type", "button", "data-blocking-view", "plan", "aria-pressed", "true"), txt("Plan")), el("button", attrs("type", "button", "data-blocking-view", "camera", "aria-pressed", "false"), txt("Camera"))), el("button", attrs("type", "button", "data-blocking-capture", "true"), txt("Capture camera poster"))),
-			cls("div", "blocking-viewport", stage), el("p", attrs("class", "fine", "id", "blocking-help"), txt("Select an actor, then click or drag in Plan to place them. Positions are in metres.")),
+		cls("div", "blocking-layout", el("div", cls("div", "blocking-toolbar", el("div", attrs("role", "group", "aria-label", "Stage view"), el("button", attrs("type", "button", "data-blocking-view", "plan", "aria-pressed", "true"), txt("Plan")), el("button", attrs("type", "button", "data-blocking-view", "camera", "aria-pressed", "false"), txt("Camera"))),
+			el("button", attrs("type", "button", "data-blocking-frame", "true"), txt("Frame actors")),
+			el("button", attrs("type", "button", "data-blocking-capture", "true"), txt("Capture camera poster"))),
+			el("output", attrs("id", "blocking-frame-feedback")),
+			cls("div", "blocking-viewport", stage), blockingMotionControls(seconds, atSeconds), el("p", attrs("class", "fine", "id", "blocking-help"), txt("Select an actor, then click or drag in Plan to place them. Positions are in metres.")),
 			el("p", attrs("role", "status", "id", "blocking-status"), txt("Preparing preview…")), posterNode, noteNode, offerNode), cls("aside", "paper blocking-inspector", el("fieldset", selection...), el("form", controls...))))
+	_ = renderer.RequireFeature("motion-transport")
+	return server.MotionScope(blockingMotionProgram(seconds), editor)
 }
 
 func blockingSelect(form FormView, label, name, value string, options []blockingChoice) gosx.Node {

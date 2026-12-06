@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"syscall/js"
 
@@ -32,7 +33,7 @@ func mountCapabilities(parent context.Context, doc js.Value) *capabilities {
 		}
 	})
 	ui.on(doc, "click", ui.click)
-	each(doc, "[data-json-file]", func(input js.Value) { ui.on(input, "change", func(js.Value) { ui.loadJSON(input) }) })
+	each(doc, "[data-json-file], [data-shader-file]", func(input js.Value) { ui.on(input, "change", func(js.Value) { ui.loadTextFile(input) }) })
 	each(doc, "[data-asset] video", func(video js.Value) {
 		metadata := func(js.Value) {
 			duration := video.Get("duration").Float()
@@ -172,15 +173,25 @@ func (ui *capabilities) saveNative(action string, values url.Values) {
 	}()
 }
 
-func (ui *capabilities) loadJSON(input js.Value) {
+func (ui *capabilities) loadTextFile(input js.Value) {
 	files := input.Get("files")
 	if files.Length() == 0 {
 		return
 	}
 	file := files.Index(0)
 	status := query(input.Get("parentElement"), "[role=status]")
-	if file.Get("size").Float() > 1048576 {
-		setText(status, "Choose a JSON file smaller than 1 MiB.")
+	name := attr(input, "data-json-file")
+	isJSON := name != ""
+	limit, sizeMessage := 1048576, "Choose a JSON file smaller than 1 MiB."
+	if !isJSON {
+		name = attr(input, "data-shader-file")
+		limit, _ = strconv.Atoi(attr(input, "data-byte-limit"))
+		sizeMessage = "Choose a Selena file of 32 KiB or less."
+	}
+	target := input.Get("form").Get("elements").Call("namedItem", name)
+	initial := target.Get("value").String()
+	if file.Get("size").Float() > float64(limit) {
+		setText(status, sizeMessage)
 		return
 	}
 	go func() {
@@ -189,15 +200,18 @@ func (ui *capabilities) loadJSON(input js.Value) {
 			return
 		}
 		if err != nil {
-			setText(status, "The JSON file could not be read.")
+			setText(status, "The file could not be read.")
 			return
 		}
 		value := text.String()
-		if !clientwire.Valid([]byte(value)) {
+		if isJSON && !clientwire.Valid([]byte(value)) {
 			setText(status, "Choose a valid JSON file.")
 			return
 		}
-		target := input.Get("form").Get("elements").Call("namedItem", attr(input, "data-json-file"))
+		if target.Get("value").String() != initial {
+			setText(status, "The text changed while the file was opening. Choose the file again to load it.")
+			return
+		}
 		target.Set("value", value)
 		target.Call("dispatchEvent", js.Global().Get("Event").New("input", map[string]any{"bubbles": true}))
 		setText(status, "Loaded into the form. Review the text before applying it.")

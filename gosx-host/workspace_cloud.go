@@ -107,8 +107,13 @@ func (w workspacePage) generation() gosx.Node {
 	}
 	f = append(f, el("label", txt("Model"), el("select", models...)), w.field("/cloud-prepare", "Exact generation prompt", "prompt", shotText(promptPackage(w.project, w.shot, "grok"), "composition"), "textarea"), w.selectField("/cloud-prepare", "Video duration", "duration", "8", []string{"4", "6", "8"}), w.selectField("/cloud-prepare", "Video resolution", "resolution", "720p", []string{"720p", "1080p", "4K"}))
 	refs := []any{el("legend", txt("Image references · up to six for images; video uses the approved starter"))}
+	studyID := selectedTextureStudy(w.shot)
 	for _, r := range cloudImages(w.project) {
-		refs = append(refs, el("label", txt(shotText(r, "label")), el("input", attrs("type", "checkbox", "name", "reference_ids", "value", shotText(r, "id")))))
+		input := attrs("type", "checkbox", "name", "reference_ids", "value", shotText(r, "id"))
+		if studyID != "" && studyID == shotText(r, "id") {
+			input = append(input, attrs("checked", "checked")...)
+		}
+		refs = append(refs, el("label", txt(shotText(r, "label")), el("input", input)))
 	}
 	pkg := promptPackage(w.project, w.shot, "grok")
 	f = append(f, el("textarea", attrs("data-default-image", "true", "hidden", "hidden"), txt(shotText(pkg, "composition"))), el("textarea", attrs("data-default-video", "true", "hidden", "hidden"), txt(shotText(pkg, "animation")+"\nSilent picture only. No speech, music or effects.")))

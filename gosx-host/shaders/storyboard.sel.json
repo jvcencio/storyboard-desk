@@ -1,0 +1,120 @@
+{
+  "schema": "selena.artifact.v1",
+  "compiler": "v0.7.1",
+  "languageVersion": "selena.lang.v1",
+  "source": {
+    "path": "shaders/storyboard.sel",
+    "sha256": "42ada66d767726b7813f0c758c548ff49bc39ab60b17dc84e99fdbb3b255905b"
+  },
+  "options": {
+    "targets": [
+      "wgsl",
+      "gles"
+    ],
+    "modules": [
+      "lighting"
+    ]
+  },
+  "default": "Storyboard",
+  "materials": [
+    {
+      "name": "Storyboard",
+      "layout": {
+        "schemaVersion": "selena.descriptor.v1",
+        "languageVersion": "selena.lang.v1",
+        "material": "Storyboard",
+        "kind": "mesh",
+        "entryPoints": {
+          "vertex": "vertexMain",
+          "fragment": "fragmentMain"
+        },
+        "uniformBlock": {
+          "size": 128,
+          "fields": [
+            {
+              "name": "mvp",
+              "type": "mat4",
+              "offset": 0,
+              "size": 64
+            },
+            {
+              "name": "normalMatrix",
+              "type": "mat3",
+              "offset": 64,
+              "size": 48
+            },
+            {
+              "name": "time",
+              "type": "float",
+              "offset": 112,
+              "size": 4,
+              "class": "context",
+              "source": "engine"
+            }
+          ]
+        },
+        "attributes": [
+          {
+            "name": "position",
+            "location": 0,
+            "type": "vec3"
+          },
+          {
+            "name": "uv",
+            "location": 1,
+            "type": "vec2"
+          }
+        ],
+        "textures": [
+          {
+            "name": "storyboard",
+            "dimension": "2d",
+            "wgsl": {
+              "group": 0,
+              "textureBinding": 1,
+              "samplerBinding": 2
+            },
+            "gl": {
+              "uniform": "storyboard",
+              "unit": 0
+            },
+            "metal": {
+              "texture": 0,
+              "sampler": 0
+            }
+          }
+        ],
+        "wgsl": {
+          "group": 0,
+          "binding": 0
+        },
+        "metal": {
+          "buffer": 0
+        },
+        "context": [
+          "time"
+        ],
+        "requires": {
+          "glExtensions": [
+            "OES_standard_derivatives"
+          ],
+          "glTexSizeUniforms": [
+            "_texSize_storyboard"
+          ]
+        },
+        "engineVersion": "selena.engine.v1"
+      },
+      "shaders": [
+        {
+          "target": "wgsl",
+          "source": "struct Uniforms {\n  mvp : mat4x4<f32>,\n  normalMatrix : mat3x3<f32>,\n  time : f32,\n};\n@group(0) @binding(0) var<uniform> u : Uniforms;\n\n@group(0) @binding(1) var storyboard : texture_2d<f32>;\n@group(0) @binding(2) var storyboardSampler : sampler;\n\nstruct VertexInput {\n  @location(0) position : vec3<f32>,\n  @location(1) uv : vec2<f32>,\n};\n\nstruct VertexOutput {\n  @builtin(position) position : vec4<f32>,\n  @location(0) vUv : vec2<f32>,\n};\n\n@vertex\nfn vertexMain(in : VertexInput) -> VertexOutput {\n  var out : VertexOutput;\n  out.vUv = in.uv;\n  out.position = (u.mvp * vec4<f32>(in.position, 1.0));\n  return out;\n}\n\n@fragment\nfn fragmentMain(in : VertexOutput) -> @location(0) vec4<f32> {\n  let p = in.vUv;\n  let pixels = vec2<f32>(textureDimensions(storyboard));\n  let imageAspect = (pixels.x / max(pixels.y, 1.0));\n  let frameAspect = (fwidth(p.y) / max(fwidth(p.x), 0.00001));\n  let cover = vec2<f32>(min(1.0, (frameAspect / imageAspect)), min(1.0, (imageAspect / frameAspect)));\n  let zoom = (1.0 + (0.08 * (1.0 - cos((u.time * 0.6)))));\n  let coord = ((((vec2<f32>(p.x, (1.0 - p.y)) - vec2<f32>(0.5, 0.5)) * cover) / zoom) + vec2<f32>(0.5, 0.5));\n  return vec4<f32>(textureSample(storyboard, storyboardSampler, coord).rgb, 1.0);\n}\n"
+        },
+        {
+          "target": "gles",
+          "vertex": "#version 300 es\nin vec3 position;\nin vec2 uv;\nuniform mat4 mvp;\nuniform mat3 normalMatrix;\nuniform float time;\nout vec2 vUv;\n\nvoid main() {\n  vUv = uv;\n  gl_Position = (mvp * vec4(position, 1.0));\n}\n",
+          "fragment": "#version 300 es\nprecision highp float;\nprecision highp int;\nuniform mat4 mvp;\nuniform mat3 normalMatrix;\nuniform float time;\nin vec2 vUv;\nuniform sampler2D storyboard;\nout vec4 fragColor;\n\nvoid main() {\n  vec2 p = vUv;\n  vec2 pixels = vec2(textureSize(storyboard, 0));\n  float imageAspect = (pixels.x / max(pixels.y, 1.0));\n  float frameAspect = (fwidth(p.y) / max(fwidth(p.x), 0.00001));\n  vec2 cover = vec2(min(1.0, (frameAspect / imageAspect)), min(1.0, (imageAspect / frameAspect)));\n  float zoom = (1.0 + (0.08 * (1.0 - cos((time * 0.6)))));\n  vec2 coord = ((((vec2(p.x, (1.0 - p.y)) - vec2(0.5, 0.5)) * cover) / zoom) + vec2(0.5, 0.5));\n  fragColor = vec4(texture(storyboard, coord).rgb, 1.0);\n}\n"
+        }
+      ]
+    }
+  ]
+}

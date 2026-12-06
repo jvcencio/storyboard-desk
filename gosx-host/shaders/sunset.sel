@@ -1,0 +1,13 @@
+material Sunset {
+    context { time : float }
+    surface(geo) -> color {
+        let p = geo.uv
+        let sky = mix(rgb(0.99, 0.56, 0.29), rgb(0.13, 0.18, 0.40), p.y)
+        let aspect = fwidth(p.y) / max(fwidth(p.x), 0.00001)
+        let center = vec2f(0.68, 0.58 - 0.24 * sin(time * 0.35))
+        let sun = 1.0 - smoothstep(0.095, 0.10, length((p - center) * vec2f(aspect, 1.0)))
+        let ridge = 0.28 + 0.055 * sin(p.x * 13.0) + 0.03 * sin(p.x * 27.0)
+        let hills = 1.0 - smoothstep(ridge, ridge + 0.005, p.y)
+        return mix(mix(sky, rgb(1.0, 0.87, 0.54), sun), rgb(0.15, 0.12, 0.23), hills)
+    }
+}

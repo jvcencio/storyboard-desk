@@ -76,7 +76,7 @@ func TestStoryboardRoomAccessScope(t *testing.T) {
 		t.Fatal("a room page asked for the blocking editor or its stylesheet")
 	}
 	send(request("GET", "/blocking.css", nil, cookie, ""), 404)
-	for _, path := range []string{"/blocking/save", "/blocking/sketch", "/blocking/preview", "/blocking/poster"} {
+	for _, path := range []string{"/blocking/save", "/blocking/sketch", "/blocking/preview", "/blocking/poster", "/blocking/frame"} {
 		send(request("POST", path, url.Values{"project": {id}, "shot": {"first"}}, cookie, origin.String()), 404)
 	}
 	foreignHost := request("GET", "/", nil, cookie, "")

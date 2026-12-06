@@ -2,6 +2,10 @@
   "build": {
     "goWASM": {
       "workspace": "./client"
+    },
+    "selena": {
+      "targets": ["wgsl", "gles"],
+      "modules": ["lighting"]
     }
   }
 }

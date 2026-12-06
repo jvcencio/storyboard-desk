@@ -40,13 +40,17 @@ type blockingCamera struct {
 	Lens float64 `json:"lens"`
 }
 
+var cameraMinPosition = point3{-15, 0.5, 1}
+var cameraMaxPosition = point3{15, 10, 18}
+
 type blockingScene struct {
 	Version  int             `json:"version"`
 	Material string          `json:"material"`
 	Actors   []blockingActor `json:"actors"`
 	Camera   blockingCamera  `json:"camera"`
 	// Light names an option of blockingLights; the default is stored as "".
-	Light string `json:"light,omitempty"`
+	Light  string          `json:"light,omitempty"`
+	Shader *blockingShader `json:"shader,omitempty"`
 }
 
 var blockingID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
@@ -99,6 +103,11 @@ func blockingFields(spec blockingScene) map[string]string {
 	put("camera.tilt", spec.Camera.Tilt)
 	put("camera.lens", spec.Camera.Lens)
 	fields["light"] = blockingChoiceKey(blockingLights, spec.Light)
+	fields["shader_target"], fields["shader_source"] = "frame", ""
+	if spec.Shader != nil {
+		fields["shader_target"], fields["shader_source"] = spec.Shader.Target, spec.Shader.Source
+		textureFields(fields, spec.Shader.Textures)
+	}
 	return fields
 }
 
@@ -153,7 +162,33 @@ func decodeBlockingFields(values map[string]string) (blockingScene, map[string]s
 		spec.Actors = append(spec.Actors, actor)
 	}
 	spec.Light = choice("light", blockingLights)
-	spec.Camera = blockingCamera{X: num("camera.x", -15, 15), Y: num("camera.y", 0.5, 10), Z: num("camera.z", 1, 18),
+	if src, present := values["shader_source"]; present {
+		// Native form submissions use CRLF, while the textarea API uses LF.
+		// Store one representation so preview, save and capture agree.
+		src = strings.ReplaceAll(src, "\r\n", "\n")
+		if strings.TrimSpace(src) == "" {
+			src = ""
+		}
+		target := values["shader_target"]
+		if target == "" {
+			target = "frame"
+		}
+		if len(src) > blockingShaderLimit {
+			fields["shader_source"] = "Keep the Selena source within 32 KiB."
+		}
+		if src != "" && blockingChoiceKey(shaderTargets, target) != target {
+			fields["shader_target"] = "Choose a shader target."
+		}
+		spec.Shader = &blockingShader{Target: target, Source: src}
+		if src != "" {
+			textures, err := readTextureRows(values)
+			if err != nil {
+				fields["shader_source"] = err.Error()
+			}
+			spec.Shader.Textures = textures
+		}
+	}
+	spec.Camera = blockingCamera{X: num("camera.x", cameraMinPosition.X, cameraMaxPosition.X), Y: num("camera.y", cameraMinPosition.Y, cameraMaxPosition.Y), Z: num("camera.z", cameraMinPosition.Z, cameraMaxPosition.Z),
 		Pan: num("camera.pan", -90, 90), Tilt: num("camera.tilt", -60, 20), Lens: num("camera.lens", 18, 100)}
 	return spec, fields
 }
@@ -203,6 +238,21 @@ func mergeBlockingScene(old json.RawMessage, spec blockingScene) json.RawMessage
 		previous["light"] = light
 	} else {
 		delete(previous, "light") // back to the default light
+	}
+	if spec.Shader.active() {
+		shader := object(previous, "shader")
+		if shader == nil {
+			shader = ProjectDocument{}
+		}
+		shader["source"], shader["target"] = rawValue(spec.Shader.Source), rawValue(spec.Shader.Target)
+		if len(spec.Shader.Textures) != 0 {
+			shader["textures"] = rawValue(spec.Shader.Textures)
+		} else {
+			delete(shader, "textures")
+		}
+		previous["shader"] = rawValue(shader)
+	} else if spec.Shader != nil {
+		delete(previous, "shader")
 	}
 	previous["version"], previous["material"] = known["version"], known["material"]
 	previous["actors"], previous["camera"] = rawValue(actors), rawValue(camera)
@@ -336,7 +386,7 @@ func blockingPoster(project, shot ProjectDocument) (ProjectDocument, blockingPos
 	if shotText(poster, "path") == "" {
 		return nil, blockingPosterNone
 	}
-	if len(shot["blocking_scene"]) == 0 || shotText(poster, "scene_version") != blockingVersion(shot, shotText(project, "aspect")) {
+	if len(shot["blocking_scene"]) == 0 || shotText(poster, "scene_version") != blockingVersion(shot, shotText(project, "aspect")) || number(poster, "time_seconds") > blockingDuration(shot) {
 		return poster, blockingPosterStale
 	}
 	return poster, blockingPosterCurrent
@@ -358,7 +408,11 @@ func blockingStudyJob(poster ProjectDocument) string {
 	if len(version) < 16 || len(hash) < 16 {
 		return ""
 	}
-	return "blocking-" + version[:16] + "-" + hash[:16]
+	job := "blocking-" + version[:16] + "-" + hash[:16]
+	if len(list(poster, "texture_sources")) > 0 {
+		job += "-" + strconv.FormatFloat(number(poster, "time_seconds"), 'f', -1, 64)
+	}
+	return job
 }
 
 // blockingLegend tells an image model how to read the shot's selected
@@ -376,8 +430,23 @@ func blockingLegend(shot ProjectDocument) string {
 			continue
 		}
 		figures := []string{}
+		target := shotText(study, "shader_target")
+		textureGuide := ""
+		if len(list(study, "texture_sources")) > 0 {
+			where := map[string]string{"frame": "full frame", "floor": "stage floor", "actors": "figures"}[target]
+			textureGuide = fmt.Sprintf("The captured composition at %g seconds uses storyboard imagery on the %s. Preserve the visible image detail, crop, orientation, relative scale and placement from the attached study.", number(study, "time_seconds"), where)
+		}
+		if target == "frame" {
+			if textureGuide != "" {
+				return "IMAGE STUDY: " + textureGuide
+			}
+			return "SHADER STUDY: Use the selected procedural artwork as the visual composition reference for this shot."
+		}
 		for _, actor := range list(study, "actors") {
 			figure := fmt.Sprintf("the %s figure is %s", shotText(actor, "colour_name"), shotText(actor, "name"))
+			if target == "actors" {
+				figure = shotText(actor, "name")
+			}
 			if stance := shotText(actor, "stance"); stance != "" {
 				figure += " (" + stance + ")"
 			}
@@ -389,8 +458,14 @@ func blockingLegend(shot ProjectDocument) string {
 		legend := "BLOCKING STUDY: The attached blocking study fixes the camera angle and where each figure stands and faces. " +
 			"Its figures are placeholders, not character designs: " + strings.Join(figures, "; ") + ". " +
 			"Replace each figure with that character and keep its position, pose, scale and facing. Do not draw the floor grid or the placeholder shapes."
+		if target == "actors" && textureGuide != "" {
+			legend = "BLOCKING STUDY: Keep the camera angle, pose, scale and facing of " + strings.Join(figures, ", ") + ". Use the visible imagery on each figure as its appearance reference."
+		}
 		if light := shotText(study, "light"); light != "" {
 			legend += " " + light
+		}
+		if textureGuide != "" {
+			legend += " " + textureGuide
 		}
 		return legend
 	}

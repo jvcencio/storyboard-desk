@@ -6,17 +6,21 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+
+	"m31labs.dev/gosx/scene/selenabuild"
 )
 
-func TestGoSXGeneratedShotCard(t *testing.T) {
-	compiler, err := exec.LookPath("gosx")
-	if err != nil {
-		if os.Getenv("STORYBOARD_REQUIRE_GOSX") == "1" {
-			t.Fatal(err)
-		}
-		t.Skip("optional GoSX compiler not installed")
+func TestSelenaArtifacts(t *testing.T) {
+	if err := selenabuild.Check(".", selenabuild.Options{
+		Targets: []string{"wgsl", "gles"},
+		Modules: []string{"lighting"},
+	}); err != nil {
+		t.Fatal(err)
 	}
-	generated, err := exec.Command(compiler, "compile", "board.gsx").Output()
+}
+
+func TestGoSXGeneratedShotCard(t *testing.T) {
+	generated, err := exec.Command("go", "tool", "gosx", "compile", "components/board.gsx").Output()
 	if err != nil {
 		t.Fatal(err)
 	}

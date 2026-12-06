@@ -101,10 +101,10 @@ func TestWorkspaceGoClientBlocking(t *testing.T) {
 	capture("mobile")
 	step("board preview", chromedp.Navigate(origin+pageURL(id, "board", sid, "")), browserReady(),
 		chromedp.WaitVisible(`img[alt^="Blocking study for"]`, chromedp.ByQuery))
-	var sceneRequests int
-	step("ordinary board stays lean", chromedp.Evaluate(`performance.getEntriesByType('resource').filter(r => r.name.includes('scene3d')).length`, &sceneRequests))
-	if sceneRequests != 0 {
-		t.Fatal("ordinary board fetched the 3D runtime", sceneRequests)
+	var stageRequests int
+	step("ordinary board stays lean", chromedp.Evaluate(`performance.getEntriesByType('resource').filter(r => /scene3d|motion-transport/.test(r.name)).length`, &stageRequests))
+	if stageRequests != 0 {
+		t.Fatal("ordinary board fetched the stage runtime", stageRequests)
 	}
 	ready := chromedp.Poll(`document.querySelector('[data-blocking-editor]').dataset.blockingReady === 'true'`, nil)
 	step("reopen blocking", chromedp.EmulateViewport(1440, 960), chromedp.Navigate(origin+pageURL(id, "blocking", sid, "")), browserReady(), ready,
@@ -145,13 +145,40 @@ func TestWorkspaceGoClientBlocking(t *testing.T) {
 	capture("poses")
 	step("poses in plan", chromedp.Click(`[data-blocking-view="plan"]`, chromedp.ByQuery), browserText("#blocking-status", "Preview ready"))
 	capture("poses-plan")
+	// The figures read the key light's shadow map through the Selena lighting
+	// chunk. Without that chunk, or with a figure on its fallback material, the
+	// picture still looks plausible, so check both.
+	var shading struct {
+		Lighting bool   `json:"lighting"`
+		Fallback string `json:"fallback"`
+	}
+	step("shadow shading", chromedp.Evaluate(`(() => {
+			const stage = document.querySelector('.blocking-surface');
+			return {lighting: !!window.__gosx_scene3d_selena_lighting_api, fallback: stage.getAttribute('data-gosx-scene3d-render-mesh-material-fallback') || ''};
+		})()`, &shading))
+	if !shading.Lighting || (shading.Fallback != "" && shading.Fallback != "0") {
+		t.Fatalf("the figures do not read the shadow map: lighting chunk loaded %v, material fallbacks %q", shading.Lighting, shading.Fallback)
+	}
+	savedRevision := documentRevision(project)
+	step("frame the unsaved poses", chromedp.Click("[data-blocking-frame]", chromedp.ByQuery),
+		browserText("#blocking-frame-feedback", "Actors framed. Save blocking to keep this camera position."),
+		browserText("#blocking-status", "Preview ready"),
+		chromedp.Poll(`document.querySelector('[data-blocking-editor]').dataset.mode === 'camera'`, nil))
+	var framedZ float64
+	step("inspect framed camera", chromedp.Evaluate(`document.querySelector('[name="camera.z"]').valueAsNumber`, &framedZ),
+		chromedp.Poll(`Math.abs(window.__gosx_scene3d_debug.inspect().camera.z - document.querySelector('[name="camera.z"]').valueAsNumber) < 0.0001`, nil))
+	project, err = store.Load(id)
+	if err != nil || documentRevision(project) != savedRevision || framedZ == spec.Camera.Z {
+		t.Fatal("framing should move only the draft camera", framedZ, documentRevision(project), err)
+	}
+	capture("framed-actors")
 	response, err = chromedp.RunResponse(ctx, chromedp.Click(`form[action="/blocking/save"] button[type="submit"]`, chromedp.ByQuery))
 	if err != nil || response.Status != 200 {
 		t.Fatalf("save poses: %+v %v", response, err)
 	}
 	project, _ = store.Load(id)
 	shot, _ = findShot(project, sid)
-	if spec, err = readBlockingScene(shot); err != nil || spec.Actors[0].Pose != "sit" || spec.Actors[1].Arms != "raise" || spec.Actors[2].Look != "left" || spec.Light != "key-right" {
+	if spec, err = readBlockingScene(shot); err != nil || spec.Actors[0].Pose != "sit" || spec.Actors[1].Arms != "raise" || spec.Actors[2].Look != "left" || spec.Light != "key-right" || spec.Camera.Z != framedZ {
 		t.Fatal("saved poses", spec, err)
 	}
 	t.Log("Plan and camera rendered with the zero Plan origin retained. Numeric editing and a real Plan pointer click persisted actor X=-2, Z=1.5. The actual camera PNG was saved, narrow layout fit, and the board loaded its cached poster without Scene3D requests. The poster became the selected sketch take through the page's own button, and Add actor saved a third actor and retired the poster.")

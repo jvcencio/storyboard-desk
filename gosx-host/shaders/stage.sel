@@ -1,0 +1,73 @@
+material BlockingClay {
+    param baseColor : color = rgb(0.74, 0.46, 0.29)
+    param skyTint : color = rgb(1.0, 0.98, 0.94)
+    param groundTint : color = rgb(0.62, 0.58, 0.52)
+
+    context {
+        cameraPos : vec3
+        cameraForward : vec3
+        sunDir : vec3
+        fog : vec4
+        shadow0 : vec4
+        shadowSplits0 : vec4
+        shadowMatrices0 : array<vec4, 16>
+        shadowMap0 : textureDepth2dArray
+    }
+
+    surface(geo) -> color {
+        let n = normalize(geo.worldNormal)
+        let v = normalize(cameraPos - geo.worldPos)
+        let towards = dot(n, sunDir)
+        let wrap = clamp((towards + 0.4) / 1.4, 0.0, 1.0)
+        let shade = mix(1.0, mlShadow0(geo.worldPos), smoothstep(0.0, 0.3, towards))
+        let key = wrap * wrap * shade
+        let fill = mix(groundTint, skyTint, n.y * 0.5 + 0.5)
+        let rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0)
+        let seat = mix(0.78, 1.0, clamp(geo.worldPos.y / 0.3, 0.0, 1.0))
+        let lit = baseColor * (fill * 0.42 + skyTint * (key * 0.72)) * seat
+        let haze = fog.w * distance(geo.worldPos, cameraPos)
+        return mix(fog.xyz, lit + skyTint * (rim * 0.16), exp(0.0 - haze * haze))
+    }
+}
+
+material BlockingMarks {
+    param lineColor : color = rgb(0.43, 0.41, 0.36)
+    param accent : color = rgb(0.68, 0.39, 0.23)
+    param stage : vec4
+    param shotCamera : vec4
+    param lens : vec2
+
+    context {
+        cameraPos : vec3
+    }
+
+    surface(geo) -> vec4 {
+        let p = geo.worldPos.xz
+        let footprint = fwidth(p)
+        let aa = max(footprint.x, footprint.y) * 1.5
+        let cell = abs(fract(p - vec2f(0.5, 0.5)) - vec2f(0.5, 0.5))
+        let grid = 1.0 - smoothstep(0.012, 0.012 + aa, min(cell.x, cell.y))
+        let edge = max(abs(p.x) - stage.x, abs(p.y) - stage.y)
+        let border = 1.0 - smoothstep(0.025, 0.025 + aa, abs(edge))
+        let inside = 1.0 - step(0.0, edge)
+        let plan = stage.w
+        let reach = 1.0 - smoothstep(9.0, 30.0, distance(geo.worldPos, cameraPos))
+        let fade = mix(reach, 1.0, plan)
+        let lines = max(grid * mix(0.16, 0.42, inside), border * 0.7)
+
+        let rel = p - shotCamera.xy
+        let forward = shotCamera.zw
+        let along = dot(rel, forward)
+        let side = dot(rel, vec2f(0.0 - forward.y, forward.x))
+        let ray = (abs(side) - along * lens.x) / sqrt(1.0 + lens.x * lens.x)
+        let ahead = step(0.0, along) * step(along, lens.y)
+        let frustum = (1.0 - smoothstep(0.03, 0.03 + aa, abs(ray))) * ahead
+        let view = (1.0 - step(0.0, ray)) * ahead * 0.07
+        let body = 1.0 - smoothstep(0.2, 0.2 + aa, length(rel))
+        let shot = max(max(frustum * 0.85, view), body) * plan
+
+        let alpha = max(lines * fade, shot)
+        let tint = mix(lineColor, accent, clamp(shot / max(alpha, 0.001), 0.0, 1.0))
+        return vec4f(tint, alpha)
+    }
+}

@@ -1,0 +1,15 @@
+material Storyboard {
+    param storyboard : texture2d
+    context { time : float }
+
+    surface(geo) -> color {
+        let p = geo.uv
+        let pixels = size(storyboard)
+        let imageAspect = pixels.x / max(pixels.y, 1.0)
+        let frameAspect = fwidth(p.y) / max(fwidth(p.x), 0.00001)
+        let cover = vec2f(min(1.0, frameAspect / imageAspect), min(1.0, imageAspect / frameAspect))
+        let zoom = 1.0 + 0.08 * (1.0 - cos(time * 0.6))
+        let coord = (vec2f(p.x, 1.0 - p.y) - vec2f(0.5, 0.5)) * cover / zoom + vec2f(0.5, 0.5)
+        return sample(storyboard, coord).rgb
+    }
+}

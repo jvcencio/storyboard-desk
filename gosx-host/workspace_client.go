@@ -89,7 +89,7 @@ func workspaceDocument(renderer *island.Renderer, r *http.Request, status int, b
 	}
 	return server.HTMLDocument(&server.DocumentContext{
 		Request: r, Pattern: "/", Path: r.URL.RequestURI(), PageID: "storyboard-workspace", Status: status, Title: "Storyboard Desk",
-		Bootstrap: true, RuntimeActive: true,
+		Bootstrap: true, RuntimeActive: true, FeaturePaths: renderer.FeaturePaths(),
 		Runtime: server.PageRuntimeSummary{
 			Bootstrap: summary.Bootstrap, Runtime: true, BootstrapMode: summary.BootstrapMode, Manifest: summary.Manifest,
 			StandardGoWASMExecPath: summary.StandardGoWASMExecPath, BootstrapPath: summary.BootstrapPath,

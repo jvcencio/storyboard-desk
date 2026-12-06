@@ -190,7 +190,12 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		h.upload(rw, r)
 		return
 	}
-	r.Body = http.MaxBytesReader(rw, r.Body, 2<<20)
+	bodyLimit := int64(2 << 20)
+	if r.URL.Path == "/blocking/poster" {
+		// Base64 expands by 4/3 and form encoding can triple it again.
+		bodyLimit = 4*blockingPosterLimit + 1<<20
+	}
+	r.Body = http.MaxBytesReader(rw, r.Body, bodyLimit)
 	if err := r.ParseForm(); err != nil {
 		http.Error(rw, "Invalid form", 400)
 		return
@@ -199,7 +204,7 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "Invalid token", 403)
 		return
 	}
-	if r.URL.Path == "/blocking/preview" || r.URL.Path == "/blocking/poster" {
+	if r.URL.Path == "/blocking/preview" || r.URL.Path == "/blocking/poster" || r.URL.Path == "/blocking/frame" {
 		h.blockingRequest(rw, r)
 		return
 	}

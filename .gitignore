@@ -15,6 +15,13 @@
 !/gosx-host/go.sum
 !/gosx-host/*.go
 !/gosx-host/*.gsx
+!/gosx-host/components/
+/gosx-host/components/*
+!/gosx-host/components/*.gsx
+!/gosx-host/shaders/
+/gosx-host/shaders/*
+!/gosx-host/shaders/*.sel
+!/gosx-host/shaders/*.sel.json
 !/gosx-host/workspace.css
 !/gosx-host/blocking.css
 !/gosx-host/gosx.config.json

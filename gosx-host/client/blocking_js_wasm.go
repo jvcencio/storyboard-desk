@@ -29,30 +29,82 @@ type blockingClient struct {
 	debounce, readiness *time.Timer
 	frameID             int
 	frame               js.Func
+	motion, unsubscribe js.Value
+	motionCallback      js.Func
+	motionCleanup       func()
+	posterSeconds       float64
 }
 
 func mountBlocking(ctx context.Context, root js.Value, forms *formState) *blockingClient {
 	ui := &blockingClient{eventScope: newEventScope(ctx), root: root, form: query(root, `form[action="/blocking/save"]`),
 		surface: query(root, "[data-gosx-scene3d]"), forms: forms, flow: blockingflow.New(blockingflow.Plan)}
 	ui.previous = ui.values().Encode()
+	ui.mountMotion()
+	ui.refreshShaderControls()
+	if initial := attr(root, "data-blocking-initial"); initial != "" {
+		ui.previous = initial
+		ui.apply(ui.flow.Changed())
+	}
 	changed := func(e js.Value) {
 		if ui.form.Call("contains", e.Get("target")).Bool() {
+			if name := e.Get("target").Get("name").String(); name == "shader_source" || name == "shader_target" {
+				ui.refreshShaderControls()
+			}
+			setText(query(root, "[data-shader-diagnostic]"), "")
+			setText(query(root, "#blocking-frame-feedback"), "")
 			ui.apply(ui.flow.Changed())
 		}
 	}
 	ui.on(root, "input", changed)
 	ui.on(root, "change", changed)
 	ui.on(root, "click", func(e js.Value) {
+		if closest(e.Get("target"), "[data-add-texture]").Truthy() {
+			rows := query(root, ".texture-bindings")
+			row := rows.Get("lastElementChild").Call("cloneNode", true)
+			name, pick := query(row, "[data-texture-name]"), query(row, "[data-texture-image]")
+			parts := strings.Split(name.Get("name").String(), ".")
+			index, _ := strconv.Atoi(parts[1])
+			prefix := fmt.Sprintf("texture.%d.", index+1)
+			name.Set("name", prefix+"name")
+			name.Set("value", "")
+			pick.Set("name", prefix+"image")
+			pick.Set("selectedIndex", 0)
+			rows.Call("appendChild", row)
+			name.Call("focus")
+		}
+		if button := closest(e.Get("target"), "[data-shader-example]"); button.Truthy() {
+			if button.Call("hasAttribute", "data-image-example").Bool() {
+				query(root, "[data-texture-name]").Set("value", "storyboard")
+				pick := query(root, "[data-texture-image]")
+				if pick.Get("value").String() == "" {
+					pick.Set("selectedIndex", 1)
+				}
+			}
+			field := ui.field("shader_source")
+			field.Set("value", attr(button, "data-shader-example"))
+			field.Call("dispatchEvent", js.Global().Get("Event").New("input", map[string]any{"bubbles": true}))
+			ui.setMode(blockingflow.Camera)
+		}
+		if closest(e.Get("target"), "[data-shader-preview]").Truthy() {
+			ui.setMode(blockingflow.Camera)
+		}
 		if button := closest(e.Get("target"), "[data-blocking-view]"); button.Truthy() {
-			mode := attr(button, "data-blocking-view")
-			root.Call("setAttribute", "data-mode", mode)
-			each(root, "[data-blocking-view]", func(tab js.Value) {
-				tab.Call("setAttribute", "aria-pressed", strconv.FormatBool(attr(tab, "data-blocking-view") == mode))
-			})
-			ui.apply(ui.flow.ModeChanged(blockingflow.Mode(mode)))
+			ui.setMode(blockingflow.Mode(attr(button, "data-blocking-view")))
+		}
+		if button := closest(e.Get("target"), "[data-blocking-frame]"); button.Truthy() {
+			ui.frameActors(button)
 		}
 		if closest(e.Get("target"), "[data-blocking-capture]").Truthy() {
-			ui.apply(ui.flow.CaptureClicked(attr(root, "data-saved") == "true", forms.protects(root)))
+			effect := ui.flow.CaptureClicked(attr(root, "data-saved") == "true", forms.protects(root))
+			if effect.Debounce {
+				ui.posterSeconds = 0
+				if ui.motion.Truthy() && attr(root, "data-has-shader") == "true" {
+					ui.motion.Call("pause")
+					// The scene clock also accounts for reduced-motion preferences.
+					ui.posterSeconds = ui.surface.Get("__gosxScene3DHandle").Call("getAnimationClock").Get("timeSeconds").Float()
+				}
+			}
+			ui.apply(effect)
 		}
 	})
 	ui.on(ui.surface, "gosx:scene3d:commands-applied", func(e js.Value) {
@@ -77,6 +129,71 @@ func mountBlocking(ctx context.Context, root js.Value, forms *formState) *blocki
 	}
 	ui.waitReady(0)
 	return ui
+}
+
+func (ui *blockingClient) refreshShaderControls() {
+	hasSource := strings.TrimSpace(ui.field("shader_source").Get("value").String()) != ""
+	ui.root.Call("setAttribute", "data-has-shader", strconv.FormatBool(hasSource))
+	if !hasSource && ui.motion.Truthy() {
+		ui.motion.Call("pause")
+	}
+	query(ui.root, "[data-shader-example]").Set("disabled", hasSource)
+	query(ui.root, "[data-image-example]").Set("disabled", hasSource || query(ui.root, "[data-texture-image]").Get("options").Length() < 2)
+	ui.root.Call("setAttribute", "data-shader-frame", strconv.FormatBool(hasSource && ui.field("shader_target").Get("value").String() == "frame"))
+}
+
+func (ui *blockingClient) setMode(mode blockingflow.Mode) {
+	if mode == blockingflow.Plan && ui.motion.Truthy() {
+		ui.motion.Call("pause")
+	}
+	ui.root.Call("setAttribute", "data-mode", string(mode))
+	each(ui.root, "[data-blocking-view]", func(tab js.Value) {
+		tab.Call("setAttribute", "aria-pressed", strconv.FormatBool(attr(tab, "data-blocking-view") == string(mode)))
+	})
+	ui.apply(ui.flow.ModeChanged(mode))
+}
+
+func (ui *blockingClient) frameActors(button js.Value) {
+	draft := ui.values().Encode()
+	feedback := query(ui.root, "#blocking-frame-feedback")
+	button.Set("disabled", true)
+	setText(feedback, "Framing actors…")
+	go func() {
+		response, err := browser.Fetch(ui.ctx, browser.FetchRequest{URL: "/blocking/frame", Method: "POST", ContentType: "application/x-www-form-urlencoded", Body: []byte(draft)})
+		if ui.disposed {
+			return
+		}
+		button.Set("disabled", false)
+		if draft != ui.values().Encode() {
+			setText(feedback, "The shot changed. Choose Frame actors again to use the current positions.")
+			return
+		}
+		if err != nil || response.Status != 200 {
+			message := "The camera could not be framed. Try again."
+			if err == nil && response.Status == 422 {
+				message = strings.TrimSpace(string(response.Body))
+			}
+			setText(feedback, message)
+			return
+		}
+		camera := js.Global().Get("JSON").Call("parse", string(response.Body))
+		moved := false
+		for _, axis := range []string{"x", "y", "z"} {
+			field := ui.field("camera." + axis)
+			position := camera.Get(axis).Float()
+			if field.Get("valueAsNumber").Float() != position {
+				field.Set("value", strconv.FormatFloat(position, 'f', -1, 64))
+				moved = true
+			}
+		}
+		if moved {
+			ui.forms.markDirty(ui.form)
+			setText(feedback, "Actors framed. Save blocking to keep this camera position.")
+		} else {
+			setText(feedback, "The camera already frames the actors.")
+		}
+		ui.setMode(blockingflow.Camera)
+	}()
 }
 
 func (ui *blockingClient) field(name string) js.Value {
@@ -160,7 +277,11 @@ func (ui *blockingClient) fetch() {
 			return
 		}
 		effect := ui.flow.PreviewFetched(err == nil && response.Status == 200)
+		if effect.Status == blockingflow.StatusPreviewFailed && err == nil && response.Status == 422 {
+			setText(query(ui.root, "[data-shader-diagnostic]"), strings.TrimSpace(string(response.Body)))
+		}
 		if effect.Send > 0 {
+			setText(query(ui.root, "[data-shader-diagnostic]"), "")
 			ui.previous = current
 			commands := js.Global().Get("JSON").Call("parse", string(response.Body)).Get("commands")
 			detail := map[string]any{"revision": effect.Send, "commands": commands}
@@ -201,9 +322,30 @@ func (ui *blockingClient) place(e js.Value, selectNearest bool) {
 // reads that draw before WebGL discards its buffer.
 func (ui *blockingClient) requestFrame() {
 	ui.cancelFrame()
+	waitForImages := false
+	each(ui.form, "[data-texture-image]", func(pick js.Value) {
+		waitForImages = waitForImages || pick.Get("value").String() != ""
+	})
+	start := time.Now()
 	var callback js.Func
 	callback = js.FuncOf(func(js.Value, []js.Value) any {
 		ui.frameID = 0
+		if waitForImages {
+			handle := ui.surface.Get("__gosxScene3DHandle")
+			stats := handle.Call("getFrameStats")
+			pending := stats.Get("pendingResources").Int() > 0
+			if stats.Get("failedResources").Int() > 0 || (pending && time.Since(start) > 30*time.Second) {
+				callback.Release()
+				ui.apply(ui.flow.FrameUnavailable("The storyboard image could not be rendered. Check the binding and retry capture."))
+				return nil
+			}
+			if pending {
+				setText(query(ui.root, "#blocking-status"), "Loading storyboard images…")
+				handle.Call("setAnimationClock", map[string]any{"timeSeconds": ui.posterSeconds})
+				ui.frameID = js.Global().Call("requestAnimationFrame", callback).Int()
+				return nil
+			}
+		}
 		callback.Release()
 		ui.apply(ui.flow.Framed(ui.forms.protects(ui.root)))
 		return nil
@@ -224,6 +366,7 @@ func (ui *blockingClient) cancelFrame() {
 // then posts it.
 func (ui *blockingClient) save() {
 	values := formValues(ui.form)
+	values.Set("time_seconds", strconv.FormatFloat(ui.posterSeconds, 'f', -1, 64))
 	values.Set("image", query(ui.surface, "canvas").Call("toDataURL", "image/png").String())
 	body := []byte(values.Encode())
 	go func() {
@@ -271,6 +414,15 @@ func (ui *blockingClient) showPoster(source js.Value) {
 }
 
 func (ui *blockingClient) Dispose() {
+	if ui.motionCleanup != nil {
+		ui.motionCleanup()
+		ui.motionCleanup = nil
+	}
+	if ui.unsubscribe.Truthy() {
+		ui.unsubscribe.Invoke()
+		ui.motionCallback.Release()
+		ui.unsubscribe = js.Undefined()
+	}
 	for _, timer := range []*time.Timer{ui.debounce, ui.readiness} {
 		if timer != nil {
 			timer.Stop()

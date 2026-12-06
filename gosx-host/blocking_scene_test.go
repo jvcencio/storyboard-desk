@@ -12,7 +12,7 @@ import (
 )
 
 func TestBlockingMaterialsAndLegacySave(t *testing.T) {
-	props, err := blockingRender(defaultBlockingScene(), "16:9", "camera")
+	props, err := blockingRender(defaultBlockingScene(), "16:9", "camera", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestBlockingMaterialsAndLegacySave(t *testing.T) {
 	stripDerivedShots([]ProjectDocument{before})
 	spec := defaultBlockingScene()
 	base := blockingVersion(shot, shotText(project, "aspect"))
-	project, err = store.saveBlocking(id, "first", documentRevision(project), base, &spec, nil)
+	project, err = store.saveBlocking(id, "first", documentRevision(project), base, &spec, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestBlockingMaterialsAndLegacySave(t *testing.T) {
 	shot, _ = findShot(project, "first")
 	base = blockingVersion(shot, shotText(project, "aspect"))
 	spec.Actors[0].X = -2.25
-	project, err = store.saveBlocking(id, "first", documentRevision(project), base, &spec, nil)
+	project, err = store.saveBlocking(id, "first", documentRevision(project), base, &spec, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestBlockingMaterialsAndLegacySave(t *testing.T) {
 		t.Fatal("lost unknown large integers")
 	}
 	beforeFile, _ := os.ReadFile(filepath.Join(root, id, "project.json"))
-	if _, err = store.saveBlocking(id, "first", documentRevision(project), base, &spec, nil); err != ErrRevision {
+	if _, err = store.saveBlocking(id, "first", documentRevision(project), base, &spec, nil, 0); err != ErrRevision {
 		t.Fatal("stale scene accepted", err)
 	}
 	h := &workspaceHandler{store: store, csrf: "blocking-test"}

@@ -216,6 +216,15 @@ func (f *Flow) Framed(dirty bool) Effect {
 	return Effect{Status: StatusSaving, Save: true}
 }
 
+// FrameUnavailable cancels a readback when the GPU could not load its inputs.
+func (f *Flow) FrameUnavailable(message string) Effect {
+	if f.capture != CaptureFraming {
+		return Effect{}
+	}
+	f.capture = CaptureIdle
+	return Effect{Status: message}
+}
+
 // PosterDone reports the result of the poster request. message is the
 // server's reason when ok is false.
 func (f *Flow) PosterDone(ok bool, message string) Effect {

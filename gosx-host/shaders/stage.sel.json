@@ -1,0 +1,344 @@
+{
+  "schema": "selena.artifact.v1",
+  "compiler": "v0.7.1",
+  "languageVersion": "selena.lang.v1",
+  "source": {
+    "path": "shaders/stage.sel",
+    "sha256": "0324b5e47b30a86e80ff7cbc685e73c288c11e5bedd7159b0e0f6264e8675f37"
+  },
+  "options": {
+    "targets": [
+      "wgsl",
+      "gles"
+    ],
+    "modules": [
+      "lighting"
+    ]
+  },
+  "default": "BlockingMarks",
+  "materials": [
+    {
+      "name": "BlockingClay",
+      "layout": {
+        "schemaVersion": "selena.descriptor.v1",
+        "languageVersion": "selena.lang.v1",
+        "material": "BlockingClay",
+        "kind": "mesh",
+        "entryPoints": {
+          "vertex": "vertexMain",
+          "fragment": "fragmentMain"
+        },
+        "uniformBlock": {
+          "size": 512,
+          "fields": [
+            {
+              "name": "mvp",
+              "type": "mat4",
+              "offset": 0,
+              "size": 64
+            },
+            {
+              "name": "normalMatrix",
+              "type": "mat3",
+              "offset": 64,
+              "size": 48
+            },
+            {
+              "name": "baseColor",
+              "type": "vec3",
+              "offset": 112,
+              "size": 12
+            },
+            {
+              "name": "skyTint",
+              "type": "vec3",
+              "offset": 128,
+              "size": 12
+            },
+            {
+              "name": "groundTint",
+              "type": "vec3",
+              "offset": 144,
+              "size": 12
+            },
+            {
+              "name": "cameraPos",
+              "type": "vec3",
+              "offset": 160,
+              "size": 12,
+              "class": "context",
+              "source": "engine"
+            },
+            {
+              "name": "cameraForward",
+              "type": "vec3",
+              "offset": 176,
+              "size": 12,
+              "class": "context",
+              "source": "engine"
+            },
+            {
+              "name": "sunDir",
+              "type": "vec3",
+              "offset": 192,
+              "size": 12,
+              "class": "context",
+              "source": "engine"
+            },
+            {
+              "name": "fog",
+              "type": "vec4",
+              "offset": 208,
+              "size": 16,
+              "class": "context",
+              "source": "engine"
+            },
+            {
+              "name": "shadow0",
+              "type": "vec4",
+              "offset": 224,
+              "size": 16,
+              "class": "context",
+              "source": "engine"
+            },
+            {
+              "name": "shadowSplits0",
+              "type": "vec4",
+              "offset": 240,
+              "size": 16,
+              "class": "context",
+              "source": "engine"
+            },
+            {
+              "name": "shadowMatrices0",
+              "type": "vec4",
+              "offset": 256,
+              "size": 256,
+              "count": 16,
+              "stride": 16,
+              "class": "context",
+              "source": "engine"
+            }
+          ],
+          "defaults": [
+            {
+              "name": "baseColor",
+              "type": "vec3",
+              "values": [
+                0.74,
+                0.46,
+                0.29
+              ]
+            },
+            {
+              "name": "skyTint",
+              "type": "vec3",
+              "values": [
+                1,
+                0.98,
+                0.94
+              ]
+            },
+            {
+              "name": "groundTint",
+              "type": "vec3",
+              "values": [
+                0.62,
+                0.58,
+                0.52
+              ]
+            }
+          ]
+        },
+        "attributes": [
+          {
+            "name": "position",
+            "location": 0,
+            "type": "vec3"
+          },
+          {
+            "name": "normal",
+            "location": 1,
+            "type": "vec3"
+          }
+        ],
+        "textures": [
+          {
+            "name": "shadowMap0",
+            "dimension": "depth2d-array",
+            "wgsl": {
+              "group": 0,
+              "textureBinding": 1,
+              "samplerBinding": 2
+            },
+            "gl": {
+              "uniform": "shadowMap0",
+              "unit": 0
+            },
+            "metal": {
+              "texture": 0,
+              "sampler": 0
+            },
+            "engine": "shadowMap0"
+          }
+        ],
+        "wgsl": {
+          "group": 0,
+          "binding": 0
+        },
+        "metal": {
+          "buffer": 0
+        },
+        "context": [
+          "cameraPos",
+          "cameraForward",
+          "sunDir",
+          "fog",
+          "shadow0",
+          "shadowSplits0",
+          "shadowMatrices0"
+        ],
+        "requires": {
+          "glExtensions": [
+            "WEBGL_depth_texture"
+          ]
+        },
+        "engineVersion": "selena.engine.v1"
+      },
+      "shaders": [
+        {
+          "target": "wgsl",
+          "source": "struct Uniforms {\n  mvp : mat4x4<f32>,\n  normalMatrix : mat3x3<f32>,\n  baseColor : vec3<f32>,\n  skyTint : vec3<f32>,\n  groundTint : vec3<f32>,\n  cameraPos : vec3<f32>,\n  cameraForward : vec3<f32>,\n  sunDir : vec3<f32>,\n  fog : vec4<f32>,\n  shadow0 : vec4<f32>,\n  shadowSplits0 : vec4<f32>,\n  shadowMatrices0 : array<vec4<f32>, 16>,\n};\n@group(0) @binding(0) var<uniform> u : Uniforms;\n\n@group(0) @binding(1) var shadowMap0 : texture_depth_2d_array;\n@group(0) @binding(2) var shadowMap0Sampler : sampler;\n\nstruct VertexInput {\n  @location(0) position : vec3<f32>,\n  @location(1) normal : vec3<f32>,\n};\n\nstruct VertexOutput {\n  @builtin(position) position : vec4<f32>,\n  @location(0) vWorldNormal : vec3<f32>,\n  @location(1) vWorldPos : vec3<f32>,\n};\n\n@vertex\nfn vertexMain(in : VertexInput) -> VertexOutput {\n  var out : VertexOutput;\n  out.vWorldNormal = normalize((u.normalMatrix * in.normal));\n  out.vWorldPos = in.position;\n  out.position = (u.mvp * vec4<f32>(in.position, 1.0));\n  return out;\n}\n\n@fragment\nfn fragmentMain(in : VertexOutput) -> @location(0) vec4<f32> {\n  let n = normalize(in.vWorldNormal);\n  let v = normalize((u.cameraPos - in.vWorldPos));\n  let towards = dot(n, u.sunDir);\n  let wrap = clamp(((towards + 0.4) / 1.4), 0.0, 1.0);\n  let selenaLib0 = in.vWorldPos;\n  let selenaLib1 = dot((selenaLib0 - u.cameraPos), u.cameraForward);\n  let selenaLib2 = u.shadow0.x;\n  let selenaLib3 = u.shadowSplits0;\n  let selenaLib4 = select(0i, 1i, ((selenaLib2 >= 2.0) && (selenaLib1 >= selenaLib3.x)));\n  let selenaLib5 = select(selenaLib4, 2i, ((selenaLib2 >= 3.0) && (selenaLib1 >= selenaLib3.y)));\n  let selenaLib6 = select(selenaLib5, 3i, ((selenaLib2 >= 4.0) && (selenaLib1 >= selenaLib3.z)));\n  let selenaLib7 = selenaLib6;\n  let selenaLib8 = ((((u.shadowMatrices0[(selenaLib7 * 4i)] * selenaLib0.x) + (u.shadowMatrices0[((selenaLib7 * 4i) + 1i)] * selenaLib0.y)) + (u.shadowMatrices0[((selenaLib7 * 4i) + 2i)] * selenaLib0.z)) + u.shadowMatrices0[((selenaLib7 * 4i) + 3i)]);\n  let selenaLib9 = (selenaLib8.xyz / max(selenaLib8.w, 0.000001));\n  let selenaLib10 = (selenaLib9.z - u.shadow0.y);\n  let selenaLib11 = u.shadow0.z;\n  let selenaLib12 = selenaLib9.xy;\n  let selenaLib13 = selenaLib7;\n  let selenaLib14 = selenaLib10;\n  let selenaLib15 = select(0.0, 1.0, (selenaLib14 <= textureLoad(shadowMap0, vec2<i32>(clamp(floor((selenaLib12) * vec2<f32>(textureDimensions(shadowMap0))), vec2<f32>(0.0), vec2<f32>(textureDimensions(shadowMap0)) - vec2<f32>(1.0))), selenaLib13, 0)));\n  let selenaLib16 = (selenaLib9.xy + vec2<f32>(selenaLib11, 0.0));\n  let selenaLib17 = selenaLib7;\n  let selenaLib18 = selenaLib10;\n  let selenaLib19 = select(0.0, 1.0, (selenaLib18 <= textureLoad(shadowMap0, vec2<i32>(clamp(floor((selenaLib16) * vec2<f32>(textureDimensions(shadowMap0))), vec2<f32>(0.0), vec2<f32>(textureDimensions(shadowMap0)) - vec2<f32>(1.0))), selenaLib17, 0)));\n  let selenaLib20 = (selenaLib9.xy - vec2<f32>(selenaLib11, 0.0));\n  let selenaLib21 = selenaLib7;\n  let selenaLib22 = selenaLib10;\n  let selenaLib23 = select(0.0, 1.0, (selenaLib22 <= textureLoad(shadowMap0, vec2<i32>(clamp(floor((selenaLib20) * vec2<f32>(textureDimensions(shadowMap0))), vec2<f32>(0.0), vec2<f32>(textureDimensions(shadowMap0)) - vec2<f32>(1.0))), selenaLib21, 0)));\n  let selenaLib24 = (selenaLib9.xy + vec2<f32>(0.0, selenaLib11));\n  let selenaLib25 = selenaLib7;\n  let selenaLib26 = selenaLib10;\n  let selenaLib27 = select(0.0, 1.0, (selenaLib26 <= textureLoad(shadowMap0, vec2<i32>(clamp(floor((selenaLib24) * vec2<f32>(textureDimensions(shadowMap0))), vec2<f32>(0.0), vec2<f32>(textureDimensions(shadowMap0)) - vec2<f32>(1.0))), selenaLib25, 0)));\n  let selenaLib28 = (selenaLib9.xy - vec2<f32>(0.0, selenaLib11));\n  let selenaLib29 = selenaLib7;\n  let selenaLib30 = selenaLib10;\n  let selenaLib31 = select(0.0, 1.0, (selenaLib30 <= textureLoad(shadowMap0, vec2<i32>(clamp(floor((selenaLib28) * vec2<f32>(textureDimensions(shadowMap0))), vec2<f32>(0.0), vec2<f32>(textureDimensions(shadowMap0)) - vec2<f32>(1.0))), selenaLib29, 0)));\n  let selenaLib32 = ((((selenaLib15 + selenaLib19) + selenaLib23) + selenaLib27) + selenaLib31);\n  let selenaLib33 = selenaLib9;\n  let selenaLib34 = select(0.0, 1.0, (((((selenaLib33.x >= 0.0) && (selenaLib33.x <= 1.0)) && (selenaLib33.y >= 0.0)) && (selenaLib33.y <= 1.0)) && (selenaLib33.z <= 1.0)));\n  let selenaLib35 = select(0.0, selenaLib34, (u.shadow0.x >= 1.0));\n  let selenaLib36 = mix(1.0, (selenaLib32 * 0.2), selenaLib35);\n  let shade = mix(1.0, selenaLib36, smoothstep(0.0, 0.3, towards));\n  let key = ((wrap * wrap) * shade);\n  let fill = mix(u.groundTint, u.skyTint, ((n.y * 0.5) + 0.5));\n  let rim = pow((1.0 - clamp(dot(n, v), 0.0, 1.0)), 3.0);\n  let seat = mix(0.78, 1.0, clamp((in.vWorldPos.y / 0.3), 0.0, 1.0));\n  let lit = ((u.baseColor * ((fill * 0.42) + (u.skyTint * (key * 0.72)))) * seat);\n  let haze = (u.fog.w * distance(in.vWorldPos, u.cameraPos));\n  return vec4<f32>(mix(u.fog.xyz, (lit + (u.skyTint * (rim * 0.16))), exp((0.0 - (haze * haze)))), 1.0);\n}\n"
+        },
+        {
+          "target": "gles",
+          "vertex": "#version 300 es\nin vec3 position;\nin vec3 normal;\nuniform mat4 mvp;\nuniform mat3 normalMatrix;\nuniform vec3 baseColor;\nuniform vec3 skyTint;\nuniform vec3 groundTint;\nuniform vec3 cameraPos;\nuniform vec3 cameraForward;\nuniform vec3 sunDir;\nuniform vec4 fog;\nuniform vec4 shadow0;\nuniform vec4 shadowSplits0;\nuniform vec4 shadowMatrices0[16];\nout vec3 vWorldNormal;\nout vec3 vWorldPos;\n\nvoid main() {\n  vWorldNormal = normalize((normalMatrix * normal));\n  vWorldPos = position;\n  gl_Position = (mvp * vec4(position, 1.0));\n}\n",
+          "fragment": "#version 300 es\nprecision highp float;\nprecision highp int;\nuniform mat4 mvp;\nuniform mat3 normalMatrix;\nuniform vec3 baseColor;\nuniform vec3 skyTint;\nuniform vec3 groundTint;\nuniform vec3 cameraPos;\nuniform vec3 cameraForward;\nuniform vec3 sunDir;\nuniform vec4 fog;\nuniform vec4 shadow0;\nuniform vec4 shadowSplits0;\nuniform vec4 shadowMatrices0[16];\nin vec3 vWorldNormal;\nin vec3 vWorldPos;\nuniform highp sampler2DArray shadowMap0;\nout vec4 fragColor;\n\nvoid main() {\n  vec3 n = normalize(vWorldNormal);\n  vec3 v = normalize((cameraPos - vWorldPos));\n  float towards = dot(n, sunDir);\n  float wrap = clamp(((towards + 0.4) / 1.4), 0.0, 1.0);\n  vec3 selenaLib0 = vWorldPos;\n  float selenaLib1 = dot((selenaLib0 - cameraPos), cameraForward);\n  float selenaLib2 = shadow0.x;\n  vec4 selenaLib3 = shadowSplits0;\n  int selenaLib4 = (((selenaLib2 >= 2.0) && (selenaLib1 >= selenaLib3.x)) ? 1 : 0);\n  int selenaLib5 = (((selenaLib2 >= 3.0) && (selenaLib1 >= selenaLib3.y)) ? 2 : selenaLib4);\n  int selenaLib6 = (((selenaLib2 >= 4.0) && (selenaLib1 >= selenaLib3.z)) ? 3 : selenaLib5);\n  int selenaLib7 = selenaLib6;\n  vec4 selenaLib8 = ((((shadowMatrices0[(selenaLib7 * 4)] * selenaLib0.x) + (shadowMatrices0[((selenaLib7 * 4) + 1)] * selenaLib0.y)) + (shadowMatrices0[((selenaLib7 * 4) + 2)] * selenaLib0.z)) + shadowMatrices0[((selenaLib7 * 4) + 3)]);\n  vec3 selenaLib9 = (selenaLib8.xyz / max(selenaLib8.w, 0.000001));\n  float selenaLib10 = (selenaLib9.z - shadow0.y);\n  float selenaLib11 = shadow0.z;\n  vec2 selenaLib12 = selenaLib9.xy;\n  int selenaLib13 = selenaLib7;\n  float selenaLib14 = selenaLib10;\n  float selenaLib15 = ((selenaLib14 <= textureLod(shadowMap0, vec3(selenaLib12, float(selenaLib13)), 0.0).x) ? 1.0 : 0.0);\n  vec2 selenaLib16 = (selenaLib9.xy + vec2(selenaLib11, 0.0));\n  int selenaLib17 = selenaLib7;\n  float selenaLib18 = selenaLib10;\n  float selenaLib19 = ((selenaLib18 <= textureLod(shadowMap0, vec3(selenaLib16, float(selenaLib17)), 0.0).x) ? 1.0 : 0.0);\n  vec2 selenaLib20 = (selenaLib9.xy - vec2(selenaLib11, 0.0));\n  int selenaLib21 = selenaLib7;\n  float selenaLib22 = selenaLib10;\n  float selenaLib23 = ((selenaLib22 <= textureLod(shadowMap0, vec3(selenaLib20, float(selenaLib21)), 0.0).x) ? 1.0 : 0.0);\n  vec2 selenaLib24 = (selenaLib9.xy + vec2(0.0, selenaLib11));\n  int selenaLib25 = selenaLib7;\n  float selenaLib26 = selenaLib10;\n  float selenaLib27 = ((selenaLib26 <= textureLod(shadowMap0, vec3(selenaLib24, float(selenaLib25)), 0.0).x) ? 1.0 : 0.0);\n  vec2 selenaLib28 = (selenaLib9.xy - vec2(0.0, selenaLib11));\n  int selenaLib29 = selenaLib7;\n  float selenaLib30 = selenaLib10;\n  float selenaLib31 = ((selenaLib30 <= textureLod(shadowMap0, vec3(selenaLib28, float(selenaLib29)), 0.0).x) ? 1.0 : 0.0);\n  float selenaLib32 = ((((selenaLib15 + selenaLib19) + selenaLib23) + selenaLib27) + selenaLib31);\n  vec3 selenaLib33 = selenaLib9;\n  float selenaLib34 = ((((((selenaLib33.x >= 0.0) && (selenaLib33.x <= 1.0)) && (selenaLib33.y >= 0.0)) && (selenaLib33.y <= 1.0)) && (selenaLib33.z <= 1.0)) ? 1.0 : 0.0);\n  float selenaLib35 = ((shadow0.x >= 1.0) ? selenaLib34 : 0.0);\n  float selenaLib36 = mix(1.0, (selenaLib32 * 0.2), selenaLib35);\n  float shade = mix(1.0, selenaLib36, smoothstep(0.0, 0.3, towards));\n  float key = ((wrap * wrap) * shade);\n  vec3 fill = mix(groundTint, skyTint, ((n.y * 0.5) + 0.5));\n  float rim = pow((1.0 - clamp(dot(n, v), 0.0, 1.0)), 3.0);\n  float seat = mix(0.78, 1.0, clamp((vWorldPos.y / 0.3), 0.0, 1.0));\n  vec3 lit = ((baseColor * ((fill * 0.42) + (skyTint * (key * 0.72)))) * seat);\n  float haze = (fog.w * distance(vWorldPos, cameraPos));\n  fragColor = vec4(mix(fog.xyz, (lit + (skyTint * (rim * 0.16))), exp((0.0 - (haze * haze)))), 1.0);\n}\n"
+        }
+      ]
+    },
+    {
+      "name": "BlockingMarks",
+      "layout": {
+        "schemaVersion": "selena.descriptor.v1",
+        "languageVersion": "selena.lang.v1",
+        "material": "BlockingMarks",
+        "kind": "mesh",
+        "entryPoints": {
+          "vertex": "vertexMain",
+          "fragment": "fragmentMain"
+        },
+        "uniformBlock": {
+          "size": 208,
+          "fields": [
+            {
+              "name": "mvp",
+              "type": "mat4",
+              "offset": 0,
+              "size": 64
+            },
+            {
+              "name": "normalMatrix",
+              "type": "mat3",
+              "offset": 64,
+              "size": 48
+            },
+            {
+              "name": "lineColor",
+              "type": "vec3",
+              "offset": 112,
+              "size": 12
+            },
+            {
+              "name": "accent",
+              "type": "vec3",
+              "offset": 128,
+              "size": 12
+            },
+            {
+              "name": "stage",
+              "type": "vec4",
+              "offset": 144,
+              "size": 16
+            },
+            {
+              "name": "shotCamera",
+              "type": "vec4",
+              "offset": 160,
+              "size": 16
+            },
+            {
+              "name": "lens",
+              "type": "vec2",
+              "offset": 176,
+              "size": 8
+            },
+            {
+              "name": "cameraPos",
+              "type": "vec3",
+              "offset": 192,
+              "size": 12,
+              "class": "context",
+              "source": "engine"
+            }
+          ],
+          "defaults": [
+            {
+              "name": "lineColor",
+              "type": "vec3",
+              "values": [
+                0.43,
+                0.41,
+                0.36
+              ]
+            },
+            {
+              "name": "accent",
+              "type": "vec3",
+              "values": [
+                0.68,
+                0.39,
+                0.23
+              ]
+            }
+          ]
+        },
+        "attributes": [
+          {
+            "name": "position",
+            "location": 0,
+            "type": "vec3"
+          }
+        ],
+        "textures": [],
+        "wgsl": {
+          "group": 0,
+          "binding": 0
+        },
+        "metal": {
+          "buffer": 0
+        },
+        "context": [
+          "cameraPos"
+        ],
+        "requires": {
+          "glExtensions": [
+            "OES_standard_derivatives"
+          ]
+        },
+        "engineVersion": "selena.engine.v1"
+      },
+      "shaders": [
+        {
+          "target": "wgsl",
+          "source": "struct Uniforms {\n  mvp : mat4x4<f32>,\n  normalMatrix : mat3x3<f32>,\n  lineColor : vec3<f32>,\n  accent : vec3<f32>,\n  stage : vec4<f32>,\n  shotCamera : vec4<f32>,\n  lens : vec2<f32>,\n  cameraPos : vec3<f32>,\n};\n@group(0) @binding(0) var<uniform> u : Uniforms;\n\nstruct VertexInput {\n  @location(0) position : vec3<f32>,\n};\n\nstruct VertexOutput {\n  @builtin(position) position : vec4<f32>,\n  @location(0) vWorldPos : vec3<f32>,\n};\n\n@vertex\nfn vertexMain(in : VertexInput) -> VertexOutput {\n  var out : VertexOutput;\n  out.vWorldPos = in.position;\n  out.position = (u.mvp * vec4<f32>(in.position, 1.0));\n  return out;\n}\n\n@fragment\nfn fragmentMain(in : VertexOutput) -> @location(0) vec4<f32> {\n  let p = in.vWorldPos.xz;\n  let footprint = fwidth(p);\n  let aa = (max(footprint.x, footprint.y) * 1.5);\n  let cell = abs((fract((p - vec2<f32>(0.5, 0.5))) - vec2<f32>(0.5, 0.5)));\n  let grid = (1.0 - smoothstep(0.012, (0.012 + aa), min(cell.x, cell.y)));\n  let edge = max((abs(p.x) - u.stage.x), (abs(p.y) - u.stage.y));\n  let border = (1.0 - smoothstep(0.025, (0.025 + aa), abs(edge)));\n  let inside = (1.0 - step(0.0, edge));\n  let plan = u.stage.w;\n  let reach = (1.0 - smoothstep(9.0, 30.0, distance(in.vWorldPos, u.cameraPos)));\n  let fade = mix(reach, 1.0, plan);\n  let lines = max((grid * mix(0.16, 0.42, inside)), (border * 0.7));\n  let rel = (p - u.shotCamera.xy);\n  let forward = u.shotCamera.zw;\n  let along = dot(rel, forward);\n  let side = dot(rel, vec2<f32>((0.0 - forward.y), forward.x));\n  let ray = ((abs(side) - (along * u.lens.x)) / sqrt((1.0 + (u.lens.x * u.lens.x))));\n  let ahead = (step(0.0, along) * step(along, u.lens.y));\n  let frustum = ((1.0 - smoothstep(0.03, (0.03 + aa), abs(ray))) * ahead);\n  let view = (((1.0 - step(0.0, ray)) * ahead) * 0.07);\n  let body = (1.0 - smoothstep(0.2, (0.2 + aa), length(rel)));\n  let shot = (max(max((frustum * 0.85), view), body) * plan);\n  let alpha = max((lines * fade), shot);\n  let tint = mix(u.lineColor, u.accent, clamp((shot / max(alpha, 0.001)), 0.0, 1.0));\n  return vec4<f32>(tint, alpha);\n}\n"
+        },
+        {
+          "target": "gles",
+          "vertex": "#version 300 es\nin vec3 position;\nuniform mat4 mvp;\nuniform mat3 normalMatrix;\nuniform vec3 lineColor;\nuniform vec3 accent;\nuniform vec4 stage;\nuniform vec4 shotCamera;\nuniform vec2 lens;\nuniform vec3 cameraPos;\nout vec3 vWorldPos;\n\nvoid main() {\n  vWorldPos = position;\n  gl_Position = (mvp * vec4(position, 1.0));\n}\n",
+          "fragment": "#version 300 es\nprecision highp float;\nprecision highp int;\nuniform mat4 mvp;\nuniform mat3 normalMatrix;\nuniform vec3 lineColor;\nuniform vec3 accent;\nuniform vec4 stage;\nuniform vec4 shotCamera;\nuniform vec2 lens;\nuniform vec3 cameraPos;\nin vec3 vWorldPos;\nout vec4 fragColor;\n\nvoid main() {\n  vec2 p = vWorldPos.xz;\n  vec2 footprint = fwidth(p);\n  float aa = (max(footprint.x, footprint.y) * 1.5);\n  vec2 cell = abs((fract((p - vec2(0.5, 0.5))) - vec2(0.5, 0.5)));\n  float grid = (1.0 - smoothstep(0.012, (0.012 + aa), min(cell.x, cell.y)));\n  float edge = max((abs(p.x) - stage.x), (abs(p.y) - stage.y));\n  float border = (1.0 - smoothstep(0.025, (0.025 + aa), abs(edge)));\n  float inside = (1.0 - step(0.0, edge));\n  float plan = stage.w;\n  float reach = (1.0 - smoothstep(9.0, 30.0, distance(vWorldPos, cameraPos)));\n  float fade = mix(reach, 1.0, plan);\n  float lines = max((grid * mix(0.16, 0.42, inside)), (border * 0.7));\n  vec2 rel = (p - shotCamera.xy);\n  vec2 forward = shotCamera.zw;\n  float along = dot(rel, forward);\n  float side = dot(rel, vec2((0.0 - forward.y), forward.x));\n  float ray = ((abs(side) - (along * lens.x)) / sqrt((1.0 + (lens.x * lens.x))));\n  float ahead = (step(0.0, along) * step(along, lens.y));\n  float frustum = ((1.0 - smoothstep(0.03, (0.03 + aa), abs(ray))) * ahead);\n  float view = (((1.0 - step(0.0, ray)) * ahead) * 0.07);\n  float body = (1.0 - smoothstep(0.2, (0.2 + aa), length(rel)));\n  float shot = (max(max((frustum * 0.85), view), body) * plan);\n  float alpha = max((lines * fade), shot);\n  vec3 tint = mix(lineColor, accent, clamp((shot / max(alpha, 0.001)), 0.0, 1.0));\n  fragColor = vec4(tint, alpha);\n}\n"
+        }
+      ]
+    }
+  ]
+}

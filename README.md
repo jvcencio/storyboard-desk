@@ -48,6 +48,26 @@ The footage reel may be longer than its song section. That extra material is del
 
 See [the first-session walkthrough](docs/GETTING_STARTED.md) for image/video generation and common questions.
 
+### Frame a shot in 3D
+
+Select a shot on the storyboard and choose **Edit blocking**. Place the actors in Plan view and set their poses, then choose **Frame actors**. The camera moves to include the posed cast in the project's landscape, square, or portrait frame. It keeps your lens, pan, and tilt. If the cast exceeds the camera's travel, try a wider lens or bring the actors closer together.
+
+Review the Camera view and adjust the framing before choosing **Save blocking**. **Capture camera poster** saves that view on the board. **Use poster as composition sketch** adds the saved image to the shot's sketch takes.
+
+### Make a shot with a Selena shader
+
+Under **Edit blocking → Selena shader**, choose **Whole frame** to draw a procedural image, or apply a material to the **Stage floor** or **Actors**. Choose **Insert sunset example**, open a local `.sel` file, or write your own source. **Preview in Camera** opens a live preview that updates as you type. If compilation fails, the editor shows the diagnostic and keeps the last valid image.
+
+Declare `context { time : float }` to animate a material. GoSX Motion supplies the shot time in seconds. In Camera, play forward, reverse, pause, or scrub to a specific moment. The sunset example uses this clock to move the sun.
+
+**Save blocking** stores the source with the shot. **Capture camera poster** pauses the playhead and saves that frame to the storyboard. Reopening the shot restores the captured time. **Copy source** lets you reuse the material in another shot. Clearing the source and saving restores the original stage.
+
+To animate an existing image, choose **Animate a storyboard image**, then select a sketch, keyframe, clip poster, or project reference under **Image textures**. The example fills the frame and slowly pushes in while preserving the image proportions. For a custom shader, declare `param storyboard : texture2d` and sample it inside `surface(geo)` with `sample(storyboard, geo.uv)`. Enter the same parameter name beside the image picker. Choose **Add binding** for each additional texture.
+
+Choose **Use poster as composition sketch** to make the captured frame available for generation. The image request starts with that sketch checked, and local image variation starts with it as the canvas. The sketch records the source images and capture time. You can review and change the inputs before generating.
+
+The last material in the source is used. Return `color` or `vec4` for an image, or return `Surface` with `pbr(...)` for a material that responds to stage lighting. The editor links Selena's procedural, shapes, effects, surface, normals, sky, BRDF and lighting helpers. [Storyboard image shader](gosx-host/shaders/storyboard.sel) · [Sunset shader](gosx-host/shaders/sunset.sel)
+
 ## Multiplayer storyboarding
 
 Open an existing project in the local editor and copy the `project` ID from its address. Close the editor to release the data directory, then start a room for that project.

@@ -7,8 +7,8 @@
 .blocking-toolbar [role="group"] { display: flex; gap: 4px; padding: 4px; border: 1px solid #d4d6c9; border-radius: 9px; }
 .blocking-toolbar button { border: 1px solid #bcc3b2; border-radius: 6px; background: #f8f6ed; color: #34443b; padding: 9px 15px; font: inherit; cursor: pointer; }
 .blocking-toolbar button[aria-pressed="true"] { background: #35483d; border-color: #35483d; color: #fffdf6; }
-.blocking-viewport { aspect-ratio: 16 / 10; position: relative; overflow: hidden; border: 1px solid #c9c8b8; border-radius: 12px; background: #eeeadd; }
-.blocking-surface { width: 100%; height: 100%; }
+.blocking-viewport { aspect-ratio: 16 / 10; position: relative; overflow: hidden; outline: 1px solid #c9c8b8; border-radius: 12px; background: #eeeadd; }
+.blocking-surface { position: absolute; inset: 0; width: 100%; height: 100%; }
 .blocking-surface canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .blocking-editor[data-mode="camera"] .blocking-viewport { aspect-ratio: 16 / 9; }
 .blocking-editor[data-mode="camera"][data-aspect="9:16"] .blocking-viewport { aspect-ratio: 9 / 16; max-width: 420px; margin-inline: auto; }
@@ -30,6 +30,31 @@
 .blocking-study[hidden] { display: none; }
 .blocking-poster { width: 220px; max-width: 100%; margin-top: 16px; border: 1px solid #b9c1ad; border-radius: 6px; }
 #blocking-status { min-height: 24px; color: #35483d; }
+#blocking-frame-feedback:not(:empty) { display: block; margin-bottom: 12px; }
+.blocking-shader { margin: 0 0 18px; border-bottom: 1px solid #d4d6c9; padding-bottom: 12px; }
+.blocking-shader summary { cursor: pointer; font-weight: 700; }
+.blocking-shader label { margin: 12px 0; }
+.blocking-shader textarea { box-sizing: border-box; width: 100%; margin-top: 4px; padding: 8px; font: 12px/1.5 monospace; resize: vertical; }
+.blocking-inspector .shader-textures { display: block; margin: 14px 0; border-top: 1px solid #d4d6c9; }
+.shader-textures legend { padding-right: 8px; margin: 0; }
+.texture-binding { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; }
+.texture-binding label { min-width: 0; }
+.blocking-shader .shader-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.blocking-shader button { font-size: 12px; padding: 6px 10px; }
+.blocking-shader button:disabled { opacity: 0.55; }
+.blocking-motion { display: none; }
+.blocking-editor[data-mode="camera"][data-has-shader="true"] .blocking-motion { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; margin: 14px 0; }
+.blocking-motion input { width: 100%; accent-color: #35483d; }
+.blocking-motion label, .blocking-motion span { font-size: 13px; font-variant-numeric: tabular-nums; }
+.blocking-motion .shader-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.blocking-motion button { padding: 5px 12px; }
+.blocking-shader output:not(:empty) { display: block; margin: 8px 0; color: #883823; white-space: pre-wrap; overflow-wrap: anywhere; }
+.blocking-editor[data-mode="camera"] #blocking-help,
+.blocking-editor[data-shader-frame="true"] [data-blocking-frame],
+.blocking-editor[data-shader-frame="true"][data-mode="camera"] .blocking-inspector > fieldset { display: none; }
+@media (min-width: 801px) {
+  .blocking-layout:has(.blocking-shader[open]) { grid-template-columns: minmax(0, 1fr) minmax(320px, 38%); }
+}
 .blocking-toolbar button:focus-visible, .blocking-inspector input:focus-visible { outline: 3px solid #ad643b; outline-offset: 3px; }
 @media (max-width: 800px) {
   .blocking-workspace { padding: 0 16px 24px; }
