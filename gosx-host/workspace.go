@@ -790,10 +790,10 @@ func (w workspacePage) board() gosx.Node {
 		if w.shared {
 			identity = attrs("data-shot-id", shotID)
 		}
-		cards = append(cards, el("article", class, identity,
+		cards = append(cards, el("article", class, identity, w.shotCardAttrs(s, i),
 			el("div", cardTop, txt(fmt.Sprintf("SHOT %03d", (i+1)*10)), el("span", txt(fmt.Sprintf("%.1fs", number(s, "duration"))))),
 			w.cardArt(s, scope.ProjectID, artHref, title),
-			el("div", cardBody, el("p", eyebrow, txt(scene)), el("h2", txt(title)), el("p", txt(shotText(s, "purpose")))),
+			el("div", cardBody, el("p", eyebrow, txt(scene)), el("h2", txt(title)), el("p", txt(shotText(s, "purpose"))), w.shotCardBadges(s), w.shotQuickActions(s)),
 			footer))
 	}
 	filters := []any{attrs("method", "get", "action", "/", "class", "scene-filter"), hidden("project", shotText(w.project, "id")), hidden("view", "board"), w.selectField("", "Scene / sequence", "scene", w.scene, scenes), button("Filter")}
@@ -804,5 +804,5 @@ func (w workspacePage) board() gosx.Node {
 		fields = append(fields, moveControls.afterShot[:]...)
 		moveForm = el("form", fields...)
 	}
-	return el("section", el("form", filters...), moveForm, cls("div", "board-layout", cls("div", "shot-grid", gosx.Fragment(cards...)), w.shotForm()))
+	return el("section", w.readinessStrip(), el("form", filters...), w.boardFilterBar(), moveForm, cls("div", "board-layout", cls("div", "shot-grid", gosx.Fragment(cards...)), w.shotForm()))
 }
