@@ -19,7 +19,21 @@ func TestSelenaArtifacts(t *testing.T) {
 	}
 }
 
+func stripGeneratedHeaders(src []byte) []byte {
+	for bytes.HasPrefix(src, []byte("// Code generated")) {
+		_, rest, ok := bytes.Cut(src, []byte("\n"))
+		if !ok {
+			return nil
+		}
+		src = rest
+	}
+	return bytes.TrimLeft(src, "\n")
+}
+
 func TestGoSXGeneratedShotCard(t *testing.T) {
+	if out, err := exec.Command("go", "tool", "gosx", "check", "components/board.gsx").CombinedOutput(); err != nil {
+		t.Fatalf("gosx check failed: %v\n%s", err, out)
+	}
 	generated, err := exec.Command("go", "tool", "gosx", "compile", "components/board.gsx").Output()
 	if err != nil {
 		t.Fatal(err)
@@ -28,15 +42,14 @@ func TestGoSXGeneratedShotCard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, checked, ok := bytes.Cut(checked, []byte("\n"))
-	if !ok {
+	if !bytes.HasPrefix(checked, []byte("// Code generated")) {
 		t.Fatal("missing generated notice")
 	}
-	want, err := format.Source(generated)
+	want, err := format.Source(stripGeneratedHeaders(generated))
 	if err != nil {
 		t.Fatal(err)
 	}
-	actual, err := format.Source(checked)
+	actual, err := format.Source(stripGeneratedHeaders(checked))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -60,10 +60,14 @@ func editorRuntime() (*island.Renderer, error) {
 }
 
 func editorDocument(renderer *island.Renderer, w workspacePage, r *http.Request, status int) gosx.Node {
+	registerWorkspaceWorkbench(renderer, w)
 	var body gosx.Node
 	if w.view == "blocking" {
 		body = cls("main", "workspace blocking-workspace",
-			cls("header", "topbar", txt(shotText(w.project, "title")), cls("span", "status", attrs("id", "save-status"), txt("Saved locally"))),
+			cls("header", "topbar",
+				cls("span", "topbar-title", txt(shotText(w.project, "title"))),
+				cls("div", "topbar-actions", w.workbenchShortcutBar(), cls("span", "status", attrs("id", "save-status"), txt("Saved locally")))),
+			w.workbenchShortcutsDrawer(),
 			w.blockingEditor(renderer))
 	} else {
 		body = w.render()
@@ -93,8 +97,12 @@ func workspaceDocument(renderer *island.Renderer, r *http.Request, status int, b
 		Runtime: server.PageRuntimeSummary{
 			Bootstrap: summary.Bootstrap, Runtime: true, BootstrapMode: summary.BootstrapMode, Manifest: summary.Manifest,
 			StandardGoWASMExecPath: summary.StandardGoWASMExecPath, BootstrapPath: summary.BootstrapPath,
-			BootstrapFeatureEnginesPath: summary.BootstrapFeatureEnginesPath, Engines: summary.Engines,
-			BootstrapFeatureScene3DPath: summary.BootstrapFeatureScene3DPath,
+			BootstrapFeatureEnginesPath:     summary.BootstrapFeatureEnginesPath,
+			BootstrapFeatureControllersPath: summary.BootstrapFeatureControllersPath,
+			BootstrapControllerInputPath:    summary.BootstrapControllerInputPath,
+			Engines:                         summary.Engines,
+			Controllers:                     summary.Controllers,
+			BootstrapFeatureScene3DPath:     summary.BootstrapFeatureScene3DPath,
 		},
 		Head: gosx.Fragment(el("link", attrs("rel", "stylesheet", "href", "/workspace.css")), blockingStyle, renderer.PreloadHints(), engines, renderer.PageHead()),
 		Body: body, BodyAttrs: bodyAttrs,

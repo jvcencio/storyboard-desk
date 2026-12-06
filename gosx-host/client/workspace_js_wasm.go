@@ -20,7 +20,7 @@ func (ui *workspaceClient) mount() {
 	ctx, cancel := context.WithCancel(context.Background())
 	ui.cancel = cancel
 	forms := mountFormState(ctx, ui.doc)
-	ui.disposers = append(ui.disposers, forms.Dispose, mountCapabilities(ctx, ui.doc).Dispose)
+	ui.disposers = append(ui.disposers, forms.Dispose, mountCapabilities(ctx, ui.doc).Dispose, mountWorkbench(ctx, ui.doc).Dispose)
 	if stage := query(ui.doc, "[data-blocking-editor]"); stage.Truthy() {
 		ui.disposers = append(ui.disposers, mountBlocking(ctx, stage, forms).Dispose)
 	}

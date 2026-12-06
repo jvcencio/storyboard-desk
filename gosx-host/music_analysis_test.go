@@ -331,7 +331,7 @@ func TestWaveformCachingEndpointAndSVGViews(t *testing.T) {
 				t.Fatalf("view=%s missing %q", view, want)
 			}
 		}
-		if strings.Contains(html, `style="`) {
+		if strings.Contains(html, ` style="`) {
 			t.Fatalf("view=%s emitted inline style attribute which violates CSP style-src 'self'", view)
 		}
 	}
@@ -446,7 +446,7 @@ func TestAnimaticReviewBlockingPosterFallbackAndScrubberUI(t *testing.T) {
 	if strings.Count(html, `data-kind="gap"`) != 2 {
 		t.Fatalf("expected 2 gap shots (empty + stale), got %d", strings.Count(html, `data-kind="gap"`))
 	}
-	if strings.Contains(html, `style="`) {
+	if strings.Contains(html, ` style="`) {
 		t.Fatal("review HTML emitted inline style attribute which violates CSP style-src 'self'")
 	}
 

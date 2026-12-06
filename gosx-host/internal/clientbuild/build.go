@@ -46,8 +46,12 @@ func Build(module string) error {
 	// These are shipped by the pinned Go module. No application JavaScript is
 	// authored or transpiled, and no JavaScript package manager is involved.
 	var transport buildmanifest.HashedAsset
+	var workbench buildmanifest.HashedAsset
 	for name, destination := range map[string]*buildmanifest.HashedAsset{
 		"bootstrap-feature-motion-transport":        &transport,
+		"bootstrap-feature-workbench":               &workbench,
+		"bootstrap-feature-controllers":             &manifest.Runtime.BootstrapFeatureControllers,
+		"bootstrap-controller-input":                &manifest.Runtime.BootstrapControllerInput,
 		"bootstrap-runtime":                         &manifest.Runtime.BootstrapRuntime,
 		"bootstrap-feature-engines":                 &manifest.Runtime.BootstrapFeatureEngines,
 		"patch":                                     &manifest.Runtime.Patch,
@@ -72,6 +76,7 @@ func Build(module string) error {
 		manifest.Runtime.Features = make(map[string]buildmanifest.HashedAsset)
 	}
 	manifest.Runtime.Features["motion-transport"] = transport
+	manifest.Runtime.Features["workbench"] = workbench
 	manifest.Runtime.Bootstrap = manifest.Runtime.BootstrapRuntime
 	manifest.SourceRoot = ""
 	for bucket, assets := range assetGroups(manifest) {
@@ -199,7 +204,8 @@ func assetGroups(m *buildmanifest.Manifest) map[string][]buildmanifest.HashedAss
 
 func editorRuntimeAssets(m *buildmanifest.Manifest) []*buildmanifest.HashedAsset {
 	return []*buildmanifest.HashedAsset{&m.Runtime.StandardGoWASMExec, &m.Runtime.BootstrapRuntime,
-		&m.Runtime.BootstrapFeatureEngines, &m.Runtime.Patch, &m.Runtime.BootstrapFeatureScene3D,
+		&m.Runtime.BootstrapFeatureEngines, &m.Runtime.BootstrapFeatureControllers, &m.Runtime.BootstrapControllerInput,
+		&m.Runtime.Patch, &m.Runtime.BootstrapFeatureScene3D,
 		&m.Runtime.BootstrapFeatureScene3DCommand, &m.Runtime.BootstrapFeatureScene3DHydrate,
 		&m.Runtime.BootstrapFeatureScene3DWebGL, &m.Runtime.BootstrapFeatureScene3DWebGPU, &m.Runtime.BootstrapFeatureScene3DSelenaLighting}
 }

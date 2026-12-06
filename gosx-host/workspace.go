@@ -442,7 +442,7 @@ func (w workspacePage) render() gosx.Node {
 	if w.submission.Submitted() && !downloadForm(w.submission.Name) {
 		saveStatus = "Unsaved changes"
 	}
-	main := []any{cls("header", "topbar", txt("WORKBENCH / "+shotText(w.project, "title")), cls("span", "fine", attrs("id", "download-status", "role", "status")), cls("span", "status", attrs("id", "save-status"), txt(saveStatus)))}
+	main := []any{w.workbenchTopbar(saveStatus), w.workbenchShortcutsDrawer()}
 	if w.message != "" {
 		main = append(main, cls("div", "error", attrs("role", "alert"), txt(w.message+". Your submitted values remain below.")))
 	}
@@ -453,9 +453,8 @@ func (w workspacePage) render() gosx.Node {
 		for _, s := range w.shots {
 			seconds += number(s, "duration")
 		}
-		heading := cls("section", "project-heading", cls("p", "eyebrow", txt("FROM AN IDEA TO A SEQUENCE")), el("h1", txt(shotText(w.project, "title"))), el("p", txt(shotText(w.project, "brief"))))
 		stats := fmt.Sprintf("%d shots · %.1f seconds · %s · revision %d", len(w.shots), seconds, shotText(w.project, "aspect"), documentRevision(w.project))
-		main = append(main, heading, cls("div", "project-bar", txt(stats)))
+		main = append(main, ProjectHeader(ProjectHeaderProps{Eyebrow: "FROM AN IDEA TO A SEQUENCE", Title: shotText(w.project, "title"), Brief: shotText(w.project, "brief"), Stats: stats}))
 		export := w.controls("/export")
 		export = append(export, button("Export review package ↓"))
 		main = append(main, el("form", export...))
@@ -465,7 +464,7 @@ func (w workspacePage) render() gosx.Node {
 			if w.view == tab[0] {
 				class += " active"
 			}
-			tabs = append(tabs, link(tab[1], w.href(tab[0], ""), class))
+			tabs = append(tabs, w.viewTabLink(tab[0], tab[1], class))
 		}
 		main = append(main, cls("nav", "tabs", attrs("aria-label", "Workspace views"), fragment(tabs...)))
 		switch w.view {
@@ -494,7 +493,7 @@ func (w workspacePage) render() gosx.Node {
 		}
 	}
 	main = append(main, w.createForm(), cls("footer", "fine", txt("Local project files · "), txt("Storyboard Desk")))
-	return gosx.Fragment(sidebar, cls("main", "workspace", fragment(main...)))
+	return w.workbenchShell(sidebar, cls("main", "workspace", fragment(main...)))
 }
 
 func (w workspacePage) createForm() gosx.Node {
