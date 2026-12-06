@@ -89,7 +89,7 @@ func (w workspacePage) music() gosx.Node {
 	content := []any{el("h2", txt("Music & lyrics")), el("p", txt("Keep the original PCM WAV as the soundtrack. Footage is reviewed and exported as silent picture.")), w.uploadForm("soundtrack")}
 	if track != nil {
 		timing := musicTiming(w.project)
-		content = append(content, el("h3", txt(shotText(track, "original_name"))), el("audio", attrs("controls", "controls", "preload", "metadata", "src", mediaURL(shotText(w.project, "id"), shotText(track, "path")))), el("p", txt(fmt.Sprintf("Song %.1fs · planned %.1fs · covered %.1fs · gaps %.1fs", number(timing, "track_seconds"), number(timing, "planned_seconds"), number(timing, "covered_seconds"), number(timing, "gap_seconds")))))
+		content = append(content, el("h3", txt(shotText(track, "original_name"))), el("audio", attrs("controls", "controls", "preload", "metadata", "src", mediaURL(shotText(w.project, "id"), shotText(track, "path")))), el("p", txt(fmt.Sprintf("Song %.1fs · planned %.1fs · covered %.1fs · gaps %.1fs", number(timing, "track_seconds"), number(timing, "planned_seconds"), number(timing, "covered_seconds"), number(timing, "gap_seconds")))), w.waveformHUD())
 		cue := w.controls("/music-cue")
 		cue = append(cue, w.field("/music-cue", "Cue / lyric label", "label", "", "text"), w.field("/music-cue", "Song start (seconds)", "start_seconds", "0", "number"), w.field("/music-cue", "Song end · optional", "end_seconds", "", "number"), button("Add song cue"))
 		content = append(content, el("h3", txt("Cues on the original song")), el("form", cue...))
@@ -110,6 +110,9 @@ func (w workspacePage) music() gosx.Node {
 func (w workspacePage) sections() gosx.Node {
 	prepareCoverage(w.project)
 	content := []any{el("h2", txt("Song sections")), el("p", txt("Collect alternatives separately from a rough assembly. Preferred ranges can be longer than the song section; finish the musical edit in your editor."))}
+	if object(w.project, "soundtrack") != nil {
+		content = append(content, w.waveformHUD())
+	}
 	f := w.controls("/section-save")
 	f = append(f, w.field("/section-save", "Section label", "label", "", "text"), w.selectField("/section-save", "Musical tag", "kind", "none", musicKinds), w.field("/section-save", "Song start (s)", "start_seconds", "0", "number"), w.field("/section-save", "Song end (s)", "end_seconds", "", "number"), w.field("/section-save", "Section notes", "note", "", "textarea"), button("Create song section"))
 	content = append(content, cls("div", "paper", el("form", f...)))

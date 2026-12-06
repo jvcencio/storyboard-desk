@@ -163,6 +163,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		h.render(rw, r, 200, action.View{})
 		return
 	}
+	if r.Method == "GET" && r.URL.Path == "/music/waveform" {
+		h.musicWaveform(rw, r)
+		return
+	}
 	if r.Method == "GET" && r.URL.Path == "/download/plan" {
 		p, err := h.store.Load(r.URL.Query().Get("project"))
 		if err != nil {

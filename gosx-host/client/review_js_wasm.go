@@ -14,15 +14,28 @@ import (
 	"m31labs.dev/gosx/game/host"
 )
 
+const (
+	driftResyncThresholdSeconds = 0.080 // re-align audio/video when drift exceeds 80ms
+	driftResyncMinIntervalMs    = 250.0
+)
+
 type reviewPlayer struct {
 	*eventScope
-	shots                 []js.Value
-	audio, status, button js.Value
-	index                 int
-	playing               bool
-	version               int
-	started, elapsed      float64
-	stopFrames            func()
+	shots                       []js.Value
+	markers                     []js.Value
+	speedButtons                []js.Value
+	shotStarts                  []float64
+	totalDuration               float64
+	audio, status, button       js.Value
+	scrub, timecode             js.Value
+	rate                        float64
+	index                       int
+	playing                     bool
+	version                     int
+	segmentStart, segmentBase   float64
+	elapsed                     float64
+	lastResyncAt                float64
+	stopFrames                  func()
 }
 
 func dataNumber(node js.Value, name string) float64 {
@@ -33,10 +46,33 @@ func dataNumber(node js.Value, name string) float64 {
 	return n
 }
 
+func formatClientTimecode(seconds float64) string {
+	if seconds < 0 || !finite(seconds) {
+		seconds = 0
+	}
+	totalFrames := int(math.Floor(seconds*24 + 1e-6))
+	frames := totalFrames % 24
+	totalSec := totalFrames / 24
+	mins := totalSec / 60
+	secs := totalSec % 60
+	return fmt.Sprintf("%02d:%02d.%02d", mins, secs, frames)
+}
+
 func mountReview(parent context.Context, root js.Value) *reviewPlayer {
-	p := &reviewPlayer{eventScope: newEventScope(parent), audio: query(root, "[data-review-audio]"), status: query(root, "[data-review-status]"), button: query(root, "[data-review-play]")}
+	p := &reviewPlayer{
+		eventScope: newEventScope(parent),
+		audio:      query(root, "[data-review-audio]"),
+		status:     query(root, "[data-review-status]"),
+		button:     query(root, "[data-review-play]"),
+		scrub:      query(root, "[data-review-scrub]"),
+		timecode:   query(root, "[data-review-timecode]"),
+		rate:       1.0,
+	}
+	offset := 0.0
 	each(root, "[data-review-shot]", func(shot js.Value) {
 		p.shots = append(p.shots, shot)
+		p.shotStarts = append(p.shotStarts, offset)
+		offset += math.Max(0, dataNumber(shot, "duration"))
 		video := query(shot, "video")
 		if !video.Truthy() {
 			return
@@ -48,13 +84,48 @@ func mountReview(parent context.Context, root js.Value) *reviewPlayer {
 				shot.Call("setAttribute", "data-available", fmt.Sprint(math.Max(0, duration-dataNumber(shot, "start"))))
 			}
 			if len(p.shots) > p.index && p.shots[p.index].Equal(shot) && !p.playing {
-				seek(video, dataNumber(shot, "start"))
+				seek(video, dataNumber(shot, "start")+p.elapsed)
 			}
 		}
 		p.on(video, "loadedmetadata", metadata)
 		if video.Get("readyState").Int() > 0 {
 			metadata(js.Undefined())
 		}
+	})
+	p.totalDuration = offset
+	if p.scrub.Truthy() {
+		p.scrub.Call("setAttribute", "max", fmt.Sprintf("%.3f", p.totalDuration))
+		p.on(p.scrub, "input", func(js.Value) {
+			raw := p.scrub.Get("value").String()
+			target, err := strconv.ParseFloat(raw, 64)
+			if err != nil || !finite(target) {
+				return
+			}
+			p.scrubTo(target)
+		})
+	}
+	each(root, "[data-review-jump]", func(btn js.Value) {
+		p.markers = append(p.markers, btn)
+		idx, err := strconv.Atoi(attr(btn, "data-review-jump"))
+		if err != nil {
+			return
+		}
+		p.on(btn, "click", func(js.Value) {
+			if idx >= 0 && idx < len(p.shots) {
+				p.index = idx
+				p.show()
+			}
+		})
+	})
+	each(root, "[data-review-speed]", func(btn js.Value) {
+		p.speedButtons = append(p.speedButtons, btn)
+		rate, err := strconv.ParseFloat(attr(btn, "data-review-speed"), 64)
+		if err != nil || !finite(rate) || rate <= 0 {
+			return
+		}
+		p.on(btn, "click", func(js.Value) {
+			p.setRate(rate)
+		})
 	})
 	p.on(p.button, "click", func(js.Value) {
 		if p.playing {
@@ -66,6 +137,7 @@ func mountReview(parent context.Context, root js.Value) *reviewPlayer {
 	p.on(query(root, "[data-review-prev]"), "click", func(js.Value) { p.index = max(0, p.index-1); p.show() })
 	p.on(query(root, "[data-review-next]"), "click", func(js.Value) { p.index = max(0, min(len(p.shots)-1, p.index+1)); p.show() })
 	p.on(js.Global(), "pagehide", func(js.Value) { p.pause() })
+	p.syncSpeedUI()
 	p.show()
 	return p
 }
@@ -79,13 +151,137 @@ func (p *reviewPlayer) Dispose() {
 }
 
 func seek(media js.Value, seconds float64) {
-	if !media.Truthy() {
+	if !media.Truthy() || !finite(seconds) {
 		return
+	}
+	if seconds < 0 {
+		seconds = 0
 	}
 	// Some WebKit versions defer seeking until metadata is available. The
 	// loadedmetadata listener repeats the seek before playback starts.
 	defer func() { _ = recover() }()
 	media.Set("currentTime", seconds)
+}
+
+func setPlaybackRate(media js.Value, rate float64) {
+	if !media.Truthy() || !finite(rate) || rate <= 0 {
+		return
+	}
+	defer func() { _ = recover() }()
+	media.Set("playbackRate", rate)
+}
+
+func (p *reviewPlayer) setRate(rate float64) {
+	if !finite(rate) || rate <= 0 {
+		return
+	}
+	if p.playing {
+		now := browser.Now()
+		p.elapsed = p.segmentBase + ((now-p.segmentStart)/1000)*p.rate
+		p.segmentBase = p.elapsed
+		p.segmentStart = now
+	}
+	p.rate = rate
+	p.syncSpeedUI()
+	if len(p.shots) > p.index {
+		setPlaybackRate(query(p.shots[p.index], "video"), p.rate)
+	}
+	setPlaybackRate(p.audio, p.rate)
+}
+
+func (p *reviewPlayer) syncSpeedUI() {
+	for _, btn := range p.speedButtons {
+		val, err := strconv.ParseFloat(attr(btn, "data-review-speed"), 64)
+		active := err == nil && math.Abs(val-p.rate) < 0.01
+		if active {
+			btn.Call("setAttribute", "aria-pressed", "true")
+			btn.Set("className", "button primary")
+		} else {
+			btn.Call("setAttribute", "aria-pressed", "false")
+			btn.Set("className", "button secondary")
+		}
+	}
+}
+
+func (p *reviewPlayer) syncMarkerUI() {
+	for i, btn := range p.markers {
+		if i == p.index {
+			btn.Call("setAttribute", "aria-current", "step")
+			btn.Set("className", "button primary")
+		} else {
+			btn.Call("setAttribute", "aria-current", "false")
+			btn.Set("className", "button secondary")
+		}
+	}
+}
+
+func (p *reviewPlayer) sequenceTime() float64 {
+	if len(p.shotStarts) == 0 || p.index < 0 || p.index >= len(p.shotStarts) {
+		return 0
+	}
+	t := p.shotStarts[p.index] + p.elapsed
+	if t < 0 {
+		return 0
+	}
+	if t > p.totalDuration {
+		return p.totalDuration
+	}
+	return t
+}
+
+func (p *reviewPlayer) syncTimelineUI() {
+	seqTime := p.sequenceTime()
+	if p.scrub.Truthy() {
+		p.scrub.Set("value", fmt.Sprintf("%.3f", seqTime))
+	}
+	setText(p.timecode, formatClientTimecode(seqTime)+" / "+formatClientTimecode(p.totalDuration))
+}
+
+func (p *reviewPlayer) scrubTo(target float64) {
+	if p.disposed || len(p.shots) == 0 {
+		return
+	}
+	wasPlaying := p.playing
+	if target < 0 {
+		target = 0
+	}
+	if target > p.totalDuration {
+		target = p.totalDuration
+	}
+	idx := 0
+	for i := range p.shots {
+		if target >= p.shotStarts[i]-1e-6 {
+			idx = i
+		}
+	}
+	shot := p.shots[idx]
+	dur := math.Max(0, dataNumber(shot, "duration"))
+	offset := target - p.shotStarts[idx]
+	if offset < 0 {
+		offset = 0
+	}
+	if offset > dur {
+		offset = dur
+	}
+	p.pause()
+	p.index = idx
+	p.elapsed = offset
+	for i, s := range p.shots {
+		s.Set("hidden", i != p.index)
+	}
+	available := dataNumber(shot, "available")
+	videoOffset := offset
+	if available > 0 && videoOffset > available {
+		videoOffset = available
+	}
+	seek(query(shot, "video"), dataNumber(shot, "start")+videoOffset)
+	seek(p.audio, dataNumber(shot, "song-start")+offset)
+	p.syncMarkerUI()
+	p.syncTimelineUI()
+	setText(p.status, fmt.Sprintf("Shot %d of %d", p.index+1, len(p.shots)))
+	if wasPlaying && attr(shot, "data-kind") != "gap" && offset+0.02 < math.Min(dur, available) {
+		p.play()
+	}
 }
 
 func (p *reviewPlayer) pause() {
@@ -112,6 +308,8 @@ func (p *reviewPlayer) show() {
 	for i, shot := range p.shots {
 		shot.Set("hidden", i != p.index)
 	}
+	p.syncMarkerUI()
+	p.syncTimelineUI()
 	if len(p.shots) == 0 {
 		setText(p.status, "Add a shot to review the sequence.")
 		return
@@ -131,10 +329,19 @@ func (p *reviewPlayer) play() {
 		setText(p.status, "Choose a take for this shot before continuing.")
 		return
 	}
+	target, available := dataNumber(shot, "duration"), dataNumber(shot, "available")
+	if p.elapsed >= math.Min(target, available) {
+		p.elapsed = 0
+		seek(query(shot, "video"), dataNumber(shot, "start"))
+		seek(p.audio, dataNumber(shot, "song-start"))
+		p.syncTimelineUI()
+	}
 	p.playing = true
 	p.button.Call("setAttribute", "aria-pressed", "true")
 	version := p.version
 	video := query(shot, "video")
+	setPlaybackRate(video, p.rate)
+	setPlaybackRate(p.audio, p.rate)
 	videoPromise := js.Undefined()
 	// Invoke play synchronously within the user's gesture. Awaiting belongs in
 	// a goroutine so the browser can continue delivering input and media events.
@@ -158,9 +365,45 @@ func (p *reviewPlayer) play() {
 		if p.disposed || p.version != version || !p.playing {
 			return
 		}
-		p.started = browser.Now() - p.elapsed*1000
+		now := browser.Now()
+		p.segmentBase = p.elapsed
+		p.segmentStart = now
+		p.lastResyncAt = now
 		p.trackFrames(shot)
 	}()
+}
+
+func (p *reviewPlayer) resyncDrift(shot js.Value, nowMs float64) {
+	if nowMs-p.lastResyncAt < driftResyncMinIntervalMs {
+		return
+	}
+	resynced := false
+	if p.audio.Truthy() && !p.audio.Get("paused").Bool() && p.audio.Get("readyState").Int() >= 2 {
+		expectedAudio := dataNumber(shot, "song-start") + p.elapsed
+		actualAudio := p.audio.Get("currentTime").Float()
+		audioDuration := p.audio.Get("duration").Float()
+		if finite(actualAudio) && math.Abs(actualAudio-expectedAudio) > driftResyncThresholdSeconds {
+			if !finite(audioDuration) || expectedAudio < audioDuration {
+				seek(p.audio, expectedAudio)
+				resynced = true
+			}
+		}
+	}
+	if video := query(shot, "video"); video.Truthy() && !video.Get("paused").Bool() && video.Get("readyState").Int() >= 2 {
+		start := dataNumber(shot, "start")
+		available := dataNumber(shot, "available")
+		expectedVideo := start + p.elapsed
+		actualVideo := video.Get("currentTime").Float()
+		if finite(actualVideo) && math.Abs(actualVideo-expectedVideo) > driftResyncThresholdSeconds {
+			if available <= 0 || expectedVideo < start+available {
+				seek(video, expectedVideo)
+				resynced = true
+			}
+		}
+	}
+	if resynced {
+		p.lastResyncAt = nowMs
+	}
 }
 
 func (p *reviewPlayer) trackFrames(shot js.Value) {
@@ -188,7 +431,9 @@ func (p *reviewPlayer) trackFrames(shot js.Value) {
 		if source.Hidden() {
 			return
 		}
-		p.elapsed = (at - p.started) / 1000
+		p.elapsed = p.segmentBase + ((at-p.segmentStart)/1000)*p.rate
+		p.syncTimelineUI()
+		p.resyncDrift(shot, at)
 		target, available := dataNumber(shot, "duration"), dataNumber(shot, "available")
 		if p.elapsed < math.Min(target, available) {
 			updateFrame()
@@ -202,6 +447,8 @@ func (p *reviewPlayer) trackFrames(shot js.Value) {
 			p.show()
 			p.play()
 		} else {
+			p.elapsed = target
+			p.syncTimelineUI()
 			p.pause()
 			setText(p.status, "Sequence complete")
 		}
