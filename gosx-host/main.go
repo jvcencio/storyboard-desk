@@ -73,6 +73,10 @@ func run() error {
 	askKey := flag.Bool("ask-openrouter-key", false, "read a hidden OpenRouter key for this process only")
 	shareProject := flag.String("share-project", "", "host an invite-only browser room for an existing project ID")
 	shareOrigin := flag.String("share-origin", "", "room HTTPS origin when using a loopback reverse proxy")
+	hosted := flag.Bool("hosted", false, "host all projects in one multi-collaborator site with session auth and MCP")
+	publicOrigin := flag.String("public-origin", "", "public HTTP(S) origin for -hosted mode")
+	hostAddr := flag.String("host-addr", "127.0.0.1:4492", "listen address for -hosted mode")
+	sessionSecret := flag.String("session-secret", "", "session signing secret for -hosted mode (or STORYBOARD_SESSION_SECRET)")
 	flag.Parse()
 	explicit := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
@@ -149,6 +153,9 @@ func run() error {
 	}
 	if selectedPort < 0 || selectedPort > 65535 {
 		return fmt.Errorf("choose a loopback port from 0 to 65535")
+	}
+	if *hosted {
+		return startHostedSite(data, initialize, *hostAddr, *publicOrigin, *sessionSecret)
 	}
 	if *shareProject != "" {
 		return startStoryboardRoom(data, *shareProject, selectedPort, roomOrigin)

@@ -22,13 +22,15 @@ import (
 var workspaceAssets embed.FS
 
 type workspaceHandler struct {
-	store     *ProjectStore
-	csrf      string
-	saveFile  func(desktop.SaveFileOptions) (string, error)
-	saveMu    sync.Mutex
-	onSave    func(int)
-	liveRooms *liveRoomManager
-	runtime   *desktopRuntime
+	store             *ProjectStore
+	csrf              string
+	saveFile          func(desktop.SaveFileOptions) (string, error)
+	saveMu            sync.Mutex
+	onSave            func(int)
+	liveRooms         *liveRoomManager
+	runtime           *desktopRuntime
+	skipLoopbackCheck bool
+	mcp               *webmcpServer
 }
 type workspacePage struct {
 	shots                                               []ProjectDocument
@@ -126,12 +128,15 @@ func (w workspacePage) href(view, shot string) string {
 	return pageURL(shotText(w.project, "id"), view, shot, w.scene)
 }
 func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
-	host, port, err := net.SplitHostPort(r.Host)
-	if err != nil || host != "127.0.0.1" || port == "" {
-		http.Error(rw, "Use the local workspace address", 403)
-		return
+	var err error
+	if !h.skipLoopbackCheck {
+		host, port, splitErr := net.SplitHostPort(r.Host)
+		if splitErr != nil || host != "127.0.0.1" || port == "" {
+			http.Error(rw, "Use the local workspace address", 403)
+			return
+		}
+		workspaceHeaders(rw, "'self'")
 	}
-	workspaceHeaders(rw, "'self'")
 	if (r.Method == "GET" || r.Method == "HEAD") && strings.HasPrefix(r.URL.Path, "/client/assets/") {
 		h.clientAsset(rw, r)
 		return
@@ -144,6 +149,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		}
 		rw.Header().Set("Content-Type", "text/css; charset=utf-8")
 		rw.Write(data)
+		return
+	}
+	if r.Method == "GET" && r.URL.Path == "/api/webmcp/tools" {
+		h.handleWebMCPTools(rw, r)
 		return
 	}
 	if r.Method == "GET" && r.URL.Path == "/api/health" {
@@ -192,8 +201,14 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		http.NotFound(rw, r)
 		return
 	}
-	if origin := r.Header.Get("Origin"); origin != "" && origin != "http://"+r.Host {
-		http.Error(rw, "Invalid origin", 403)
+	if !h.skipLoopbackCheck {
+		if origin := r.Header.Get("Origin"); origin != "" && origin != "http://"+r.Host {
+			http.Error(rw, "Invalid origin", 403)
+			return
+		}
+	}
+	if r.URL.Path == "/mcp" {
+		h.handleLocalMCP(rw, r)
 		return
 	}
 	if r.URL.Path == "/upload" {
@@ -521,7 +536,7 @@ func (w workspacePage) render() gosx.Node {
 }
 
 func (w workspacePage) createForm() gosx.Node {
-	children := []any{w.formAttrs("/create"), hidden("csrf", w.csrf), hidden("view", "board"), w.field("/create", "Project title", "title", "", "text"), w.field("/create", "Your idea", "brief", "", "textarea"), w.selectField("/create", "Format", "aspect", "9:16", []string{"9:16", "16:9", "1:1"}), w.field("/create", "Music video", "music_video", "false", "checkbox"), button("Create storyboard"), el("details", el("summary", txt("Start from a template")), jsonFileField("template"), w.field("/create", "Project template JSON", "template", "", "textarea"), el("p", attrs("class", "fine"), txt("A template creates a new project with fresh shot identities and no media or approvals.")))}
+	children := []any{w.formAttrs("/create"), webmcpFormAttrs("storyboard_create_project", "Create a new storyboard project with a title, brief, and aspect ratio"), hidden("csrf", w.csrf), hidden("view", "board"), w.field("/create", "Project title", "title", "", "text"), w.field("/create", "Your idea", "brief", "", "textarea"), w.selectField("/create", "Format", "aspect", "9:16", []string{"9:16", "16:9", "1:1"}), w.field("/create", "Music video", "music_video", "false", "checkbox"), button("Create storyboard"), el("details", el("summary", txt("Start from a template")), jsonFileField("template"), w.field("/create", "Project template JSON", "template", "", "textarea"), el("p", attrs("class", "fine"), txt("A template creates a new project with fresh shot identities and no media or approvals.")))}
 	return cls("details", "paper new-project", attrs("id", "new-project"), el("summary", txt("＋ A new story")), el("form", children...))
 }
 
