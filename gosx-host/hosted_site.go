@@ -1016,7 +1016,11 @@ func (s *hostedSite) renderWorkspace(rw http.ResponseWriter, r *http.Request, st
 		return
 	}
 	ws := &workspaceHandler{store: s.store, skipLoopbackCheck: true}
-	allProjects, _, err := ws.workspaceProjects(id)
+	var scoutUsage map[string][]scoutUse
+	if query.Get("view") == "scouting" {
+		scoutUsage = map[string][]scoutUse{}
+	}
+	allProjects, _, err := ws.workspaceProjects(id, scoutUsage)
 	if err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
@@ -1058,6 +1062,12 @@ func (s *hostedSite) renderWorkspace(rw http.ResponseWriter, r *http.Request, st
 		scene:      query.Get("scene"),
 		message:    submission.Message(),
 		submission: submission,
+	}
+	page.scoutSearch = query.Get("q")
+	page.scoutUsage = scoutUsage
+	page.backend, _ = choosePlanner(query.Get("planner"))
+	if page.backend.Name == "" {
+		page.backend = claudeSpec
 	}
 	page.promptProvider = query.Get("provider")
 	if !containsField([]string{"grok", "flow", "gemini", "other"}, page.promptProvider) {

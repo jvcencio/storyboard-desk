@@ -275,6 +275,15 @@ func (p *reviewPlayer) scrubTo(target float64) {
 		videoOffset = available
 	}
 	seek(query(shot, "video"), dataNumber(shot, "start")+videoOffset)
+	if p.audio.Truthy() && attr(p.audio, "data-scene-master") == "true" {
+		src := attr(shot, "data-scene-src")
+		if src != "" && attr(p.audio, "src") != src {
+			p.audio.Set("src", src)
+		} else if src == "" {
+			p.audio.Call("removeAttribute", "src")
+			p.audio.Call("load")
+		}
+	}
 	seek(p.audio, dataNumber(shot, "song-start")+offset)
 	p.syncMarkerUI()
 	p.syncTimelineUI()
@@ -284,7 +293,8 @@ func (p *reviewPlayer) scrubTo(target float64) {
 	}
 }
 
-func (p *reviewPlayer) pause() {
+func (p *reviewPlayer) pause() { p.pauseSources(false) }
+func (p *reviewPlayer) pauseSources(keepSceneAudio bool) {
 	p.playing = false
 	p.version++
 	if p.stopFrames != nil {
@@ -296,14 +306,15 @@ func (p *reviewPlayer) pause() {
 			video.Call("pause")
 		}
 	}
-	if p.audio.Truthy() {
+	if !keepSceneAudio && p.audio.Truthy() {
 		p.audio.Call("pause")
 	}
 	p.button.Call("setAttribute", "aria-pressed", "false")
 }
 
-func (p *reviewPlayer) show() {
-	p.pause()
+func (p *reviewPlayer) show() { p.showShot(false) }
+func (p *reviewPlayer) showShot(keepSceneAudio bool) {
+	p.pauseSources(keepSceneAudio)
 	p.elapsed = 0
 	for i, shot := range p.shots {
 		shot.Set("hidden", i != p.index)
@@ -316,7 +327,18 @@ func (p *reviewPlayer) show() {
 	}
 	shot := p.shots[p.index]
 	seek(query(shot, "video"), dataNumber(shot, "start"))
-	seek(p.audio, dataNumber(shot, "song-start"))
+	if p.audio.Truthy() && attr(p.audio, "data-scene-master") == "true" {
+		src := attr(shot, "data-scene-src")
+		if src != "" && attr(p.audio, "src") != src {
+			p.audio.Set("src", src)
+		} else if src == "" {
+			p.audio.Call("removeAttribute", "src")
+			p.audio.Call("load")
+		}
+	}
+	if !keepSceneAudio {
+		seek(p.audio, dataNumber(shot, "song-start"))
+	}
 	setText(p.status, fmt.Sprintf("Shot %d of %d", p.index+1, len(p.shots)))
 }
 
@@ -325,6 +347,10 @@ func (p *reviewPlayer) play() {
 		return
 	}
 	shot := p.shots[p.index]
+	if p.audio.Truthy() && attr(p.audio, "data-scene-master") == "true" && attr(shot, "data-scene-src") == "" {
+		setText(p.status, "Lock the performance for this scene before reviewing it.")
+		return
+	}
 	if attr(shot, "data-kind") == "gap" {
 		setText(p.status, "Choose a take for this shot before continuing.")
 		return
@@ -348,9 +374,9 @@ func (p *reviewPlayer) play() {
 	if video.Truthy() {
 		videoPromise = video.Call("play")
 	}
+	audioPromise := js.Undefined()
 	if p.audio.Truthy() {
-		audioPromise := p.audio.Call("play")
-		go func() { _, _ = jsutil.AwaitPromiseContext(p.ctx, audioPromise) }()
+		audioPromise = p.audio.Call("play")
 	}
 	go func() {
 		if videoPromise.Truthy() {
@@ -359,6 +385,13 @@ func (p *reviewPlayer) play() {
 					p.pause()
 					setText(p.status, "This source could not play. Review it in the Media Library.")
 				}
+				return
+			}
+		}
+		if audioPromise.Truthy() {
+			if _, err := jsutil.AwaitPromiseContext(p.ctx, audioPromise); err != nil && !p.disposed && p.version == version {
+				p.pause()
+				setText(p.status, "Audio could not play. Check the source and try again.")
 				return
 			}
 		}
@@ -432,8 +465,15 @@ func (p *reviewPlayer) trackFrames(shot js.Value) {
 			return
 		}
 		p.elapsed = p.segmentBase + ((at-p.segmentStart)/1000)*p.rate
+		if p.audio.Truthy() && attr(p.audio, "data-scene-master") == "true" {
+			p.elapsed = math.Max(0, p.audio.Get("currentTime").Float()-dataNumber(shot, "song-start"))
+			if p.audio.Get("ended").Bool() && p.elapsed+.05 >= dataNumber(shot, "duration") {
+				p.elapsed = dataNumber(shot, "duration")
+			}
+		} else {
+			p.resyncDrift(shot, at)
+		}
 		p.syncTimelineUI()
-		p.resyncDrift(shot, at)
 		target, available := dataNumber(shot, "duration"), dataNumber(shot, "available")
 		if p.elapsed < math.Min(target, available) {
 			updateFrame()
@@ -443,8 +483,10 @@ func (p *reviewPlayer) trackFrames(shot js.Value) {
 			p.pause()
 			setText(p.status, fmt.Sprintf("This take leaves %.2f seconds of missing coverage. Choose another range or advance manually.", target-available))
 		} else if p.index+1 < len(p.shots) {
+			next := p.shots[p.index+1]
+			keep := attr(shot, "data-scene-src") != "" && attr(shot, "data-scene-src") == attr(next, "data-scene-src") && math.Abs(dataNumber(shot, "song-start")+target-dataNumber(next, "song-start")) < .001
 			p.index++
-			p.show()
+			p.showShot(keep)
 			p.play()
 		} else {
 			p.elapsed = target
@@ -459,4 +501,39 @@ func (p *reviewPlayer) trackFrames(shot js.Value) {
 		cancelFrame()
 	}
 	updateFrame()
+}
+
+// The side-by-side clip is already synchronized. Jump and step in the native
+// frame clock of the two cuts without introducing a second playback timer.
+func mountCutComparison(parent context.Context, root js.Value) func() {
+	scope := newEventScope(parent)
+	video := query(root, "video")
+	start, end, fps := int(dataNumber(root, "start")), int(dataNumber(root, "end")), int(dataNumber(root, "fps"))
+	display := query(root, "[data-compare-time]")
+	frame := func() int {
+		return min(end-1, max(start, start+int(math.Floor(video.Get("currentTime").Float()*float64(fps)+0.00001))))
+	}
+	refresh := func(js.Value) {
+		n := frame()
+		ms := (n*1000 + fps/2) / fps
+		setText(display, fmt.Sprintf("%d:%02d.%03d · frame %d", ms/60000, ms/1000%60, ms%1000, n))
+	}
+	ready := func(js.Value) {
+		each(root, "[data-step], [data-compare-frame]", func(b js.Value) { b.Set("disabled", false) })
+		refresh(js.Undefined())
+	}
+	jump := func(n int) {
+		video.Call("pause")
+		// Seek a fraction inside the target frame to avoid decoder rounding at its edge.
+		seek(video, (float64(min(end-1, max(start, n))-start)+0.1)/float64(fps))
+	}
+	each(root, "[data-compare-frame]", func(b js.Value) { scope.on(b, "click", func(js.Value) { jump(int(dataNumber(b, "compare-frame"))) }) })
+	each(root, "[data-step]", func(b js.Value) { scope.on(b, "click", func(js.Value) { jump(frame() + int(dataNumber(b, "step"))) }) })
+	scope.on(video, "loadedmetadata", ready)
+	scope.on(video, "timeupdate", refresh)
+	scope.on(video, "seeked", refresh)
+	if video.Get("readyState").Int() > 0 {
+		ready(js.Undefined())
+	}
+	return scope.Dispose
 }

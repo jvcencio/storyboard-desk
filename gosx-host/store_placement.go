@@ -50,7 +50,7 @@ func (s *ProjectStore) PlaceClip(id, sourceShot, sourceAsset, targetShot string,
 		}
 		err = editShotDocument(p, targetShot, func(target ProjectDocument) error {
 			use := ProjectDocument{}
-			for _, k := range []string{"path", "original_name", "bytes", "sha256", "provider", "poster_path", "poster_sha256", "source_record", "prompt_snapshot", "keyframe_id"} {
+			for _, k := range []string{"path", "original_name", "bytes", "sha256", "provider", "poster_path", "poster_sha256", "source_record", "prompt_snapshot", "keyframe_id", "width", "height", "audio_tracks", "scouted_moment"} {
 				if v, ok := asset[k]; ok {
 					use[k] = v
 				}

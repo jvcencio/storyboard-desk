@@ -354,6 +354,11 @@ func (s *ProjectStore) ExportSection(id, sid string, rev int, includeCoverage bo
 	})
 }
 func pcmExcerpt(path string, start, end float64) ([]byte, error) {
+	return pcmExcerptForSlot(path, start, end, end-start, 0)
+}
+
+// Keep the source PCM format and add silence only after the requested performance.
+func pcmExcerptForSlot(path string, start, end, slot float64, maxBytes int64) ([]byte, error) {
 	if _, err := probePCM(path); err != nil {
 		return nil, err
 	}
@@ -394,8 +399,17 @@ func pcmExcerpt(path string, start, end float64) ([]byte, error) {
 	if first < 0 || count <= 0 || first+count > dataSize {
 		return nil, fmt.Errorf("section audio range exceeds the recording")
 	}
-	data := make([]byte, count)
-	if _, err = f.ReadAt(data, offset+first); err != nil {
+	slotBytes := int64(math.RoundToEven(slot*float64(rate))) * align
+	if slotBytes < count || maxBytes > 0 && slotBytes+44+slotBytes%2 > maxBytes {
+		return nil, fmt.Errorf("the audio reference must fit its slot and provider size limit")
+	}
+	data := make([]byte, slotBytes)
+	if binary.LittleEndian.Uint16(format[14:16]) == 8 {
+		for i := count; i < slotBytes; i++ {
+			data[i] = 128
+		}
+	}
+	if _, err = f.ReadAt(data[:count], offset+first); err != nil {
 		return nil, err
 	}
 	var b bytes.Buffer
@@ -415,8 +429,18 @@ func pcmExcerpt(path string, start, end float64) ([]byte, error) {
 	return b.Bytes(), nil
 }
 func frameTime(seconds float64) string {
-	frames := int64(math.RoundToEven(seconds * 24))
-	a, b := frames, int64(24)
+	return rationalTime(int64(math.RoundToEven(seconds*24)), 24)
+}
+func sourceTime(a ProjectDocument, seconds float64) string {
+	r := object(a, "scouted_moment")
+	n, d := number(r, "fps_num"), number(r, "fps_den")
+	if n <= 0 || d <= 0 {
+		return frameTime(seconds)
+	}
+	return rationalTime(int64(math.Round(seconds*n/d))*int64(d), int64(n))
+}
+func rationalTime(frames, den int64) string {
+	a, b := frames, den
 	for b != 0 {
 		a, b = b, a%b
 	}
@@ -426,7 +450,7 @@ func frameTime(seconds float64) string {
 	if a == 0 {
 		return "0s"
 	}
-	n, d := frames/a, int64(24)/a
+	n, d := frames/a, den/a
 	if d == 1 {
 		return fmt.Sprintf("%ds", n)
 	}
@@ -470,7 +494,12 @@ func sectionXML(p, section ProjectDocument, entries, options []sectionEntry, sou
 		if _, ok := e.asset["audio_tracks"]; ok && number(e.asset, "audio_tracks") == 0 {
 			audio = "0"
 		}
-		resources += xmlTag("asset", map[string]string{"id": rid, "name": e.title, "start": "0s", "duration": frameTime(number(e.asset, "duration_seconds")), "hasVideo": "1", "hasAudio": audio, "format": "r1"}, xmlTag("media-rep", map[string]string{"kind": "original-media", "src": strings.Join(escaped, "/")}, ""))
+		format := "r1"
+		if r := object(e.asset, "scouted_moment"); number(r, "fps_num") > 0 && number(r, "fps_den") > 0 {
+			format = "fmt" + rid
+			resources += xmlTag("format", map[string]string{"id": format, "frameDuration": rationalTime(int64(number(r, "fps_den")), int64(number(r, "fps_num"))), "width": fmt.Sprint(int(number(e.asset, "width"))), "height": fmt.Sprint(int(number(e.asset, "height")))}, "")
+		}
+		resources += xmlTag("asset", map[string]string{"id": rid, "name": e.title, "start": "0s", "duration": sourceTime(e.asset, number(e.asset, "duration_seconds")), "hasVideo": "1", "hasAudio": audio, "format": format}, xmlTag("media-rep", map[string]string{"kind": "original-media", "src": strings.Join(escaped, "/")}, ""))
 	}
 	track := object(p, "soundtrack")
 	resources += xmlTag("asset", map[string]string{"id": "music", "name": shotText(track, "original_name"), "start": "0s", "duration": frameTime(number(track, "duration_seconds")), "hasVideo": "0", "hasAudio": "1", "audioSources": "1", "audioChannels": fmt.Sprint(int(number(track, "channels"))), "audioRate": fmt.Sprint(int(number(track, "sample_rate")))}, xmlTag("media-rep", map[string]string{"kind": "original-media", "src": "soundtrack/original.wav"}, ""))
@@ -478,7 +507,7 @@ func sectionXML(p, section ProjectDocument, entries, options []sectionEntry, sou
 	gap := ""
 	for _, e := range entries {
 		length := number(e.row, "out_seconds") - number(e.row, "in_seconds")
-		gap += xmlTag("asset-clip", map[string]string{"name": e.title, "ref": refs[e.sourceShot+"/"+shotText(e.asset, "id")], "lane": "1", "offset": frameTime(elapsed), "start": frameTime(number(e.row, "in_seconds")), "duration": frameTime(length), "srcEnable": "video"}, "")
+		gap += xmlTag("asset-clip", map[string]string{"name": e.title, "ref": refs[e.sourceShot+"/"+shotText(e.asset, "id")], "lane": "1", "offset": frameTime(elapsed), "start": sourceTime(e.asset, number(e.row, "in_seconds")), "duration": frameTime(length), "srcEnable": "video"}, "")
 		elapsed += length
 	}
 	sectionLength := number(section, "end_seconds") - number(section, "start_seconds")
@@ -498,7 +527,7 @@ func sectionXML(p, section ProjectDocument, entries, options []sectionEntry, sou
 	timeline := xmlTag("project", map[string]string{"name": shotText(section, "label") + " · SBD assembly"}, xmlTag("sequence", map[string]string{"format": "r1", "duration": frameTime(length), "tcStart": "0s", "tcFormat": "NDF", "audioLayout": "stereo", "audioRate": "48k"}, xmlTag("spine", nil, xmlTag("gap", map[string]string{"name": shotText(section, "label"), "offset": "0s", "start": "0s", "duration": frameTime(length)}, gap))))
 	browser := ""
 	for _, e := range options {
-		duration := frameTime(number(e.asset, "duration_seconds"))
+		duration := sourceTime(e.asset, number(e.asset, "duration_seconds"))
 		browser += xmlTag("asset-clip", map[string]string{"name": e.title + " · Coverage option", "ref": refs[e.sourceShot+"/"+shotText(e.asset, "id")], "start": "0s", "duration": duration, "srcEnable": "video"}, xmlTag("keyword", map[string]string{"start": "0s", "duration": duration, "value": shotText(section, "label") + " · Coverage options"}, ""))
 	}
 	return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE fcpxml>\n" + xmlTag("fcpxml", map[string]string{"version": "1.10"}, xmlTag("resources", nil, resources)+xmlTag("library", nil, xmlTag("event", map[string]string{"name": shotText(p, "title")}, timeline+browser))) + "\n"

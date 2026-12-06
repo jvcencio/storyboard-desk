@@ -34,7 +34,15 @@ For an on-demand launcher such as Mini Meter, run `./build/gosx/storyboard-desk-
 
 ## First useful session
 
+For the Christmas-song pilot on Mac, open **Start Christmas Song Pilot.command**. Each song's **Song planning** tab saves creator notes, conversations, cited research and the decisions you apply to its storyboard. Choose Claude or OpenAI for each task. Both draw on the song’s planning allowance and bill through your own API accounts. [Mac key setup and first planning task](docs/GETTING_STARTED.md#plan-a-song-on-mac)
+
 The Go workspace starts empty. Create a project, edit its direction, import an image or clip, and compare takes. For a blank three-shot episode, import [the reusable project template](templates/storyboard-project-template.json).
+
+For a dramatic scene, choose **Start audio-first drama**, or enable audio-first production in an existing project's **Scene audio** view.
+
+1. Open the scene, press **Record**, allow microphone access, and perform against the lines shown. Press **Stop** to listen back and **Save take** to keep it. Capture and audio conversion run locally.
+2. In **Voice takes through fal**, select your recording and a target voice. Edit the spoken lines for Eleven v3 and add directions such as `[whispers]`. **Get fal estimates** shows the cost for transforming the original and for synthesizing the text. Set the project allowance here, then generate either read. Use **Check / recover this existing job** to bring a queued result into the scene. Each take has its own receipt. **Save WAV** and file import are also available for externally produced performances.
+3. Enter the scene second where the line starts and use **Play from cue** on each take. Set the shot cuts and choose **Lock this performance** on the delivery you want to animate. **Review sequence** plays it across the boards, including shots awaiting picture. Script and timing edits reopen the lock. The review package includes the master and each shot’s source range.
 
 For a music video:
 
@@ -45,6 +53,12 @@ For a music video:
 5. Choose **Preferred source ranges**, then **Export selects reel MP4**. Import that silent overlength reel into iMovie or another editor; split, trim and rearrange it against the original song.
 
 The footage reel may be longer than its song section. That extra material is deliberate: SBD supplies options; you decide what survives the edit. It does not automatically synchronize, stretch or finish the music video.
+
+**Compare cuts** screens two imported versions on one soundtrack or locked dialogue cue. Choose the source frames, mark the moments to check, and record a decision for that passage. Claude and Neon have separate review reservations and receipts. Open findings can follow the next comparison.
+
+**Scouting library** keeps a found clip or still before a project exists. Save its source, the original frame range and what caught your eye. Copy a moment into a shot and use the library to see where you placed it.
+
+In **Exports → Release masters**, record a version with its picture, audio, captions, thumbnail and credit artwork. SBD checks the files when packaging the release. You can attach the private or public upload URL later.
 
 See [the first-session walkthrough](docs/GETTING_STARTED.md) for image/video generation and common questions.
 
@@ -138,7 +152,11 @@ Storyboard Desk exposes a structured tool interface for both WebMCP-capable brow
 - **Available tools**: Read-only queries (`storyboard_list_projects`, `storyboard_get_project`, `storyboard_list_shots`, `storyboard_get_shot`, `storyboard_get_blocking`, `storyboard_get_handoff`) and optimistic-revision editing tools (`storyboard_create_project` [owner], `storyboard_update_shot`, `storyboard_insert_shot`, `storyboard_move_shot`, `storyboard_update_blocking`, `storyboard_frame_actors`).
 - **Strict money-safety guarantee**: Paid cloud generation, OpenRouter submission, billing, and allowance endpoints are **intentionally excluded** from both `GET /api/webmcp/tools` and `POST /mcp`. Automated browsers and MCP agents can plan, inspect, and stage shots, but can never initiate paid cloud generation or spend API credits.
 
-## Optional Google image and Veo generation
+## Generate with fal or OpenRouter
+
+For a dialogue shot, lock the performance in **Scene audio**, approve the starter image, and open **Generate**. Choose the fal Seedance route, listen to the prepared audio excerpt, check the duration and estimate, then confirm against the project allowance. On a Mac, [Set Up fal Key.command](<Set Up fal Key.command>) saves the key in the login Keychain. **Production spending** lists recorded charges, billed units and outstanding reservations. Use a provider request ID to record a paid reject or work completed outside SBD.
+
+### Google image and Veo generation
 
 The **Generate** workspace calls supported Google image models and silent Veo video through **OpenRouter**. Your own OpenRouter API credits and account access are required; a Google/ChatGPT/Claude consumer subscription does not configure this route.
 

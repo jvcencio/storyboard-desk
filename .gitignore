@@ -9,6 +9,10 @@
 !/Start Storyboard Desk.bat
 !/Start Storyboard Desk Go.command
 !/Start Storyboard Desk Go.bat
+!/Start Christmas Song Pilot.command
+!/Set Up Claude Key.command
+!/Set Up fal Key.command
+!/Set Up OpenAI Key.command
 !/gosx-host/
 /gosx-host/*
 !/gosx-host/go.mod

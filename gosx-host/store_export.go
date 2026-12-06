@@ -144,6 +144,38 @@ func (s *ProjectStore) ExportReview(id string) (string, error) {
 				return err
 			}
 		}
+		comparisons := savedPassages(p)
+		if len(comparisons) == 0 {
+			if _, e := dir.Lstat(comparisonFolder + "passage.json"); e == nil {
+				c, e := s.loadCutComparison(id)
+				if e != nil {
+					return e
+				}
+				if c != nil {
+					comparisons = append(comparisons, *c)
+				}
+			} else if !os.IsNotExist(e) {
+				return e
+			}
+		}
+		if len(comparisons) > 0 {
+			if err := zipText(z, "comparisons/passages.json", jsonText(comparisons)); err != nil {
+				return err
+			}
+			seen := map[string]bool{}
+			for _, c := range comparisons {
+				if err := c.validate(); err != nil {
+					return err
+				}
+				if seen[c.PreviewSHA256] {
+					continue
+				}
+				seen[c.PreviewSHA256] = true
+				if err := zipProjectFile(z, dir, c.previewPath(), "comparisons/"+c.PreviewSHA256+".mp4"); err != nil {
+					return err
+				}
+			}
+		}
 		jobs, err := s.auxDocuments("cloud/jobs")
 		if err != nil {
 			return err
@@ -171,6 +203,7 @@ func (s *ProjectStore) ExportReview(id string) (string, error) {
 			}
 		}
 		playlist := []ProjectDocument{}
+		sceneFiles := map[string]string{}
 		for _, shot := range list(p, "shots") {
 			pkg := promptPackage(p, shot, "grok")
 			stem := shotText(pkg, "stem")
@@ -191,7 +224,7 @@ func (s *ProjectStore) ExportReview(id string) (string, error) {
 					names[kind] = name
 				}
 			}
-			row := ProjectDocument{"shot_id": shot["id"], "sequence": pkg["stem"], "target_seconds": shot["duration"], "scene": rawOr(shot, "scene", ""), "story_status": rawOr(shot, "story_status", ""), "animation_ready": rawValue(imageApproved(p, shot)), "files": rawValue(names)}
+			row := ProjectDocument{"shot_id": shot["id"], "sequence": pkg["stem"], "target_seconds": shot["duration"], "scene": rawOr(shot, "scene", ""), "story_status": rawOr(shot, "story_status", ""), "animation_ready": pkg["animation_ready"], "files": rawValue(names)}
 			if a := selectedAsset(shot, "clip"); a != nil {
 				row["in_seconds"] = rawValue(number(a, "in_seconds"))
 				row["out_seconds"] = rawOr(a, "out_seconds", nil)
@@ -201,6 +234,22 @@ func (s *ProjectStore) ExportReview(id string) (string, error) {
 				if v, ok := a["source_ref"]; ok {
 					row["source_ref"] = v
 				}
+			}
+			if audioFirst(p) {
+				timing := timingForScene(p, shot)
+				if take := lockedPerformance(p, shot, timing); take != nil {
+					aid := shotText(take, "id")
+					name := sceneFiles[aid]
+					if name == "" {
+						name = "scene-audio/" + aid + ".wav"
+						if err := zipProjectFile(z, dir, shotText(take, "path"), name); err != nil {
+							return err
+						}
+						sceneFiles[aid] = name
+					}
+					row["scene_audio"] = rawValue(ProjectDocument{"file": rawValue(name), "source": take["source"], "start_seconds": rawValue(timing.start), "end_seconds": rawValue(timing.start + number(shot, "duration"))})
+				}
+				row["mute_clip_audio"] = rawValue(true)
 			}
 			if boolean(p, "music_video") {
 				row["mute_clip_audio"] = rawValue(true)

@@ -66,6 +66,7 @@ func run() error {
 	flag.Bool("workspace", false, "select the GoSX workspace (the default)")
 	native := flag.Bool("native", runtime.GOOS == "windows", "open a native window (default on Windows)")
 	browser := flag.Bool("browser", false, "open the GoSX workspace in a browser")
+	songPlanning := flag.Bool("song-planning", false, "open the song planning workspace")
 	noOpen := flag.Bool("no-open", false, "print the address without opening a browser or window")
 	background := flag.Bool("background", false, "start or reuse a detached Go workspace and print startup JSON")
 	port := flag.Int("port", -1, "workspace port (0 chooses an available loopback port)")
@@ -77,7 +78,18 @@ func run() error {
 	publicOrigin := flag.String("public-origin", "", "public HTTP(S) origin for -hosted mode")
 	hostAddr := flag.String("host-addr", "127.0.0.1:4492", "listen address for -hosted mode")
 	sessionSecret := flag.String("session-secret", "", "session signing secret for -hosted mode (or STORYBOARD_SESSION_SECRET)")
+	verifyRelease := flag.String("verify-release", "", "verify every dependency in an exported release ZIP")
 	flag.Parse()
+	if *verifyRelease != "" {
+		if flag.NFlag() != 1 || flag.NArg() != 0 {
+			return fmt.Errorf("use -verify-release with the path to one SBD release ZIP")
+		}
+		version, n, err := verifyReleaseArchive(*verifyRelease)
+		if err == nil {
+			fmt.Printf("Verified %s · %d release files\n", version, n)
+		}
+		return err
+	}
 	explicit := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
 	if flag.NArg() != 0 {
@@ -182,7 +194,13 @@ func run() error {
 		}
 		return launchBackground(data, initialize, selectedPort, *settingsFile, !*noOpen)
 	}
+	runtimeFalKey = strings.TrimSpace(os.Getenv("FAL_KEY"))
+	os.Unsetenv("FAL_KEY")
 	runtimeGenerationKey = strings.TrimSpace(os.Getenv("OPENROUTER_API_KEY"))
+	runtimeClaudeKey = strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY"))
+	runtimeOpenAIKey = strings.TrimSpace(os.Getenv("OPENAI_API_KEY"))
+	os.Unsetenv("ANTHROPIC_API_KEY")
+	os.Unsetenv("OPENAI_API_KEY")
 	if *askKey {
 		runtimeGenerationKey, err = askGenerationKey()
 		if err != nil {
@@ -195,7 +213,7 @@ func run() error {
 		*noOpen = true
 	}
 	useNative := *native && !*browser && !*editor && (!*noOpen || explicit["native"])
-	return startWorkspace(data, initialize, selectedPort, !*noOpen, useNative, config)
+	return startWorkspace(data, initialize, selectedPort, !*noOpen, useNative, *songPlanning, config)
 }
 
 func main() {

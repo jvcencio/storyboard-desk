@@ -24,6 +24,19 @@ func (ui *workspaceClient) mount() {
 	if stage := query(ui.doc, "[data-blocking-editor]"); stage.Truthy() {
 		ui.disposers = append(ui.disposers, mountBlocking(ctx, stage, forms).Dispose)
 	}
+	if pending := query(ui.doc, "[data-planning-events]"); pending.Truthy() && js.Global().Get("EventSource").Type() == js.TypeFunction {
+		scope := newEventScope(ctx)
+		stream := js.Global().Get("EventSource").New(attr(pending, "data-planning-events"))
+		scope.on(stream, "settled", func(js.Value) {
+			stream.Call("close")
+			if len(forms.dirty) == 0 {
+				js.Global().Get("location").Call("reload")
+				return
+			}
+			setText(pending, "Task finished. Save your draft, then refresh to see the result.")
+		})
+		ui.disposers = append(ui.disposers, func() { stream.Call("close"); scope.Dispose() })
+	}
 	if room := query(ui.doc, "[data-room-events]"); room.Truthy() {
 		ui.disposers = append(ui.disposers, mountRoom(ctx, room, forms))
 	}
@@ -43,6 +56,12 @@ func (ui *workspaceClient) mount() {
 			ui.disposers = append(ui.disposers, ctrl.Dispose)
 		}
 	}
+	each(ui.doc, "[data-cut-compare]", func(root js.Value) {
+		ui.disposers = append(ui.disposers, mountCutComparison(ctx, root))
+	})
+	each(ui.doc, "[data-scene-performances]", func(root js.Value) {
+		ui.disposers = append(ui.disposers, mountSceneAudio(ctx, root))
+	})
 	ui.doc.Get("body").Call("setAttribute", "data-editor-ready", "true")
 }
 

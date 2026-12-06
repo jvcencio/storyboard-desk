@@ -57,13 +57,27 @@ func (w workspacePage) review() gosx.Node {
 		} else {
 			preview = cls("div", "review-gap", el("h2", txt("No selected take")), el("p", txt("Choose media for this shot before continuing the sequence.")))
 		}
+		start, sceneSrc := elapsed, ""
+		if audioFirst(w.project) {
+			timing := timingForScene(w.project, s)
+			master := lockedPerformance(w.project, s, timing)
+			if master != nil {
+				start = timing.start
+				sceneSrc = mediaURL(projectID, shotText(master, "path"))
+				if a == nil && !hasSourceBadge {
+					kind = "audio"
+					preview = cls("div", "review-gap", el("p", txt(shotText(s, "dialogue"))), el("p", txt("Picture pending")))
+				}
+			}
+		}
 		children := []any{
 			attrs(
 				"data-review-shot", "true",
+				"data-scene-src", sceneSrc,
 				"data-shot-index", fmt.Sprint(i),
 				"data-shot-title", title,
 				"data-duration", fmt.Sprint(duration),
-				"data-song-start", fmt.Sprint(elapsed),
+				"data-song-start", fmt.Sprint(start),
 				"data-start", fmt.Sprint(inSeconds),
 				"data-available", fmt.Sprint(available),
 				"data-kind", kind,
@@ -83,7 +97,11 @@ func (w workspacePage) review() gosx.Node {
 		})
 		elapsed += duration
 	}
-	return w.sequenceReview("Review the selected sequence", "Playback follows storyboard order and target durations, falls back to current blocking studies when no take is selected, stops at true gaps, and never stretches a source take. Clips are muted; the original song supplies music.", items)
+	description := "Playback follows storyboard order and target durations, falls back to current blocking studies when no take is selected, stops at true gaps, and never stretches a source take. Clips are muted; the original song supplies music."
+	if audioFirst(w.project) {
+		description = "Hear the locked scene performance across storyboard cuts. Shots awaiting picture show the script or blocking study. Playback pauses at a scene awaiting audio approval."
+	}
+	return w.sequenceReview("Review the selected sequence", description, items)
 }
 
 func (w workspacePage) reviewPreview(a ProjectDocument) gosx.Node {
@@ -164,7 +182,9 @@ func (w workspacePage) sequenceReview(title, description string, items []reviewR
 	}
 
 	content = append(content, el("p", attrs("role", "status", "data-review-status", "true"), txt("Ready to review")))
-	if track := object(w.project, "soundtrack"); track != nil && boolean(w.project, "music_video") {
+	if audioFirst(w.project) {
+		content = append(content, el("audio", attrs("data-review-audio", "true", "data-scene-master", "true", "preload", "metadata")))
+	} else if track := object(w.project, "soundtrack"); track != nil && boolean(w.project, "music_video") {
 		content = append(content, el("audio", attrs("data-review-audio", "true", "preload", "metadata", "src", mediaURL(shotText(w.project, "id"), shotText(track, "path")))))
 	}
 	content = append(content, fragment(rows...))

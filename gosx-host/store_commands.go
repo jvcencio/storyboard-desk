@@ -92,10 +92,14 @@ func validateProject(p ProjectDocument, id string) (projectSnapshot, error) {
 			return projectSnapshot{}, err
 		}
 	}
-	if raw, ok := p["music_video"]; ok {
+	for _, flag := range []string{"music_video", "audio_first"} {
+		raw, ok := p[flag]
+		if !ok {
+			continue
+		}
 		var value bool
 		if nullJSON(raw) || json.Unmarshal(raw, &value) != nil {
-			return projectSnapshot{}, fmt.Errorf("music video must be on or off")
+			return projectSnapshot{}, fmt.Errorf("%s must be on or off", flag)
 		}
 	}
 	shots, err := documentShots(p)
@@ -188,7 +192,7 @@ func (s *ProjectStore) CreateTemplate(raw ProjectDocument) (ProjectDocument, err
 	p["references"], p["visual_references"], p["soundtrack_history"] = rawValue([]any{}), rawValue([]any{}), rawValue([]any{})
 	p["soundtrack"] = rawValue(nil)
 	for name, value := range raw {
-		if containsField(projectTextFields, name) || containsField([]string{"aspect", "music_video", "runtime_limit_seconds", "references"}, name) {
+		if containsField(projectTextFields, name) || containsField([]string{"aspect", "music_video", "audio_first", "runtime_limit_seconds", "references"}, name) {
 			p[name] = value
 		}
 	}
@@ -219,6 +223,9 @@ func (s *ProjectStore) CreateTemplate(raw ProjectDocument) (ProjectDocument, err
 			}
 		}
 		shots = append(shots, shot)
+		if raw["audio_first"] == nil && !boolean(p, "music_video") && strings.TrimSpace(shotText(shot, "dialogue")) != "" {
+			p["audio_first"] = rawValue(true)
+		}
 	}
 	p["id"], p["revision"], p["shots"] = rawValue(id), rawValue(1), rawValue(shots)
 	p["created_at"] = rawValue(time.Now().UTC().Format(time.RFC3339Nano))
@@ -276,7 +283,7 @@ func stripDerivedShots(shots []ProjectDocument) {
 func (s *ProjectStore) UpdateProject(id string, revision int, patch ProjectDocument) (ProjectDocument, error) {
 	return s.mutate(id, revision, func(p ProjectDocument) error {
 		for name, value := range patch {
-			if !containsField(projectTextFields, name) && name != "aspect" && name != "music_video" && name != "runtime_limit_seconds" && name != "references" {
+			if !containsField(projectTextFields, name) && name != "aspect" && name != "music_video" && name != "audio_first" && name != "runtime_limit_seconds" && name != "references" {
 				return fmt.Errorf("unsupported project field %q", name)
 			}
 			if name == "references" {
@@ -340,40 +347,45 @@ func editShot(shotID string, patch ProjectDocument) func(ProjectDocument) error 
 }
 
 func (s *ProjectStore) Insert(id, anchor, position string, revision int) (ProjectDocument, error) {
-	if position != "before" && position != "after" {
-		return nil, fmt.Errorf("choose before or after")
-	}
 	return s.mutate(id, revision, func(p ProjectDocument) error {
-		shots, err := documentShots(p)
-		if err != nil {
-			return err
-		}
-		if len(shots) >= maxShots {
-			return fmt.Errorf("a storyboard supports at most %d shots", maxShots)
-		}
-		for i, shot := range shots {
-			if shotText(shot, "id") != anchor {
-				continue
-			}
-			var music bool
-			_ = json.Unmarshal(p["music_video"], &music)
-			draft, err := newDraftShot("A new beat", shotText(shot, "scene"), music)
-			if err != nil {
-				return err
-			}
-			draft["story_status"] = rawValue("proposed")
-			if position == "after" {
-				i++
-			}
-			shots = append(shots, nil)
-			copy(shots[i+1:], shots[i:])
-			shots[i] = draft
-			stripDerivedShots(shots)
-			p["shots"] = rawValue(shots)
-			return nil
-		}
-		return ErrNotFound
+		_, err := insertDraftShot(p, anchor, position)
+		return err
 	})
+}
+
+func insertDraftShot(p ProjectDocument, anchor, position string) (string, error) {
+	if position != "before" && position != "after" {
+		return "", fmt.Errorf("choose before or after")
+	}
+	shots, err := documentShots(p)
+	if err != nil {
+		return "", err
+	}
+	if len(shots) >= maxShots {
+		return "", fmt.Errorf("a storyboard supports at most %d shots", maxShots)
+	}
+	for i, shot := range shots {
+		if shotText(shot, "id") != anchor {
+			continue
+		}
+		var music bool
+		_ = json.Unmarshal(p["music_video"], &music)
+		draft, err := newDraftShot("A new beat", shotText(shot, "scene"), music)
+		if err != nil {
+			return "", err
+		}
+		draft["story_status"] = rawValue("proposed")
+		if position == "after" {
+			i++
+		}
+		shots = append(shots, nil)
+		copy(shots[i+1:], shots[i:])
+		shots[i] = draft
+		stripDerivedShots(shots)
+		p["shots"] = rawValue(shots)
+		return shotText(draft, "id"), nil
+	}
+	return "", ErrNotFound
 }
 
 func (s *ProjectStore) Reorder(id string, revision int, order []string) (ProjectDocument, error) {

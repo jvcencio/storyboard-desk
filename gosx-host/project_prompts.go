@@ -75,5 +75,16 @@ func promptPackage(p, s ProjectDocument, provider string) ProjectDocument {
 	if boolean(p, "music_video") {
 		animation += "\nMUSIC VIDEO: Generate silent picture only. Disable audio generation; no speech, music or sound effects. The original song is added in the edit."
 	}
-	return ProjectDocument{"stem": rawValue(stem), "composition": rawValue(composition), "local_draft": rawValue(localDrawingPrompt(p, s)), "enhancement": rawValue(enhancement), "animation": rawValue(animation), "animation_ready": rawValue(imageApproved(p, s)), "provider": rawValue(provider), "optimized_direction_ready": rawValue(optimized), "direction_review": rawValue(review), "direction_review_status": rawValue(reviewStatus), "local_negative": rawOr(s, "local_negative_prompt", "")}
+	ready := imageApproved(p, s)
+	if audioFirst(p) {
+		timing := timingForScene(p, s)
+		take := lockedPerformance(p, s, timing)
+		if take == nil {
+			ready = false
+			animation = "Lock the performance in Scene audio before animating this shot."
+		} else {
+			animation += fmt.Sprintf("\nPERFORMANCE TIMING: %s, scene %.3f–%.3f seconds. Match the recorded delivery, pauses and breaths.", shotText(take, "original_name"), timing.start, timing.start+number(s, "duration"))
+		}
+	}
+	return ProjectDocument{"stem": rawValue(stem), "composition": rawValue(composition), "local_draft": rawValue(localDrawingPrompt(p, s)), "enhancement": rawValue(enhancement), "animation": rawValue(animation), "animation_ready": rawValue(ready), "provider": rawValue(provider), "optimized_direction_ready": rawValue(optimized), "direction_review": rawValue(review), "direction_review_status": rawValue(reviewStatus), "local_negative": rawOr(s, "local_negative_prompt", "")}
 }

@@ -80,6 +80,15 @@ func (ui *capabilities) click(e js.Value) {
 		return
 	}
 	if anchor.Call("hasAttribute", "download").Bool() && attr(ui.doc.Get("body"), "data-native-save") == "true" {
+		if take := attr(anchor, "data-performance-wav"); take != "" {
+			e.Call("preventDefault")
+			fields := query(ui.doc, "[data-record-fields]")
+			values := formValues(fields)
+			values.Set("kind", "performance")
+			values.Set("take", take)
+			ui.saveNative("/download", values)
+			return
+		}
 		if values, ok := ui.downloadValues(attr(anchor, "href")); ok {
 			e.Call("preventDefault")
 			ui.saveNative("/download", values)

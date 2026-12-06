@@ -46,6 +46,9 @@ func (c *CloudService) Process(jid string) (ProjectDocument, error) {
 	if !ok {
 		return nil, fmt.Errorf("choose an existing cloud job")
 	}
+	if shotText(j, "kind") == "review" || boolean(j, "external") {
+		return cloneDocument(j), fmt.Errorf("use the recorded review or reconcile its provider receipt")
+	}
 	if rule := cloudJobRuleFor(j); rule.final {
 		// A finished job is never asked again: a failed check must not turn a
 		// reported failure back into a job that blocks the shot.
@@ -76,9 +79,22 @@ func (c *CloudService) process(j ProjectDocument) error {
 	if shotText(j, "asset_id") != "" {
 		return c.update(j, ProjectDocument{"status": rawValue("done"), "message": rawValue("Take already imported; review before selecting.")})
 	}
+	provider := c.providerFor(shotText(j, "model"))
 	jid := shotText(j, "id")
 	if !preparedJobID.MatchString(jid) {
 		return fmt.Errorf("invalid saved job identifier")
+	}
+	if shotText(j, "status") == "queued" {
+		// Another job's receipt can arrive between reservation and dispatch.
+		// spent already includes this queued request.
+		pid := shotText(j, "project_id")
+		config, err := c.config(pid)
+		if err != nil {
+			return err
+		}
+		if exceedsAllowance(c.spent(pid), number(config, "allowance_usd")) {
+			return fmt.Errorf("committed costs now exceed the project allowance")
+		}
 	}
 	if shotText(j, "result_file") == "" {
 		if shotText(j, "kind") == "image" {
@@ -89,13 +105,13 @@ func (c *CloudService) process(j ProjectDocument) error {
 			if err != nil {
 				return err
 			}
-			if err = c.provider.Ready(); err != nil {
+			if err = provider.Ready(); err != nil {
 				return err
 			}
 			if err = c.update(j, ProjectDocument{"status": rawValue("submitting"), "message": rawValue("Creating one reference-conditioned image.")}); err != nil {
 				return err
 			}
-			result, err := c.provider.Call("images", body, true)
+			result, err := provider.Call("images", body, true)
 			if err != nil {
 				return err
 			}
@@ -125,7 +141,11 @@ func (c *CloudService) process(j ProjectDocument) error {
 			if err = c.update(j, ProjectDocument{"result_file": rawValue(rel), "status": rawValue("importing")}); err != nil {
 				return err
 			}
-		} else if shotText(j, "kind") == "video" {
+		} else if shotText(j, "kind") == "video" || voiceModel(shotText(j, "model")) {
+			operation, label, ext := "videos", "Video", ".mp4"
+			if voiceModel(shotText(j, "model")) {
+				operation, label, ext = "audio", "Audio", ".mp3"
+			}
 			rid := shotText(j, "remote_id")
 			if rid == "" {
 				if shotText(j, "status") != "queued" {
@@ -135,13 +155,13 @@ func (c *CloudService) process(j ProjectDocument) error {
 				if err != nil {
 					return err
 				}
-				if err = c.provider.Ready(); err != nil {
+				if err = provider.Ready(); err != nil {
 					return err
 				}
-				if err = c.update(j, ProjectDocument{"status": rawValue("submitting"), "message": rawValue("Submitting one silent video take.")}); err != nil {
+				if err = c.update(j, ProjectDocument{"status": rawValue("submitting"), "message": rawValue("Submitting one " + shotText(j, "kind") + " take.")}); err != nil {
 					return err
 				}
-				result, err := c.provider.Call("videos", body, true)
+				result, err := provider.Call(operation, body, true)
 				if err != nil {
 					return err
 				}
@@ -149,35 +169,38 @@ func (c *CloudService) process(j ProjectDocument) error {
 				if !remoteJobID.MatchString(rid) {
 					return fmt.Errorf("provider returned no recoverable job ID; reconcile activity")
 				}
-				if err = c.update(j, ProjectDocument{"remote_id": rawValue(rid), "status": rawValue("pending"), "message": rawValue("Video is working; check this existing job to continue.")}); err != nil {
+				if err = c.update(j, ProjectDocument{"remote_id": rawValue(rid), "status": rawValue("pending"), "message": rawValue(label + " is working; check this existing job to continue.")}); err != nil {
 					return err
 				}
 			}
 			if !remoteJobID.MatchString(rid) {
 				return fmt.Errorf("invalid saved provider job ID")
 			}
-			result, err := c.provider.Call("videos/"+rid, nil, true)
+			result, err := provider.Call(operation+"/"+rid, nil, true)
 			if err != nil {
 				return err
 			}
 			status := shotText(result, "status")
 			switch status {
 			case "pending", "in_progress":
-				return c.update(j, ProjectDocument{"status": rawValue(status), "message": rawValue("Video is generating; checking this job does not submit another request.")})
+				return c.update(j, ProjectDocument{"status": rawValue(status), "message": rawValue(label + " is generating; checking this job does not submit another request.")})
 			case "failed":
 				return c.update(j, ProjectDocument{"status": rawValue("failed"), "actual_cost_usd": providerCost(result), "message": rawValue("Provider reported failure. Inspect account activity before creating another take."), "ended_at": rawValue(stamp())})
 			case "completed":
 				if err = c.update(j, ProjectDocument{"status": rawValue("downloading"), "actual_cost_usd": providerCost(result)}); err != nil {
 					return err
 				}
-				payload, err := c.provider.Download(rid)
+				if shotText(j, "provider") == "fal" {
+					_ = c.falBill(j)
+				}
+				payload, err := provider.Download(rid)
 				if err != nil {
 					return err
 				}
-				if int64(len(payload)) > maxUpload || !mediaSignature(".mp4", payload[:min(len(payload), 32)]) {
-					return fmt.Errorf("generated video is invalid; download retained for investigation where available")
+				if int64(len(payload)) > maxUpload || !mediaSignature(ext, payload[:min(len(payload), 32)]) {
+					return fmt.Errorf("the provider returned an invalid %s file", ext)
 				}
-				rel := "results/" + jid + "/video.mp4"
+				rel := "results/" + jid + "/" + shotText(j, "kind") + ext
 				if err = c.store.writeAux("", "cloud/"+rel, payload); err != nil {
 					return err
 				}
@@ -205,8 +228,8 @@ func (c *CloudService) process(j ProjectDocument) error {
 		if err != nil {
 			return err
 		}
-		if number(info, "audio_tracks") != 0 || number(info, "duration_seconds") <= 0 || number(info, "duration_seconds") > 7200 {
-			return fmt.Errorf("requested silent video contains audio or could not be verified; saved for investigation, not imported")
+		if (number(info, "audio_tracks") > 0) != boolean(j, "generate_audio") || number(info, "duration_seconds") <= 0 || number(info, "duration_seconds") > 7200 {
+			return fmt.Errorf("the audio tracks or duration do not match the request; result saved for inspection")
 		}
 	}
 	p, err := c.store.Load(shotText(j, "project_id"))
@@ -217,6 +240,9 @@ func (c *CloudService) process(j ProjectDocument) error {
 	if err != nil {
 		return err
 	}
+	if voiceModel(shotText(j, "model")) {
+		return c.importVoiceResult(j, p, shot, data, filepath.Ext(rel))
+	}
 	var asset ProjectDocument
 	for _, a := range list(shot, "assets") {
 		if shotText(object(a, "cloud_generation"), "job_id") == jid {
@@ -226,7 +252,7 @@ func (c *CloudService) process(j ProjectDocument) error {
 	}
 	if asset == nil {
 		provenance := ProjectDocument{}
-		for _, k := range []string{"model", "kind", "prompt", "refs", "basis", "starter_id", "generate_audio", "duration", "resolution", "actual_cost_usd", "remote_id"} {
+		for _, k := range []string{"model", "kind", "prompt", "refs", "basis", "starter_id", "generate_audio", "duration", "resolution", "actual_cost_usd", "remote_id", "provider", "reserved_usd", "billing_source", "billable_units", "usage_cost_usd"} {
 			if v, ok := j[k]; ok {
 				provenance[k] = v
 			}

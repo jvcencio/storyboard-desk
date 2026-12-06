@@ -29,11 +29,13 @@ func TestGoSettingsPreserveOverridesAndRejectCredentials(t *testing.T) {
 	}
 	env["STORYBOARD_DATA_DIR"] = filepath.Join(root, "environment")
 	env["STORYBOARD_PORT"] = "4494"
+	env["STORYBOARD_ANTHROPIC_WORKSPACE_ID"] = "wrkspc_Example01"
 	settings, err = loadAppSettings(local, home, "linux", lookup)
-	if err != nil || settings.Port != 4494 || settings.DataDir != env["STORYBOARD_DATA_DIR"] {
+	if err != nil || settings.Port != 4494 || settings.DataDir != env["STORYBOARD_DATA_DIR"] || settings.AnthropicWorkspaceID != "wrkspc_Example01" {
 		t.Fatal("environment did not override local settings")
 	}
-	for _, bad := range []string{`{"OPENROUTER_API_KEY":"must-not-be-saved"}`, `{"port":true}`, `{"port":4492.5}`, `{"model":"../escape.ckpt"}`, `{"media_backend":"other"}`} {
+	delete(env, "STORYBOARD_ANTHROPIC_WORKSPACE_ID")
+	for _, bad := range []string{`{"OPENROUTER_API_KEY":"must-not-be-saved"}`, `{"anthropic_workspace_id":"not-a-workspace-id"}`, `{"port":true}`, `{"port":4492.5}`, `{"model":"../escape.ckpt"}`, `{"media_backend":"other"}`} {
 		os.WriteFile(local, []byte(bad), 0600)
 		delete(env, "STORYBOARD_PORT")
 		if _, err = loadAppSettings(local, home, "linux", lookup); err == nil {
