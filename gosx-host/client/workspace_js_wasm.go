@@ -33,6 +33,16 @@ func (ui *workspaceClient) mount() {
 	each(ui.doc, "[data-review]", func(root js.Value) {
 		ui.disposers = append(ui.disposers, mountReview(ctx, root).Dispose)
 	})
+	if sketch := query(ui.doc, "[data-sketch-editor]"); sketch.Truthy() {
+		if ctrl := mountSketch(ctx, sketch); ctrl != nil {
+			ui.disposers = append(ui.disposers, ctrl.Dispose)
+		}
+	}
+	if beatBoard := query(ui.doc, "[data-beat-board]"); beatBoard.Truthy() {
+		if ctrl := mountCanvasBoard(ctx, beatBoard); ctrl != nil {
+			ui.disposers = append(ui.disposers, ctrl.Dispose)
+		}
+	}
 	ui.doc.Get("body").Call("setAttribute", "data-editor-ready", "true")
 }
 

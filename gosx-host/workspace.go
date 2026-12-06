@@ -195,7 +195,7 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	bodyLimit := int64(2 << 20)
-	if r.URL.Path == "/blocking/poster" {
+	if r.URL.Path == "/blocking/poster" || r.URL.Path == "/sketch/save" {
 		// Base64 expands by 4/3 and form encoding can triple it again.
 		bodyLimit = 4*blockingPosterLimit + 1<<20
 	}
@@ -210,6 +210,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/blocking/preview" || r.URL.Path == "/blocking/poster" || r.URL.Path == "/blocking/frame" {
 		h.blockingRequest(rw, r)
+		return
+	}
+	if r.URL.Path == "/sketch/save" {
+		h.sketchSaveRequest(rw, r)
 		return
 	}
 	if handler := h.coreAction(r.URL.Path); handler != nil {
@@ -459,7 +463,7 @@ func (w workspacePage) render() gosx.Node {
 		export = append(export, button("Export review package ↓"))
 		main = append(main, el("form", export...))
 		tabs := []any{}
-		for _, tab := range [][2]string{{"episode", "Episode map"}, {"board", "Storyboard"}, {"review", "Review sequence"}, {"library", "Media Library"}, {"generate", "Generate"}, {"music", "Music & lyrics"}, {"sections", "Song sections"}, {"direction", "Brief & appearance"}, {"references", "References"}, {"handoff", "Plans & handoffs"}, {"exports", "Exports"}} {
+		for _, tab := range [][2]string{{"episode", "Episode map"}, {"board", "Storyboard"}, {"canvas", "Beat board"}, {"sketch", "Sketch pad"}, {"review", "Review sequence"}, {"library", "Media Library"}, {"generate", "Generate"}, {"music", "Music & lyrics"}, {"sections", "Song sections"}, {"direction", "Brief & appearance"}, {"references", "References"}, {"handoff", "Plans & handoffs"}, {"exports", "Exports"}} {
 			class := "tab"
 			if w.view == tab[0] {
 				class += " active"
@@ -468,6 +472,10 @@ func (w workspacePage) render() gosx.Node {
 		}
 		main = append(main, cls("nav", "tabs", attrs("aria-label", "Workspace views"), fragment(tabs...)))
 		switch w.view {
+		case "canvas":
+			main = append(main, w.canvasBoardView())
+		case "sketch":
+			main = append(main, w.sketchPad())
 		case "exports":
 			main = append(main, w.exports())
 		case "review":
