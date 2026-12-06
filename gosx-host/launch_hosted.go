@@ -60,6 +60,7 @@ func startHostedSite(data string, initialize bool, hostAddr, publicOrigin, sessi
 		EditorInvite:  os.Getenv("STORYBOARD_EDITOR_INVITE"),
 		ViewerInvite:  os.Getenv("STORYBOARD_VIEWER_INVITE"),
 		MCPToken:      os.Getenv("STORYBOARD_MCP_TOKEN"),
+		GoogleOAuth:   hostedGoogleOAuthFromEnv(os.Getenv),
 	})
 	if err != nil {
 		return err
@@ -87,6 +88,10 @@ func startHostedSite(data string, initialize bool, hostAddr, publicOrigin, sessi
 	fmt.Printf("Editor invite:         %s\n", site.editorInvite)
 	fmt.Printf("Viewer invite:         %s\n", site.viewerInvite)
 	fmt.Printf("MCP endpoint:          %s/mcp (Bearer token: %s)\n", origin, site.mcpToken)
+	if site.oauth != nil {
+		fmt.Printf("Google OAuth sign-in:  %s%s\n", origin, hostedGoogleBeginPath)
+		fmt.Printf("Google OAuth callback: %s\n", site.googleRedirect)
+	}
 
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(listener) }()

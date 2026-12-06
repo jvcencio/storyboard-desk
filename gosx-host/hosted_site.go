@@ -39,6 +39,7 @@ type hostedSiteOptions struct {
 	MCPToken        string
 	MCPTokenRole    string
 	AllowedProjects []string
+	GoogleOAuth     hostedGoogleOAuthConfig
 	Now             func() time.Time
 
 	JoinRateLimit  int
@@ -241,6 +242,8 @@ type hostedSite struct {
 	socketOrigin    string
 	sessions        *session.Manager
 	auth            *auth.Manager
+	oauth           *auth.OAuth
+	googleRedirect  string
 	limiter         *ratelimit.Keyed
 	hubs            *hostedHubs
 	webmcp          *webmcpServer
@@ -404,12 +407,19 @@ func newHostedSite(opts hostedSiteOptions) (*hostedSite, error) {
 		allowed = []string{"*"}
 	}
 
+	oauthMgr, googleRedirect, err := newHostedGoogleOAuth(authMgr, opts.Origin.String(), opts.GoogleOAuth, allowed)
+	if err != nil {
+		return nil, err
+	}
+
 	site := &hostedSite{
 		store:           opts.Store,
 		origin:          opts.Origin,
 		socketOrigin:    wsScheme + "://" + opts.Origin.Host,
 		sessions:        sessions,
 		auth:            authMgr,
+		oauth:           oauthMgr,
+		googleRedirect:  googleRedirect,
 		limiter:         limiter,
 		hubs:            newHostedHubs(opts.Origin),
 		hostToken:       hostToken,
@@ -568,13 +578,30 @@ func (s *hostedSite) serveBearerMCP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *hostedSite) serveProtected(w http.ResponseWriter, r *http.Request) {
+	if s.oauth != nil && (r.URL.Path == hostedGoogleBeginPath || r.URL.Path == hostedGoogleCallbackPath) {
+		if r.Method != http.MethodGet {
+			http.NotFound(w, r)
+			return
+		}
+		if !s.limiter.Allow("oauth:"+remoteIPKey(r.RemoteAddr), s.joinRateLimit, s.rateWindow) {
+			w.Header().Set("Retry-After", "60")
+			http.Error(w, "Too many sign-in attempts; try again later", http.StatusTooManyRequests)
+			return
+		}
+		if r.URL.Path == hostedGoogleBeginPath {
+			s.oauth.BeginHandler("google").ServeHTTP(w, r)
+			return
+		}
+		s.oauth.CallbackHandler("google").ServeHTTP(w, r)
+		return
+	}
 	if r.URL.Path == "/join" {
 		if r.Method == http.MethodGet {
 			if _, ok := auth.Current(r); ok {
 				http.Redirect(w, r, "/", http.StatusSeeOther)
 				return
 			}
-			s.renderJoinPage(w, http.StatusOK, "")
+			s.renderJoinPage(w, http.StatusOK, oauthFlashMessage(r))
 			return
 		}
 		if r.Method == http.MethodPost {
@@ -588,7 +615,7 @@ func (s *hostedSite) serveProtected(w http.ResponseWriter, r *http.Request) {
 	user, ok := auth.Current(r)
 	if !ok {
 		if r.Method == http.MethodGet && r.URL.Path == "/" {
-			s.renderJoinPage(w, http.StatusOK, "")
+			s.renderJoinPage(w, http.StatusOK, oauthFlashMessage(r))
 			return
 		}
 		http.Error(w, "Sign in to Storyboard Desk first", http.StatusUnauthorized)
@@ -786,7 +813,7 @@ func (s *hostedSite) serveHostedGet(w http.ResponseWriter, r *http.Request, call
 		s.renderWorkspace(w, r, http.StatusOK, action.View{}, caller)
 		return
 	}
-	if r.URL.Path == "/download/script" || r.URL.Path == "/download/plan" {
+	if r.URL.Path == "/download/script" || r.URL.Path == "/download/plan" || r.URL.Path == "/music/waveform" || r.URL.Path == "/blocking/headless-preview" {
 		projectID := strings.TrimSpace(r.URL.Query().Get("project"))
 		if !caller.canAccessProject(projectID) {
 			http.Error(w, "Project access denied", http.StatusForbidden)
@@ -812,7 +839,7 @@ func (s *hostedSite) serveHostedGet(w http.ResponseWriter, r *http.Request, call
 
 func hostedRouteRequiredRole(path string) (string, bool) {
 	switch path {
-	case "/save", "/insert", "/move",
+	case "/save", "/insert", "/move", "/sketch/save",
 		"/blocking/save", "/blocking/sketch", "/blocking/preview", "/blocking/poster", "/blocking/frame",
 		"/upload", "/select", "/bin", "/clip-range", "/place", "/undo-placement", "/review-clip",
 		"/music-cue", "/section-save", "/section-split", "/coverage-add", "/coverage-edit",
@@ -940,13 +967,22 @@ func extractPostContext(r *http.Request, body []byte) (projectID, shotID, csrf s
 }
 
 func (s *hostedSite) renderJoinPage(w http.ResponseWriter, status int, message string) {
+	subtitle := "Enter your display name and an owner, editor, or viewer invite code."
+	if s.oauth != nil {
+		subtitle = "Sign in with Google or enter a studio invite code."
+	}
 	children := []any{
 		cls("p", "eyebrow", txt("HOSTED MULTI-COLLABORATOR STUDIO")),
 		el("h1", txt("Join Storyboard Desk")),
-		el("p", txt("Enter your display name and an owner, editor, or viewer invite code.")),
+		el("p", txt(subtitle)),
 	}
 	if message != "" {
 		children = append(children, cls("p", "error", attrs("role", "alert"), txt(message)))
+	}
+	if s.oauth != nil {
+		children = append(children, cls("div", "button-row",
+			el("a", attrs("href", hostedGoogleBeginPath, "class", "button primary", "data-oauth-provider", "google"), txt("Sign in with Google")),
+		))
 	}
 	children = append(children, el("form",
 		attrs("method", "post", "action", "/join"),
