@@ -44,7 +44,13 @@
 .blocking-shader button:disabled { opacity: 0.55; }
 .blocking-motion { display: none; }
 .blocking-editor[data-mode="camera"][data-has-shader="true"] .blocking-motion,
-.blocking-editor[data-mode="camera"][data-has-camera-move="true"] .blocking-motion { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; margin: 14px 0; }
+.blocking-editor[data-mode="camera"][data-has-camera-move="true"] .blocking-motion,
+.blocking-editor[data-mode="camera"][data-has-actor-move="true"] .blocking-motion { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; margin: 14px 0; }
+.blocking-actor-move { grid-column: 1 / -1; margin-top: 4px; padding-top: 8px; border-top: 1px dashed #d4d6c9; }
+.blocking-actor-move summary { cursor: pointer; font-size: 12px; font-weight: 600; color: #35483d; margin-bottom: 8px; }
+.blocking-actor-move .actor-move-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.blocking-actor-move .actor-move-actions { grid-column: 1 / -1; display: flex; gap: 6px; }
+.blocking-actor-move .actor-move-actions button { font-size: 11px; padding: 4px 10px; }
 .blocking-previs { margin: 0 0 18px; border-top: 1px solid #d4d6c9; padding-top: 12px; }
 .blocking-previs summary { cursor: pointer; font-weight: 700; margin-bottom: 10px; }
 .blocking-previs .previs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

@@ -167,12 +167,16 @@ func (ph *hostedProjectHub) snapshot(actor, shot string) map[string]any {
 			collaborators = append(collaborators, known)
 			continue
 		}
-		collaborators = append(collaborators, hostedCollaborator{
-			ID:   info.ID,
-			Name: info.Meta["name"],
-			Role: info.Meta["role"],
-			Shot: info.Meta["shot"],
-		})
+		// Skip peers whose concurrent join handler has not yet populated
+		// identity metadata; their own join callback broadcasts immediately after.
+		if name := info.Meta["name"]; name != "" {
+			collaborators = append(collaborators, hostedCollaborator{
+				ID:   info.ID,
+				Name: name,
+				Role: info.Meta["role"],
+				Shot: info.Meta["shot"],
+			})
+		}
 	}
 	ph.mu.Unlock()
 

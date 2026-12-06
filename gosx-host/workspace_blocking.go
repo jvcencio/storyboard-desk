@@ -107,7 +107,7 @@ func (s *ProjectStore) saveBlocking(id, sid string, revision int, base string, s
 			} else {
 				delete(poster, "texture_sources")
 			}
-			if saved.Shader.active() || saved.CameraEnd != nil {
+			if saved.Shader.active() || saved.CameraEnd != nil || blockingHasActorMove(saved) {
 				poster["time_seconds"] = rawValue(atSeconds)
 			} else {
 				delete(poster, "time_seconds")
@@ -231,6 +231,9 @@ func (s *ProjectStore) useBlockingPoster(id, sid, base string) (ProjectDocument,
 	}
 	if camMove := blockingCameraMovePhrase(spec); camMove != "" {
 		study["camera_move"] = rawValue(camMove)
+	}
+	if actorMove := blockingActorMovePhrase(spec); actorMove != "" {
+		study["actor_move"] = rawValue(actorMove)
 	}
 	if dofNote := blockingDOFPhrase(spec); dofNote != "" {
 		study["dof"] = rawValue(dofNote)
@@ -407,7 +410,8 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 		items = append(items,
 			blockingSelect(form, "Pose", prefix+"pose", fields[prefix+"pose"], blockingPoses),
 			blockingSelect(form, "Arms", prefix+"arms", fields[prefix+"arms"], blockingArms),
-			blockingSelect(form, "Looking", prefix+"look", fields[prefix+"look"], blockingLooks))
+			blockingSelect(form, "Looking", prefix+"look", fields[prefix+"look"], blockingLooks),
+			actorMoveEditor(form, fields, i, actor))
 		if len(spec.Actors) > 1 {
 			items = append(items, el("button", attrs("type", "submit", "name", "op", "value", fmt.Sprintf("remove-actor.%d", i), "class", "button secondary blocking-remove", "aria-label", "Remove "+actor.Name), txt("Remove")))
 		}
@@ -473,7 +477,12 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 		}
 		initialFields = attrs("data-blocking-initial", saved.Encode())
 	}
-	editor := cls("section", "blocking-editor", attrs("data-blocking-editor", "true", "data-mode", "plan", "data-aspect", shotText(w.project, "aspect"), "data-saved", strconv.FormatBool(len(w.shot["blocking_scene"]) > 0), "data-has-camera-move", strconv.FormatBool(spec.CameraEnd != nil)), initialFields,
+	dataTexAttr := attrs()
+	if manifest, err := editorManifest(); err == nil && manifest.Runtime.BootstrapFeatureScene3DDataTexture.File != "" {
+		dataTexAttr = attrs("data-scene3d-data-texture-url", "/client/assets/runtime/"+manifest.Runtime.BootstrapFeatureScene3DDataTexture.File)
+	}
+	hasSoundtrack := object(w.project, "soundtrack") != nil && shotText(object(w.project, "soundtrack"), "path") != ""
+	editor := cls("section", "blocking-editor", attrs("data-blocking-editor", "true", "data-mode", "plan", "data-aspect", shotText(w.project, "aspect"), "data-saved", strconv.FormatBool(len(w.shot["blocking_scene"]) > 0), "data-has-camera-move", strconv.FormatBool(spec.CameraEnd != nil), "data-has-actor-move", strconv.FormatBool(blockingHasActorMove(spec)), "data-project-id", shotText(w.project, "id"), "data-has-soundtrack", strconv.FormatBool(hasSoundtrack)), dataTexAttr, initialFields,
 		failure,
 		cls("header", "blocking-heading", el("div", cls("p", "eyebrow", txt("SHOT BLOCKING")), el("h2", txt(shotText(w.shot, "title")))), link("Back to storyboard", w.href("board", shotText(w.shot, "id")), "button secondary")),
 		cls("div", "blocking-layout", el("div", cls("div", "blocking-toolbar", el("div", attrs("role", "group", "aria-label", "Stage view"), el("button", attrs("type", "button", "data-blocking-view", "plan", "aria-pressed", "true"), txt("Plan")), el("button", attrs("type", "button", "data-blocking-view", "camera", "aria-pressed", "false"), txt("Camera"))),

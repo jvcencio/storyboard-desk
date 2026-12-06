@@ -252,6 +252,7 @@ func blockingRender(spec blockingScene, aspect, view string, images storyboardIm
 		nodes = append(nodes, badgeNodes...)
 	}
 	if view == "plan" {
+		nodes = append(nodes, blockingActorDestMarks(spec)...)
 		nodes = append(nodes, blockingStageSlate(spec))
 	}
 

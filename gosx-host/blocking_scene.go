@@ -11,6 +11,12 @@ import (
 	"strings"
 )
 
+type blockingActorMove struct {
+	X       float64 `json:"x"`
+	Z       float64 `json:"z"`
+	Heading float64 `json:"heading"`
+}
+
 type blockingActor struct {
 	ID      string  `json:"id"`
 	Name    string  `json:"name"`
@@ -22,9 +28,10 @@ type blockingActor struct {
 	// Pose, Arms and Look name options of blockingPoses, blockingArms and
 	// blockingLooks. The default option is stored as "", so a scene saved
 	// before poses existed keeps its bytes, and its poster stays current.
-	Pose string `json:"pose,omitempty"`
-	Arms string `json:"arms,omitempty"`
-	Look string `json:"look,omitempty"`
+	Pose   string             `json:"pose,omitempty"`
+	Arms   string             `json:"arms,omitempty"`
+	Look   string             `json:"look,omitempty"`
+	MoveTo *blockingActorMove `json:"move_to,omitempty"`
 }
 
 // blockingActorChoices are the optional actor keys this editor owns. A key the
@@ -99,6 +106,15 @@ func blockingFields(spec blockingScene) map[string]string {
 		fields[prefix+"pose"] = blockingChoiceKey(blockingPoses, actor.Pose)
 		fields[prefix+"arms"] = blockingChoiceKey(blockingArms, actor.Arms)
 		fields[prefix+"look"] = blockingChoiceKey(blockingLooks, actor.Look)
+		if actor.MoveTo != nil {
+			put(prefix+"end_x", actor.MoveTo.X)
+			put(prefix+"end_z", actor.MoveTo.Z)
+			put(prefix+"end_heading", actor.MoveTo.Heading)
+		} else {
+			fields[prefix+"end_x"] = ""
+			fields[prefix+"end_z"] = ""
+			fields[prefix+"end_heading"] = ""
+		}
 	}
 	put("camera.x", spec.Camera.X)
 	put("camera.y", spec.Camera.Y)
@@ -186,6 +202,22 @@ func decodeBlockingFields(values map[string]string) (blockingScene, map[string]s
 		actor.Pose = choice(prefix+"pose", blockingPoses)
 		actor.Arms = choice(prefix+"arms", blockingArms)
 		actor.Look = choice(prefix+"look", blockingLooks)
+		endXRaw := strings.TrimSpace(values[prefix+"end_x"])
+		endZRaw := strings.TrimSpace(values[prefix+"end_z"])
+		endHeadingRaw := strings.TrimSpace(values[prefix+"end_heading"])
+		if endXRaw != "" || endZRaw != "" || endHeadingRaw != "" {
+			move := blockingActorMove{X: actor.X, Z: actor.Z, Heading: actor.Heading}
+			if endXRaw != "" {
+				move.X = num(prefix+"end_x", -8, 8)
+			}
+			if endZRaw != "" {
+				move.Z = num(prefix+"end_z", -5, 5)
+			}
+			if endHeadingRaw != "" {
+				move.Heading = num(prefix+"end_heading", -180, 180)
+			}
+			actor.MoveTo = &move
+		}
 		spec.Actors = append(spec.Actors, actor)
 	}
 	spec.Light = choice("light", blockingLights)
@@ -277,6 +309,20 @@ func mergeBlockingScene(old json.RawMessage, spec blockingScene) json.RawMessage
 			if _, set := actor[key]; !set {
 				delete(merged, key) // back to the default option
 			}
+		}
+		if moveRaw, set := actor["move_to"]; set {
+			moveEnd := object(merged, "move_to")
+			if moveEnd == nil {
+				moveEnd = ProjectDocument{}
+			}
+			var incoming ProjectDocument
+			_ = json.Unmarshal(moveRaw, &incoming)
+			for key, value := range incoming {
+				moveEnd[key] = value
+			}
+			merged["move_to"] = rawValue(moveEnd)
+		} else {
+			delete(merged, "move_to")
 		}
 		actors = append(actors, merged)
 	}
@@ -537,6 +583,9 @@ func blockingLegend(shot ProjectDocument) string {
 		}
 		if camMove := shotText(study, "camera_move"); camMove != "" {
 			legend += " " + camMove
+		}
+		if actorMove := shotText(study, "actor_move"); actorMove != "" {
+			legend += " " + actorMove
 		}
 		if dofNote := shotText(study, "dof"); dofNote != "" {
 			legend += " " + dofNote

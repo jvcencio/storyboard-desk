@@ -1,0 +1,59 @@
+material AudioReactive {
+    param spectrum : texture2d format r16float
+    context { time : float }
+
+    surface(geo) -> color {
+        let p = geo.uv
+        let sz = size(spectrum)
+        let maxX = max(sz.x - 1.0, 0.0)
+        let binX = int(clamp(p.x * sz.x, 0.0, maxX))
+        let midX = int(clamp(sz.x * 0.5, 0.0, maxX))
+        let highX = int(maxX)
+
+        let rawBand = clamp(load(spectrum, binX, 0i).r, 0.0, 1.5)
+        let rawLow = clamp(load(spectrum, 0i, 0i).r, 0.0, 1.5)
+        let rawMid = clamp(load(spectrum, midX, 0i).r, 0.0, 1.5)
+        let rawHigh = clamp(load(spectrum, highX, 0i).r, 0.0, 1.5)
+
+        // Blend a gentle studio idle ripple so the stage reads clearly even before audio plays.
+        let idle = 0.14 + 0.08 * sin(p.x * 16.0 + time * 1.8) * cos(p.x * 5.0 - time * 0.9)
+        let energy = max(rawBand, idle)
+        let pulse = max(rawLow, 0.12 + 0.06 * sin(time * 2.2))
+
+        // Deep studio cyclorama gradient warming toward the horizon on bass hits.
+        let zenith = rgb(0.07, 0.09, 0.15)
+        let horizonColor = mix(rgb(0.22, 0.18, 0.25), rgb(0.78, 0.34, 0.20), clamp(pulse * 0.85, 0.0, 1.0))
+        let sky = mix(horizonColor, zenith, smoothstep(0.28, 0.95, p.y))
+
+        let horizonY = 0.30 + 0.025 * pulse * sin(p.x * 6.283 + time * 1.2)
+        let horizonGlow = exp(-abs(p.y - horizonY) * (14.0 - 6.0 * clamp(pulse, 0.0, 1.0)))
+
+        // 32 discrete studio equalizer columns anchored on the horizon with a subtle floor reflection.
+        let cols = 32.0
+        let cellX = fract(p.x * cols)
+        let barMaskX = smoothstep(0.10, 0.18, cellX) * (1.0 - smoothstep(0.82, 0.90, cellX))
+        let barHeight = 0.05 + 0.52 * clamp(energy, 0.0, 1.0)
+        let above = p.y - horizonY
+        let barMaskY = smoothstep(0.0, 0.008, above) * (1.0 - smoothstep(barHeight - 0.015, barHeight + 0.008, above))
+        let bar = barMaskX * barMaskY
+
+        let below = horizonY - p.y
+        let reflectHeight = barHeight * 0.42
+        let reflectMaskY = smoothstep(0.0, 0.01, below) * (1.0 - smoothstep(reflectHeight * 0.5, reflectHeight + 0.01, below))
+        let reflection = barMaskX * reflectMaskY * 0.32
+
+        let barTone = mix(
+            mix(rgb(0.95, 0.46, 0.24), rgb(0.92, 0.78, 0.34), smoothstep(0.0, 0.55, p.x)),
+            rgb(0.38, 0.86, 0.78),
+            smoothstep(0.45, 1.0, p.x)
+        )
+        let floorTint = mix(rgb(0.05, 0.06, 0.09), rgb(0.14, 0.12, 0.16), smoothstep(0.0, horizonY, p.y))
+        let backdrop = mix(floorTint, sky, smoothstep(horizonY - 0.01, horizonY + 0.01, p.y))
+
+        let shimmer = 0.06 * rawHigh * (0.5 + 0.5 * sin(p.x * 48.0 - time * 4.0))
+        let midLift = 0.12 * rawMid * horizonGlow
+        let glowColor = rgb(0.98, 0.64, 0.32) * (horizonGlow * (0.28 + 0.55 * pulse) + midLift)
+        let col = backdrop + glowColor + barTone * (bar * (0.95 + 0.35 * pulse) + reflection) + rgb(0.65, 0.82, 0.95) * shimmer * bar
+        return col
+    }
+}

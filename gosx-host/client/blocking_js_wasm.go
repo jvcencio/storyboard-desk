@@ -32,6 +32,7 @@ type blockingClient struct {
 	motion, unsubscribe js.Value
 	motionCallback      js.Func
 	motionCleanup       func()
+	audio               *audioSpectrumController
 	posterSeconds       float64
 }
 
@@ -47,7 +48,8 @@ func mountBlocking(ctx context.Context, root js.Value, forms *formState) *blocki
 	}
 	changed := func(e js.Value) {
 		if ui.form.Call("contains", e.Get("target")).Bool() {
-			if name := e.Get("target").Get("name").String(); name == "shader_source" || name == "shader_target" || name == "camera_move" {
+			if name := e.Get("target").Get("name").String(); name == "shader_source" || name == "shader_target" || name == "camera_move" ||
+				strings.HasSuffix(name, ".end_x") || strings.HasSuffix(name, ".end_z") || strings.HasSuffix(name, ".end_heading") {
 				ui.refreshShaderControls()
 			}
 			setText(query(root, "[data-shader-diagnostic]"), "")
@@ -100,11 +102,14 @@ func mountBlocking(ctx context.Context, root js.Value, forms *formState) *blocki
 		if closest(e.Get("target"), "[data-dof-autofocus]").Truthy() {
 			ui.autofocusSelectedActor()
 		}
+		if clearBtn := closest(e.Get("target"), "[data-actor-clear-move]"); clearBtn.Truthy() {
+			ui.clearActorMove(attr(clearBtn, "data-actor-clear-move"))
+		}
 		if closest(e.Get("target"), "[data-blocking-capture]").Truthy() {
 			effect := ui.flow.CaptureClicked(attr(root, "data-saved") == "true", forms.protects(root))
 			if effect.Debounce {
 				ui.posterSeconds = 0
-				if ui.motion.Truthy() && (attr(root, "data-has-shader") == "true" || attr(root, "data-has-camera-move") == "true") {
+				if ui.motion.Truthy() && (attr(root, "data-has-shader") == "true" || attr(root, "data-has-camera-move") == "true" || attr(root, "data-has-actor-move") == "true") {
 					ui.motion.Call("pause")
 					// The scene clock also accounts for reduced-motion preferences.
 					ui.posterSeconds = ui.surface.Get("__gosxScene3DHandle").Call("getAnimationClock").Get("timeSeconds").Float()
@@ -115,6 +120,7 @@ func mountBlocking(ctx context.Context, root js.Value, forms *formState) *blocki
 	})
 	ui.on(ui.surface, "gosx:scene3d:commands-applied", func(e js.Value) {
 		ui.apply(ui.flow.Applied(e.Get("detail").Get("revision").Int()))
+		ui.syncAudioSpectrum(ui.currentShotSeconds())
 	})
 	ui.on(ui.surface, "pointerdown", func(e js.Value) {
 		if ui.flow.Mode() != blockingflow.Plan || e.Get("button").Int() != 0 || e.Get("target").Get("tagName").String() != "CANVAS" {
@@ -141,14 +147,53 @@ func (ui *blockingClient) refreshShaderControls() {
 	hasSource := strings.TrimSpace(ui.field("shader_source").Get("value").String()) != ""
 	moveField := ui.field("camera_move")
 	hasMove := moveField.Truthy() && moveField.Get("checked").Bool()
+	hasActorMove := ui.hasAnyActorMove()
 	ui.root.Call("setAttribute", "data-has-shader", strconv.FormatBool(hasSource))
 	ui.root.Call("setAttribute", "data-has-camera-move", strconv.FormatBool(hasMove))
-	if !hasSource && !hasMove && ui.motion.Truthy() {
+	ui.root.Call("setAttribute", "data-has-actor-move", strconv.FormatBool(hasActorMove))
+	if !hasSource && !hasMove && !hasActorMove && ui.motion.Truthy() {
 		ui.motion.Call("pause")
 	}
-	query(ui.root, "[data-shader-example]").Set("disabled", hasSource)
-	query(ui.root, "[data-image-example]").Set("disabled", hasSource || query(ui.root, "[data-texture-image]").Get("options").Length() < 2)
+	noImages := query(ui.root, "[data-texture-image]").Get("options").Length() < 2
+	each(ui.root, "[data-shader-example]", func(btn js.Value) {
+		if btn.Call("hasAttribute", "data-image-example").Bool() {
+			btn.Set("disabled", hasSource || noImages)
+		} else {
+			btn.Set("disabled", hasSource)
+		}
+	})
 	ui.root.Call("setAttribute", "data-shader-frame", strconv.FormatBool(hasSource && ui.field("shader_target").Get("value").String() == "frame"))
+}
+
+func (ui *blockingClient) hasAnyActorMove() bool {
+	countField := ui.field("actor_count")
+	if !countField.Truthy() {
+		return false
+	}
+	count, _ := strconv.Atoi(countField.Get("value").String())
+	for i := 0; i < count; i++ {
+		for _, suffix := range []string{".end_x", ".end_z", ".end_heading"} {
+			f := ui.field(fmt.Sprintf("actor.%d%s", i, suffix))
+			if f.Truthy() && strings.TrimSpace(f.Get("value").String()) != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (ui *blockingClient) clearActorMove(index string) {
+	if index == "" {
+		return
+	}
+	for _, suffix := range []string{".end_x", ".end_z", ".end_heading"} {
+		if f := ui.field("actor." + index + suffix); f.Truthy() {
+			f.Set("value", "")
+		}
+	}
+	ui.refreshShaderControls()
+	ui.forms.markDirty(ui.form)
+	ui.apply(ui.flow.Changed())
 }
 
 func (ui *blockingClient) copyCameraStartToEnd() {
@@ -474,6 +519,7 @@ func (ui *blockingClient) showPoster(source js.Value) {
 }
 
 func (ui *blockingClient) Dispose() {
+	ui.disposeAudioSpectrum()
 	if ui.motionCleanup != nil {
 		ui.motionCleanup()
 		ui.motionCleanup = nil

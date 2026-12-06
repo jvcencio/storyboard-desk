@@ -29,6 +29,9 @@ var sunsetShader string
 //go:embed shaders/storyboard.sel
 var storyboardShader string
 
+//go:embed shaders/audio_reactive.sel
+var audioReactiveShader string
+
 func (s *blockingShader) active() bool { return s != nil && s.Source != "" }
 
 func (s *blockingShader) compile(images storyboardImages) (scene.CustomMaterial, error) {
@@ -44,8 +47,13 @@ func (s *blockingShader) compile(images storyboardImages) (scene.CustomMaterial,
 		return m, fmt.Errorf("Choose a mesh material with surface(geo) returning color, vec4, or Surface")
 	}
 	options.Uniforms = map[string]any{}
+	imageParams := map[string]bool{}
 	for _, texture := range layout.Textures {
 		if texture.Engine != "" {
+			continue
+		}
+		if texture.Name == "spectrum" && texture.Dimension == "2d" && texture.Format == "r16float" {
+			options.Uniforms[texture.Name] = scene.DataTextureRef("spectrum")
 			continue
 		}
 		if texture.Dimension != "2d" || (texture.Format != "" && texture.Format != "rgba8unorm") {
@@ -64,9 +72,10 @@ func (s *blockingShader) compile(images storyboardImages) (scene.CustomMaterial,
 		} else {
 			options.Uniforms[texture.Name] = image.URL
 		}
+		imageParams[texture.Name] = true
 	}
 	for name := range s.Textures {
-		if _, ok := options.Uniforms[name]; !ok {
+		if !imageParams[name] {
 			return m, fmt.Errorf("The material has no image parameter %q. Rename the binding or clear its image", name)
 		}
 	}
@@ -86,8 +95,10 @@ func shaderEditor(form FormView, fields map[string]string, images storyboardImag
 	}
 	example := attrs("type", "button", "class", "button secondary", "data-shader-example", sunsetShader)
 	imageExample := attrs("type", "button", "class", "button secondary", "data-shader-example", storyboardShader, "data-image-example", "true")
+	audioExample := attrs("type", "button", "class", "button secondary", "data-shader-example", audioReactiveShader, "data-audio-example", "true")
 	if strings.TrimSpace(source) != "" {
 		example = append(example, attrs("disabled", "disabled")...)
+		audioExample = append(audioExample, attrs("disabled", "disabled")...)
 	}
 	if len(images) == 0 || strings.TrimSpace(source) != "" {
 		imageExample = append(imageExample, attrs("disabled", "disabled")...)
@@ -98,6 +109,7 @@ func shaderEditor(form FormView, fields map[string]string, images storyboardImag
 		el("label", txt("Open a .sel file"), el("input", attrs("type", "file", "accept", ".sel,text/plain", "data-shader-file", name, "data-byte-limit", strconv.Itoa(blockingShaderLimit))), el("span", attrs("role", "status"))),
 		textureEditor(form, fields, images),
 		el("div", attrs("class", "shader-actions"), el("button", example, txt("Insert sunset example")), el("button", imageExample, txt("Animate a storyboard image")),
+			el("button", audioExample, txt("Insert audio-reactive example")),
 			el("button", attrs("type", "button", "class", "button secondary", "data-shader-preview", "true"), txt("Preview in Camera")),
 			el("button", attrs("type", "button", "class", "button secondary", "data-copy", "shot-shader-source"), txt("Copy source"))),
 		el("output", attrs("data-shader-diagnostic", "true")),

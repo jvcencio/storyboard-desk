@@ -8,9 +8,14 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"m31labs.dev/gosx"
+	"m31labs.dev/gosx/scene"
 )
 
 const enamelShader = `material Enamel {
@@ -107,5 +112,89 @@ func TestBlockingShaderSaveAndDiagnostics(t *testing.T) {
 	}
 	if r := f.post("/blocking/save", withShader("")); r.Code != 303 || f.scene().Shader != nil {
 		t.Fatal("could not restore default stage", r.Code)
+	}
+}
+
+func TestBlockingAudioReactiveShaderAndDataTextureChunk(t *testing.T) {
+	// 1. audio_reactive.sel compiles cleanly with spectrum auto-bound to gosx:data:spectrum.
+	shader := &blockingShader{Target: "frame", Source: audioReactiveShader}
+	mat, err := shader.compile(nil)
+	if err != nil {
+		t.Fatalf("compile audio_reactive.sel: %v", err)
+	}
+	if mat.FragmentWGSL == "" || mat.FragmentGLSL == "" {
+		t.Fatal("audio_reactive.sel missing WGSL or GLSL shader output")
+	}
+	if got := mat.Uniforms["spectrum"]; got != scene.DataTextureRef("spectrum") {
+		t.Fatalf("spectrum uniform = %#v, want %q", got, scene.DataTextureRef("spectrum"))
+	}
+
+	// 2. Camera view SceneIR carries gosx:data:spectrum and renders full frame.
+	spec := defaultBlockingScene()
+	spec.Shader = shader
+	props, err := blockingRender(spec, "16:9", "camera", nil)
+	if err != nil {
+		t.Fatalf("blockingRender audio_reactive: %v", err)
+	}
+	wire, err := json.Marshal(props.SceneIR())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(wire, []byte("AudioReactive")) || !bytes.Contains(wire, []byte(scene.DataTextureRef("spectrum"))) {
+		t.Fatalf("SceneIR missing AudioReactive material or gosx:data:spectrum ref")
+	}
+
+	// 3. Trying to bind a storyboard image onto the spectrum data-texture param fails cleanly.
+	bad := &blockingShader{
+		Target:   "frame",
+		Source:   audioReactiveShader,
+		Textures: map[string]string{"spectrum": "ref/img1"},
+	}
+	if _, err := bad.compile(storyboardImages{{Key: "ref/img1", URL: "/media/p/img.png"}}); err == nil {
+		t.Fatal("expected error when binding storyboard image to data-texture param spectrum")
+	}
+
+	// 4. shaderEditor exposes the "Insert audio-reactive example" button.
+	html := gosx.RenderHTML(shaderEditor(FormView{}, blockingFields(defaultBlockingScene()), nil))
+	for _, want := range []string{`data-audio-example="true"`, `Insert audio-reactive example`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("shaderEditor HTML missing %q", want)
+		}
+	}
+	if strings.Contains(html, ` style="`) {
+		t.Fatal("shaderEditor HTML must not emit inline style attributes")
+	}
+
+	// 5. Save roundtrip works without any storyboard image picker bindings.
+	f := newBlockingFixture(t)
+	if r := f.post("/blocking/save", func(v url.Values) {
+		v.Set("shader_target", "frame")
+		v.Set("shader_source", audioReactiveShader)
+	}); r.Code != 303 {
+		t.Fatalf("save audio-reactive shader: %d %.300s", r.Code, r.Body.String())
+	}
+	if got := f.scene().Shader; got == nil || got.Source != audioReactiveShader || len(got.Textures) != 0 {
+		t.Fatalf("unexpected saved audio-reactive shader: %+v", got)
+	}
+
+	// 6. Client manifest ships and serves bootstrap-feature-scene3d-data-texture.js with brotli.
+	manifest, err := editorManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dtAsset := manifest.Runtime.BootstrapFeatureScene3DDataTexture
+	if dtAsset.File == "" || dtAsset.BrotliSize <= 0 || dtAsset.GzipSize <= 0 {
+		t.Fatalf("manifest missing precompressed BootstrapFeatureScene3DDataTexture: %+v", dtAsset)
+	}
+	if feat := manifest.Runtime.Features["scene3d-data-texture"]; feat.File != dtAsset.File {
+		t.Fatalf("manifest.Runtime.Features[scene3d-data-texture] = %+v, want %+v", feat, dtAsset)
+	}
+	h := &workspaceHandler{}
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:4444/client/assets/runtime/"+dtAsset.File, nil)
+	req.Header.Set("Accept-Encoding", "gzip, br")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 200 || rec.Header().Get("Content-Encoding") != "br" {
+		t.Fatalf("serving data-texture chunk failed: status=%d encoding=%q", rec.Code, rec.Header().Get("Content-Encoding"))
 	}
 }

@@ -326,6 +326,99 @@ func blockingCameraTimeline(spec blockingScene, aspect string, seconds float64) 
 	)
 }
 
+func blockingHasActorMove(spec blockingScene) bool {
+	for _, actor := range spec.Actors {
+		if actor.MoveTo != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// blockingActorTimeline compiles a companion Scene3D timeline tweening moving
+// actor floor marks and nameplate badges along their start -> end blocking
+// paths on the shared shot-motion playhead.
+func blockingActorTimeline(spec blockingScene, seconds float64) *scene.Timeline {
+	if !blockingHasActorMove(spec) || !finite(seconds) || seconds <= 0 {
+		return nil
+	}
+	span := time.Duration(math.Round(min(seconds, 86400) * float64(time.Second)))
+	if span <= 0 {
+		span = 5 * time.Second
+	}
+	ease := motion.Ease{Kind: motion.EaseInOutPow, Args: []float64{2}}
+	var tweens []scene.Tween
+	for _, actor := range spec.Actors {
+		if actor.MoveTo == nil {
+			continue
+		}
+		markID := actor.ID + "-mark"
+		badgeID := actor.ID + "-badge-mark"
+		reach := 0.36 * actor.Height / figureHeight
+		badgeOffset := reach + 0.18
+		tweens = append(tweens,
+			scene.Tween{Node: markID, Property: "x", From: actor.X, To: actor.MoveTo.X, Duration: span, Ease: ease},
+			scene.Tween{Node: markID, Property: "z", From: actor.Z, To: actor.MoveTo.Z, Duration: span, Ease: ease},
+			scene.Tween{Node: markID, Property: "rotationY", From: actor.Heading * math.Pi / 180, To: actor.MoveTo.Heading * math.Pi / 180, Duration: span, Ease: ease},
+			scene.Tween{Node: badgeID, Property: "x", From: actor.X, To: actor.MoveTo.X, Duration: span, Ease: ease},
+			scene.Tween{Node: badgeID, Property: "z", From: actor.Z + badgeOffset, To: actor.MoveTo.Z + badgeOffset, Duration: span, Ease: ease},
+		)
+	}
+	if len(tweens) == 0 {
+		return nil
+	}
+	return scene.NewTimeline("shot-actors").At(0, tweens...)
+}
+
+// blockingActorDestMarks builds subtle non-shadow-casting destination rings
+// (<actorID>-dest-mark) and floor path ribbons (<actorID>-path-mark) in Plan
+// view so directors see each actor's start -> end walk path at a glance.
+func blockingActorDestMarks(spec blockingScene) []scene.Node {
+	var nodes []scene.Node
+	destOpacity := 0.55
+	pathOpacity := 0.42
+	for _, actor := range spec.Actors {
+		if actor.MoveTo == nil {
+			continue
+		}
+		reach := 0.36 * actor.Height / figureHeight
+		destRadius := reach * 0.85
+		nodes = append(nodes, scene.Mesh{
+			ID:         actor.ID + "-dest-mark",
+			Position:   scene.Vec3(actor.MoveTo.X, 0.009, actor.MoveTo.Z),
+			Rotation:   scene.Euler{Y: actor.MoveTo.Heading * math.Pi / 180},
+			Geometry:   scene.RingGeometry(destRadius, destRadius+0.04, 32, 1, 0, 2*math.Pi),
+			CastShadow: false,
+			Material: scene.StandardMaterial{
+				Color:     actor.Colour,
+				Roughness: 1,
+				Emissive:  0.4,
+				Opacity:   &destOpacity,
+				BlendMode: scene.BlendAlpha,
+			},
+		})
+		dx := actor.MoveTo.X - actor.X
+		dz := actor.MoveTo.Z - actor.Z
+		if dist := math.Hypot(dx, dz); dist > 0.05 {
+			nodes = append(nodes, scene.Mesh{
+				ID:         actor.ID + "-path-mark",
+				Position:   scene.Vec3((actor.X+actor.MoveTo.X)/2, 0.007, (actor.Z+actor.MoveTo.Z)/2),
+				Rotation:   scene.Euler{Y: math.Atan2(dx, dz)},
+				Geometry:   scene.PlaneGeometry{Width: 0.055, Height: dist},
+				CastShadow: false,
+				Material: scene.StandardMaterial{
+					Color:     actor.Colour,
+					Roughness: 1,
+					Emissive:  0.35,
+					Opacity:   &pathOpacity,
+					BlendMode: scene.BlendAlpha,
+				},
+			})
+		}
+	}
+	return nodes
+}
+
 // blockingCameraAt returns the perspective camera sampled along the animated
 // camera timeline at atSeconds. Without a camera move it returns spec.Camera.
 func blockingCameraAt(spec blockingScene, aspect string, seconds, atSeconds float64) scene.PerspectiveCamera {
@@ -513,11 +606,59 @@ func blockingDOFPhrase(spec blockingScene) string {
 		math.Round(spec.DOF.FocusDistance*10)/10)
 }
 
+// blockingStageZone names a floor position in plain stage-blocking words.
+func blockingStageZone(x, z float64) string {
+	horiz := "center"
+	if x < -0.6 {
+		horiz = "left"
+	} else if x > 0.6 {
+		horiz = "right"
+	}
+	if z < -1.2 {
+		return "upstage " + horiz
+	}
+	if z > 1.2 {
+		return "downstage " + horiz
+	}
+	if horiz == "center" {
+		return "center"
+	}
+	return "stage " + horiz
+}
+
+// blockingActorMovePhrase describes animated actor blocking paths in concise
+// terms for AI generation prompts and blocking legends.
+func blockingActorMovePhrase(spec blockingScene) string {
+	parts := []string{}
+	for _, actor := range spec.Actors {
+		if actor.MoveTo == nil {
+			continue
+		}
+		fromZone := blockingStageZone(actor.X, actor.Z)
+		toZone := blockingStageZone(actor.MoveTo.X, actor.MoveTo.Z)
+		dist := math.Hypot(actor.MoveTo.X-actor.X, actor.MoveTo.Z-actor.Z)
+		switch {
+		case fromZone != toZone:
+			parts = append(parts, fmt.Sprintf("%s moves from %s to %s", actor.Name, fromZone, toZone))
+		case dist >= 0.15:
+			parts = append(parts, fmt.Sprintf("%s moves across %s", actor.Name, toZone))
+		case math.Abs(actor.MoveTo.Heading-actor.Heading) >= 5:
+			parts = append(parts, fmt.Sprintf("%s turns at %s", actor.Name, toZone))
+		default:
+			parts = append(parts, fmt.Sprintf("%s holds mark at %s", actor.Name, toZone))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "Actor movement: " + strings.Join(parts, "; ") + "."
+}
+
 // blockingPrompt returns the combined previs cinematography prompt clauses
-// (set environment, animated camera move, and optical DOF) for a blockingScene.
+// (set environment, animated camera move, actor movement, and optical DOF) for a blockingScene.
 func blockingPrompt(spec blockingScene) string {
 	clauses := []string{}
-	for _, clause := range []string{blockingSetPhrase(spec), blockingCameraMovePhrase(spec), blockingDOFPhrase(spec)} {
+	for _, clause := range []string{blockingSetPhrase(spec), blockingCameraMovePhrase(spec), blockingActorMovePhrase(spec), blockingDOFPhrase(spec)} {
 		if clause != "" {
 			clauses = append(clauses, clause)
 		}
@@ -587,6 +728,29 @@ func dofEditor(form FormView, fields map[string]string) gosx.Node {
 			blockingField(form, "Focus distance · m", "dof.focus_distance", fields["dof.focus_distance"], "number"),
 			blockingField(form, "Aperture · f-stop", "dof.f_stop", fields["dof.f_stop"], "number")),
 		el("p", attrs("class", "fine"), txt("Applies full-frame 36 mm blur and ACES filmic tonemapping in Camera view.")))
+}
+
+func actorMoveEditor(form FormView, fields map[string]string, index int, actor blockingActor) gosx.Node {
+	prefix := fmt.Sprintf("actor.%d.", index)
+	endX := form.value(prefix+"end_x", fields[prefix+"end_x"])
+	endZ := form.value(prefix+"end_z", fields[prefix+"end_z"])
+	endHeading := form.value(prefix+"end_heading", fields[prefix+"end_heading"])
+	open := attrs()
+	if endX != "" || endZ != "" || endHeading != "" ||
+		form.fieldError(prefix+"end_x") != "" || form.fieldError(prefix+"end_z") != "" || form.fieldError(prefix+"end_heading") != "" {
+		open = attrs("open", "open")
+	}
+	endInput := func(label, key, value, placeholder string) gosx.Node {
+		return form.label(label, key, el("input", attrs("type", "number", "name", key, "value", value, "placeholder", placeholder, "step", "any"), form.validationAttrs(key)))
+	}
+	return el("details", attrs("class", "blocking-actor-move"), open,
+		el("summary", txt("Walk path (End mark)")),
+		cls("div", "actor-move-grid",
+			endInput("End Across · m", prefix+"end_x", endX, formatBlockingFloat(actor.X)),
+			endInput("End Depth · m", prefix+"end_z", endZ, formatBlockingFloat(actor.Z)),
+			endInput("End Facing · °", prefix+"end_heading", endHeading, formatBlockingFloat(actor.Heading)),
+			cls("div", "actor-move-actions",
+				el("button", attrs("type", "button", "class", "button secondary", "data-actor-clear-move", strconv.Itoa(index)), txt("Clear walk")))))
 }
 
 func formatBlockingFloat(n float64) string {

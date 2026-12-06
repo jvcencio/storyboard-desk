@@ -1,0 +1,119 @@
+{
+  "schema": "selena.artifact.v1",
+  "compiler": "v0.7.1",
+  "languageVersion": "selena.lang.v1",
+  "source": {
+    "path": "shaders/audio_reactive.sel",
+    "sha256": "f33dde5136a16ef37adf68d8ce453f40f0972592e8acc4dead8135757e71c820"
+  },
+  "options": {
+    "targets": [
+      "wgsl",
+      "gles"
+    ],
+    "modules": [
+      "lighting"
+    ]
+  },
+  "default": "AudioReactive",
+  "materials": [
+    {
+      "name": "AudioReactive",
+      "layout": {
+        "schemaVersion": "selena.descriptor.v1",
+        "languageVersion": "selena.lang.v1",
+        "material": "AudioReactive",
+        "kind": "mesh",
+        "entryPoints": {
+          "vertex": "vertexMain",
+          "fragment": "fragmentMain"
+        },
+        "uniformBlock": {
+          "size": 128,
+          "fields": [
+            {
+              "name": "mvp",
+              "type": "mat4",
+              "offset": 0,
+              "size": 64
+            },
+            {
+              "name": "normalMatrix",
+              "type": "mat3",
+              "offset": 64,
+              "size": 48
+            },
+            {
+              "name": "time",
+              "type": "float",
+              "offset": 112,
+              "size": 4,
+              "class": "context",
+              "source": "engine"
+            }
+          ]
+        },
+        "attributes": [
+          {
+            "name": "position",
+            "location": 0,
+            "type": "vec3"
+          },
+          {
+            "name": "uv",
+            "location": 1,
+            "type": "vec2"
+          }
+        ],
+        "textures": [
+          {
+            "name": "spectrum",
+            "dimension": "2d",
+            "wgsl": {
+              "group": 0,
+              "textureBinding": 1,
+              "samplerBinding": 2
+            },
+            "gl": {
+              "uniform": "spectrum",
+              "unit": 0
+            },
+            "metal": {
+              "texture": 0,
+              "sampler": 0
+            },
+            "format": "r16float",
+            "sampleMode": "load"
+          }
+        ],
+        "wgsl": {
+          "group": 0,
+          "binding": 0
+        },
+        "metal": {
+          "buffer": 0
+        },
+        "context": [
+          "time"
+        ],
+        "requires": {
+          "glTexSizeUniforms": [
+            "_texSize_spectrum"
+          ]
+        },
+        "engineVersion": "selena.engine.v1"
+      },
+      "shaders": [
+        {
+          "target": "wgsl",
+          "source": "struct Uniforms {\n  mvp : mat4x4<f32>,\n  normalMatrix : mat3x3<f32>,\n  time : f32,\n};\n@group(0) @binding(0) var<uniform> u : Uniforms;\n\n@group(0) @binding(1) var spectrum : texture_2d<f32>;\n@group(0) @binding(2) var spectrumSampler : sampler;\n\nstruct VertexInput {\n  @location(0) position : vec3<f32>,\n  @location(1) uv : vec2<f32>,\n};\n\nstruct VertexOutput {\n  @builtin(position) position : vec4<f32>,\n  @location(0) vUv : vec2<f32>,\n};\n\n@vertex\nfn vertexMain(in : VertexInput) -> VertexOutput {\n  var out : VertexOutput;\n  out.vUv = in.uv;\n  out.position = (u.mvp * vec4<f32>(in.position, 1.0));\n  return out;\n}\n\n@fragment\nfn fragmentMain(in : VertexOutput) -> @location(0) vec4<f32> {\n  let p = in.vUv;\n  let sz = vec2<f32>(textureDimensions(spectrum));\n  let maxX = max((sz.x - 1.0), 0.0);\n  let binX = i32(clamp((p.x * sz.x), 0.0, maxX));\n  let midX = i32(clamp((sz.x * 0.5), 0.0, maxX));\n  let highX = i32(maxX);\n  let rawBand = clamp(textureLoad(spectrum, vec2<i32>(binX, 0i), 0).r, 0.0, 1.5);\n  let rawLow = clamp(textureLoad(spectrum, vec2<i32>(0i, 0i), 0).r, 0.0, 1.5);\n  let rawMid = clamp(textureLoad(spectrum, vec2<i32>(midX, 0i), 0).r, 0.0, 1.5);\n  let rawHigh = clamp(textureLoad(spectrum, vec2<i32>(highX, 0i), 0).r, 0.0, 1.5);\n  let idle = (0.14 + ((0.08 * sin(((p.x * 16.0) + (u.time * 1.8)))) * cos(((p.x * 5.0) - (u.time * 0.9)))));\n  let energy = max(rawBand, idle);\n  let pulse = max(rawLow, (0.12 + (0.06 * sin((u.time * 2.2)))));\n  let zenith = vec3<f32>(0.07, 0.09, 0.15);\n  let horizonColor = mix(vec3<f32>(0.22, 0.18, 0.25), vec3<f32>(0.78, 0.34, 0.2), clamp((pulse * 0.85), 0.0, 1.0));\n  let sky = mix(horizonColor, zenith, smoothstep(0.28, 0.95, p.y));\n  let horizonY = (0.3 + ((0.025 * pulse) * sin(((p.x * 6.283) + (u.time * 1.2)))));\n  let horizonGlow = exp(((-abs((p.y - horizonY))) * (14.0 - (6.0 * clamp(pulse, 0.0, 1.0)))));\n  let cols = 32.0;\n  let cellX = fract((p.x * cols));\n  let barMaskX = (smoothstep(0.1, 0.18, cellX) * (1.0 - smoothstep(0.82, 0.9, cellX)));\n  let barHeight = (0.05 + (0.52 * clamp(energy, 0.0, 1.0)));\n  let above = (p.y - horizonY);\n  let barMaskY = (smoothstep(0.0, 0.008, above) * (1.0 - smoothstep((barHeight - 0.015), (barHeight + 0.008), above)));\n  let bar = (barMaskX * barMaskY);\n  let below = (horizonY - p.y);\n  let reflectHeight = (barHeight * 0.42);\n  let reflectMaskY = (smoothstep(0.0, 0.01, below) * (1.0 - smoothstep((reflectHeight * 0.5), (reflectHeight + 0.01), below)));\n  let reflection = ((barMaskX * reflectMaskY) * 0.32);\n  let barTone = mix(mix(vec3<f32>(0.95, 0.46, 0.24), vec3<f32>(0.92, 0.78, 0.34), smoothstep(0.0, 0.55, p.x)), vec3<f32>(0.38, 0.86, 0.78), smoothstep(0.45, 1.0, p.x));\n  let floorTint = mix(vec3<f32>(0.05, 0.06, 0.09), vec3<f32>(0.14, 0.12, 0.16), smoothstep(0.0, horizonY, p.y));\n  let backdrop = mix(floorTint, sky, smoothstep((horizonY - 0.01), (horizonY + 0.01), p.y));\n  let shimmer = ((0.06 * rawHigh) * (0.5 + (0.5 * sin(((p.x * 48.0) - (u.time * 4.0))))));\n  let midLift = ((0.12 * rawMid) * horizonGlow);\n  let glowColor = (vec3<f32>(0.98, 0.64, 0.32) * ((horizonGlow * (0.28 + (0.55 * pulse))) + midLift));\n  let col = (((backdrop + glowColor) + (barTone * ((bar * (0.95 + (0.35 * pulse))) + reflection))) + ((vec3<f32>(0.65, 0.82, 0.95) * shimmer) * bar));\n  return vec4<f32>(col, 1.0);\n}\n"
+        },
+        {
+          "target": "gles",
+          "vertex": "#version 300 es\nin vec3 position;\nin vec2 uv;\nuniform mat4 mvp;\nuniform mat3 normalMatrix;\nuniform float time;\nout vec2 vUv;\n\nvoid main() {\n  vUv = uv;\n  gl_Position = (mvp * vec4(position, 1.0));\n}\n",
+          "fragment": "#version 300 es\nprecision highp float;\nprecision highp int;\nuniform mat4 mvp;\nuniform mat3 normalMatrix;\nuniform float time;\nin vec2 vUv;\nuniform sampler2D spectrum;\nout vec4 fragColor;\n\nvoid main() {\n  vec2 p = vUv;\n  vec2 sz = vec2(textureSize(spectrum, 0));\n  float maxX = max((sz.x - 1.0), 0.0);\n  int binX = int(clamp((p.x * sz.x), 0.0, maxX));\n  int midX = int(clamp((sz.x * 0.5), 0.0, maxX));\n  int highX = int(maxX);\n  float rawBand = clamp(texelFetch(spectrum, ivec2(binX, 0), 0).r, 0.0, 1.5);\n  float rawLow = clamp(texelFetch(spectrum, ivec2(0, 0), 0).r, 0.0, 1.5);\n  float rawMid = clamp(texelFetch(spectrum, ivec2(midX, 0), 0).r, 0.0, 1.5);\n  float rawHigh = clamp(texelFetch(spectrum, ivec2(highX, 0), 0).r, 0.0, 1.5);\n  float idle = (0.14 + ((0.08 * sin(((p.x * 16.0) + (time * 1.8)))) * cos(((p.x * 5.0) - (time * 0.9)))));\n  float energy = max(rawBand, idle);\n  float pulse = max(rawLow, (0.12 + (0.06 * sin((time * 2.2)))));\n  vec3 zenith = vec3(0.07, 0.09, 0.15);\n  vec3 horizonColor = mix(vec3(0.22, 0.18, 0.25), vec3(0.78, 0.34, 0.2), clamp((pulse * 0.85), 0.0, 1.0));\n  vec3 sky = mix(horizonColor, zenith, smoothstep(0.28, 0.95, p.y));\n  float horizonY = (0.3 + ((0.025 * pulse) * sin(((p.x * 6.283) + (time * 1.2)))));\n  float horizonGlow = exp(((-abs((p.y - horizonY))) * (14.0 - (6.0 * clamp(pulse, 0.0, 1.0)))));\n  float cols = 32.0;\n  float cellX = fract((p.x * cols));\n  float barMaskX = (smoothstep(0.1, 0.18, cellX) * (1.0 - smoothstep(0.82, 0.9, cellX)));\n  float barHeight = (0.05 + (0.52 * clamp(energy, 0.0, 1.0)));\n  float above = (p.y - horizonY);\n  float barMaskY = (smoothstep(0.0, 0.008, above) * (1.0 - smoothstep((barHeight - 0.015), (barHeight + 0.008), above)));\n  float bar = (barMaskX * barMaskY);\n  float below = (horizonY - p.y);\n  float reflectHeight = (barHeight * 0.42);\n  float reflectMaskY = (smoothstep(0.0, 0.01, below) * (1.0 - smoothstep((reflectHeight * 0.5), (reflectHeight + 0.01), below)));\n  float reflection = ((barMaskX * reflectMaskY) * 0.32);\n  vec3 barTone = mix(mix(vec3(0.95, 0.46, 0.24), vec3(0.92, 0.78, 0.34), smoothstep(0.0, 0.55, p.x)), vec3(0.38, 0.86, 0.78), smoothstep(0.45, 1.0, p.x));\n  vec3 floorTint = mix(vec3(0.05, 0.06, 0.09), vec3(0.14, 0.12, 0.16), smoothstep(0.0, horizonY, p.y));\n  vec3 backdrop = mix(floorTint, sky, smoothstep((horizonY - 0.01), (horizonY + 0.01), p.y));\n  float shimmer = ((0.06 * rawHigh) * (0.5 + (0.5 * sin(((p.x * 48.0) - (time * 4.0))))));\n  float midLift = ((0.12 * rawMid) * horizonGlow);\n  vec3 glowColor = (vec3(0.98, 0.64, 0.32) * ((horizonGlow * (0.28 + (0.55 * pulse))) + midLift));\n  vec3 col = (((backdrop + glowColor) + (barTone * ((bar * (0.95 + (0.35 * pulse))) + reflection))) + ((vec3(0.65, 0.82, 0.95) * shimmer) * bar));\n  fragColor = vec4(col, 1.0);\n}\n"
+        }
+      ]
+    }
+  ]
+}

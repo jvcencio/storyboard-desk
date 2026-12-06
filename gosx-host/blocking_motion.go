@@ -29,6 +29,11 @@ func blockingMotionProgram(seconds float64, spec blockingScene, aspect string) (
 			return nil, err
 		}
 	}
+	if actorPlan := blockingActorTimeline(spec, seconds); actorPlan != nil {
+		if err := actorPlan.BindMotion(program, clock, ".blocking-surface"); err != nil {
+			return nil, err
+		}
+	}
 	return program, nil
 }
 
@@ -41,6 +46,9 @@ func blockingMotionControls(seconds, at float64) gosx.Node {
 		el("input", attrs("id", "shot-playhead", "type", "range", "min", "0", "max", fmt.Sprint(seconds),
 			"step", "any", "value", fmt.Sprint(at), "disabled", "disabled")),
 		el("span", attrs("data-shot-time", "true"), txt(fmt.Sprintf("%.2f / %g s", at, seconds))),
-		cls("div", "shader-actions", control(server.MotionReplay, "Back to start"), control(server.MotionReverse, "Reverse"),
+		cls("div", "shader-actions",
+			el("button", attrs("type", "button", "class", "button secondary", "data-shot-jump", "start"), txt("Jump to Start (0s)")),
+			el("button", attrs("type", "button", "class", "button secondary", "data-shot-jump", "end"), txt("Jump to End")),
+			control(server.MotionReplay, "Back to start"), control(server.MotionReverse, "Reverse"),
 			control(server.MotionPlay, "Play"), control(server.MotionPause, "Pause")))
 }

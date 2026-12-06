@@ -60,6 +60,7 @@ func Build(module string) error {
 		"bootstrap-feature-scene3d-hydrate":         &manifest.Runtime.BootstrapFeatureScene3DHydrate,
 		"bootstrap-feature-scene3d-webgl":           &manifest.Runtime.BootstrapFeatureScene3DWebGL,
 		"bootstrap-feature-scene3d-selena-lighting": &manifest.Runtime.BootstrapFeatureScene3DSelenaLighting,
+		"bootstrap-feature-scene3d-data-texture":    &manifest.Runtime.BootstrapFeatureScene3DDataTexture,
 		"bootstrap-feature-scene3d-webgpu":          &manifest.Runtime.BootstrapFeatureScene3DWebGPU,
 	} {
 		data, err := os.ReadFile(filepath.Join(sdk.Dir, "client", "js", name+".js"))
@@ -148,6 +149,7 @@ func Build(module string) error {
 			}
 		}
 	}
+	manifest.Runtime.Features["scene3d-data-texture"] = manifest.Runtime.BootstrapFeatureScene3DDataTexture
 	manifest.Runtime.Bootstrap = manifest.Runtime.BootstrapRuntime
 	license, err := os.ReadFile(filepath.Join(sdk.Dir, "LICENSE"))
 	if err != nil {
@@ -207,5 +209,6 @@ func editorRuntimeAssets(m *buildmanifest.Manifest) []*buildmanifest.HashedAsset
 		&m.Runtime.BootstrapFeatureEngines, &m.Runtime.BootstrapFeatureControllers, &m.Runtime.BootstrapControllerInput,
 		&m.Runtime.Patch, &m.Runtime.BootstrapFeatureScene3D,
 		&m.Runtime.BootstrapFeatureScene3DCommand, &m.Runtime.BootstrapFeatureScene3DHydrate,
-		&m.Runtime.BootstrapFeatureScene3DWebGL, &m.Runtime.BootstrapFeatureScene3DWebGPU, &m.Runtime.BootstrapFeatureScene3DSelenaLighting}
+		&m.Runtime.BootstrapFeatureScene3DWebGL, &m.Runtime.BootstrapFeatureScene3DWebGPU, &m.Runtime.BootstrapFeatureScene3DSelenaLighting,
+		&m.Runtime.BootstrapFeatureScene3DDataTexture}
 }

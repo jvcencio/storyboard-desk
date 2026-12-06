@@ -17,13 +17,13 @@ import (
 func TestBlockingPrevisLegacyJSONUnchanged(t *testing.T) {
 	spec := defaultBlockingScene()
 	encoded := string(rawValue(spec))
-	for _, forbidden := range []string{`"camera_end"`, `"dof"`, `"set_preset"`} {
+	for _, forbidden := range []string{`"camera_end"`, `"dof"`, `"set_preset"`, `"move_to"`} {
 		if strings.Contains(encoded, forbidden) {
 			t.Fatalf("default blockingScene emitted %s: %s", forbidden, encoded)
 		}
 	}
 	merged := string(mergeBlockingScene(nil, spec))
-	for _, forbidden := range []string{`"camera_end"`, `"dof"`, `"set_preset"`} {
+	for _, forbidden := range []string{`"camera_end"`, `"dof"`, `"set_preset"`, `"move_to"`} {
 		if strings.Contains(merged, forbidden) {
 			t.Fatalf("mergeBlockingScene emitted %s for default scene: %s", forbidden, merged)
 		}
@@ -307,5 +307,164 @@ func TestBlockingPrevisSaveValidationAndPromptLegend(t *testing.T) {
 		if strings.Contains(raw, forbidden) {
 			t.Fatalf("cleared previs scene retained %s: %s", forbidden, raw)
 		}
+	}
+}
+
+func TestBlockingActorWalkTimelineDestMarksAndTransport(t *testing.T) {
+	spec := defaultBlockingScene()
+	spec.Actors[0].MoveTo = &blockingActorMove{X: 0, Z: 0, Heading: 0}
+
+	// Timeline generation and smooth sampling on shot-actors.
+	plan := blockingActorTimeline(spec, 5)
+	if plan == nil {
+		t.Fatal("expected actor timeline when MoveTo is set")
+	}
+	if err := plan.Validate(); err != nil {
+		t.Fatalf("invalid actor timeline: %v", err)
+	}
+	if len(plan.Tweens) != 5 {
+		t.Fatalf("expected 5 actor tweens (mark x/z/rotationY + badge x/z), got %d", len(plan.Tweens))
+	}
+	midCmds, err := plan.Sample(2.5)
+	if err != nil {
+		t.Fatalf("actor timeline Sample(2.5): %v", err)
+	}
+	if len(midCmds) == 0 {
+		t.Fatal("expected sampled commands at t=2.5s")
+	}
+
+	// Binds cleanly to shot-motion both with actor-only motion and combined with CameraEnd.
+	actorOnlyProg, err := blockingMotionProgram(5, spec, "16:9")
+	if err != nil {
+		t.Fatalf("blockingMotionProgram (actor-only): %v", err)
+	}
+	if len(actorOnlyProg.Bindings) == 0 {
+		t.Fatal("expected motion bindings for actor-only walk timeline")
+	}
+	combinedSpec := spec
+	combinedSpec.CameraEnd = &blockingCamera{X: 1, Y: 2.2, Z: 5, Pan: 5, Tilt: -8, Lens: 50}
+	combinedProg, err := blockingMotionProgram(5, combinedSpec, "16:9")
+	if err != nil {
+		t.Fatalf("blockingMotionProgram (camera+actor): %v", err)
+	}
+	if len(combinedProg.Bindings) <= len(actorOnlyProg.Bindings) {
+		t.Fatalf("expected combined camera+actor bindings > actor-only (%d vs %d)", len(combinedProg.Bindings), len(actorOnlyProg.Bindings))
+	}
+
+	// Plan view renders non-shadow-casting destination + path marks for moving actors only.
+	planProps, err := blockingRender(spec, "16:9", "plan", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundDest, foundPath := false, false
+	for _, obj := range planProps.SceneIR().Objects {
+		if obj.ID == "actor-a-dest-mark" {
+			foundDest = true
+			if obj.CastShadow {
+				t.Fatal("actor-a-dest-mark must not cast shadows")
+			}
+		}
+		if obj.ID == "actor-a-path-mark" {
+			foundPath = true
+			if obj.CastShadow {
+				t.Fatal("actor-a-path-mark must not cast shadows")
+			}
+		}
+		if obj.ID == "actor-b-dest-mark" {
+			t.Fatal("static actor-b must not render a destination mark")
+		}
+	}
+	if !foundDest || !foundPath {
+		t.Fatalf("missing Plan view walk path marks: dest=%v path=%v", foundDest, foundPath)
+	}
+	// Camera view stays clean of Plan destination marks.
+	camProps, err := blockingRender(spec, "16:9", "camera", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, obj := range camProps.SceneIR().Objects {
+		if obj.ID == "actor-a-dest-mark" || obj.ID == "actor-a-path-mark" {
+			t.Fatalf("Camera view must not render Plan walk mark %q", obj.ID)
+		}
+	}
+
+	// Prompt and legend phrasing.
+	wantPhrase := "Actor A moves from stage left to center"
+	if phrase := blockingActorMovePhrase(spec); !strings.Contains(phrase, wantPhrase) {
+		t.Fatalf("blockingActorMovePhrase = %q, want %q", phrase, wantPhrase)
+	}
+	if prompt := blockingPrompt(spec); !strings.Contains(prompt, wantPhrase) {
+		t.Fatalf("blockingPrompt = %q, want %q", prompt, wantPhrase)
+	}
+
+	// Editor HTML includes actor end-mark inputs, Jump to Start/End buttons, and zero inline styles.
+	f := newBlockingFixture(t)
+	project, shot := f.load()
+	shot["blocking_scene"] = mergeBlockingScene(shot["blocking_scene"], spec)
+	page := workspacePage{project: project, shot: shot, csrf: "tok", view: "blocking"}
+	html := gosx.RenderHTML(page.blockingEditor(island.NewRenderer("/client/assets")))
+	for _, want := range []string{
+		`data-has-actor-move="true"`,
+		`name="actor.0.end_x"`,
+		`name="actor.0.end_z"`,
+		`name="actor.0.end_heading"`,
+		`data-actor-clear-move="0"`,
+		`data-shot-jump="start"`,
+		`Jump to Start (0s)`,
+		`data-shot-jump="end"`,
+		`Jump to End`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("blocking editor HTML missing %q", want)
+		}
+	}
+	if strings.Contains(html, ` style="`) {
+		t.Fatal("blocking editor HTML must not emit inline style attributes")
+	}
+
+	// Full HTTP save, validation, poster capture at end frame, legend propagation, and clear.
+	if resp := f.post("/blocking/save", func(v url.Values) {
+		v.Set("actor.0.end_x", "0")
+		v.Set("actor.0.end_z", "0")
+		v.Set("actor.0.end_heading", "0")
+	}); resp.Code != 303 {
+		t.Fatalf("save actor walk path: %d %.300s", resp.Code, resp.Body.String())
+	}
+	saved := f.scene()
+	if saved.Actors[0].MoveTo == nil || saved.Actors[0].MoveTo.X != 0 || saved.Actors[1].MoveTo != nil {
+		t.Fatalf("unexpected saved actor moves: %+v", saved.Actors)
+	}
+	if resp := f.post("/blocking/save", func(v url.Values) {
+		v.Set("actor.0.end_x", "99")
+	}); resp.Code != 400 || !strings.Contains(resp.Body.String(), `aria-invalid="true"`) {
+		t.Fatalf("out-of-range actor.0.end_x was not rejected: %d", resp.Code)
+	}
+	poster := blockingTestPoster(t, 7)
+	if resp := f.post("/blocking/poster", func(v url.Values) {
+		v.Set("image", "data:image/png;base64,"+base64.StdEncoding.EncodeToString(poster))
+		v.Set("time_seconds", "5")
+	}); resp.Code != 200 {
+		t.Fatalf("poster capture at end of actor walk: %d %s", resp.Code, resp.Body.String())
+	}
+	if resp := f.post("/blocking/sketch", nil); resp.Code != 303 {
+		t.Fatalf("promote actor-walk poster to sketch: %d %s", resp.Code, resp.Body.String())
+	}
+	project, shot = f.load()
+	if got := number(object(shot, "blocking_poster"), "time_seconds"); got != 5 {
+		t.Fatalf("poster time_seconds = %v, want 5", got)
+	}
+	if legend := blockingLegend(shot); !strings.Contains(legend, wantPhrase) {
+		t.Fatalf("blockingLegend missing %q:\n%s", wantPhrase, legend)
+	}
+	if resp := f.post("/blocking/save", func(v url.Values) {
+		v.Set("actor.0.end_x", "")
+		v.Set("actor.0.end_z", "")
+		v.Set("actor.0.end_heading", "")
+	}); resp.Code != 303 {
+		t.Fatalf("clear actor walk path: %d %s", resp.Code, resp.Body.String())
+	}
+	_, shot = f.load()
+	if strings.Contains(string(shot["blocking_scene"]), `"move_to"`) {
+		t.Fatalf("cleared actor walk path retained move_to: %s", shot["blocking_scene"])
 	}
 }
