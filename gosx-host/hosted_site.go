@@ -844,7 +844,7 @@ func (s *hostedSite) serveHostedGet(w http.ResponseWriter, r *http.Request, call
 func hostedRouteRequiredRole(path string) (string, bool) {
 	switch path {
 	case "/save", "/insert", "/move", "/sketch/save",
-		"/blocking/save", "/blocking/sketch", "/blocking/preview", "/blocking/poster", "/blocking/frame",
+		"/blocking/save", "/blocking/sketch", "/blocking/end-sketch", "/blocking/preview", "/blocking/poster", "/blocking/end-poster", "/blocking/frame",
 		"/upload", "/select", "/bin", "/clip-range", "/place", "/undo-placement", "/review-clip",
 		"/music-cue", "/section-save", "/section-split", "/coverage-add", "/coverage-edit",
 		"/section-edit", "/section-undo", "/section-reel", "/section-export",
@@ -884,7 +884,7 @@ func (s *hostedSite) serveHostedPost(w http.ResponseWriter, r *http.Request, cal
 	// Read body once so we can validate project scope and mirror session CSRF
 	// cleanly into workspaceHandler without breaking multipart or URL-encoded forms.
 	limit := int64(2 << 20)
-	if r.URL.Path == "/blocking/poster" {
+	if r.URL.Path == "/blocking/poster" || r.URL.Path == "/blocking/end-poster" {
 		limit = 4*blockingPosterLimit + 1<<20
 	} else if r.URL.Path == "/upload" {
 		limit = 32 << 20

@@ -42,33 +42,45 @@ const (
 	CaptureSaving
 )
 
+// CaptureTarget distinguishes capturing the start/current camera frame from
+// capturing the shot's end-frame pose (t = 1.0).
+type CaptureTarget string
+
+const (
+	CaptureStart CaptureTarget = "start"
+	CaptureEnd   CaptureTarget = "end"
+)
+
 // The status line texts. Browser tests wait for StatusReady and
 // StatusPosterSaved, so change them together with those tests.
 const (
-	StatusPreparing     = "Preparing preview…"
-	StatusReady         = "Preview ready"
-	StatusUpdating      = "Updating preview…"
-	StatusUnavailable   = "The 3D preview is unavailable. Positions can still be saved."
-	StatusInvalid       = "Check the highlighted fields to update the preview."
-	StatusPreviewFailed = "Preview could not update. Check the fields and try again."
-	StatusNeedsCamera   = "Switch to Camera to capture its frame."
-	StatusSaveFirst     = "Save blocking before capturing a poster."
-	StatusSaving        = "Saving camera poster…"
-	StatusPosterSaved   = "Camera poster saved"
-	StatusPosterUnknown = "Poster save could not be confirmed. Reopen the shot to check its saved poster."
+	StatusPreparing      = "Preparing preview…"
+	StatusReady          = "Preview ready"
+	StatusUpdating       = "Updating preview…"
+	StatusUnavailable    = "The 3D preview is unavailable. Positions can still be saved."
+	StatusInvalid        = "Check the highlighted fields to update the preview."
+	StatusPreviewFailed  = "Preview could not update. Check the fields and try again."
+	StatusNeedsCamera    = "Switch to Camera to capture its frame."
+	StatusSaveFirst      = "Save blocking before capturing a poster."
+	StatusSaving         = "Saving camera poster…"
+	StatusSavingEnd      = "Saving end-frame poster…"
+	StatusPosterSaved    = "Camera poster saved"
+	StatusEndPosterSaved = "End-frame poster saved"
+	StatusPosterUnknown  = "Poster save could not be confirmed. Reopen the shot to check its saved poster."
 )
 
 // Effect is what the client must do after an event. The zero value means
 // "nothing".
 type Effect struct {
-	Status      string // replace the status line unless empty
-	Debounce    bool   // restart the debounce timer, then call PreviewDue
-	Fetch       bool   // request a preview of the current form, then call PreviewFetched
-	Redo        bool   // drop the response and call PreviewDue again now
-	Send        int    // dispatch the fetched commands to the scene under this revision
-	Frame       bool   // request an animation frame, then call Framed
-	CancelFrame bool   // cancel the requested animation frame
-	Save        bool   // read the canvas and post the poster, then call PosterDone
+	Status      string        // replace the status line unless empty
+	Debounce    bool          // restart the debounce timer, then call PreviewDue
+	Fetch       bool          // request a preview of the current form, then call PreviewFetched
+	Redo        bool          // drop the response and call PreviewDue again now
+	Send        int           // dispatch the fetched commands to the scene under this revision
+	Frame       bool          // request an animation frame, then call Framed
+	CancelFrame bool          // cancel the requested animation frame
+	Save        bool          // read the canvas and post the poster, then call PosterDone
+	SaveTarget  CaptureTarget // which poster target Save should upload
 }
 
 // Flow holds the editor state. Create one per mounted editor with New.
@@ -83,15 +95,17 @@ type Flow struct {
 	fetching     bool
 	fetchVersion int // version of the request in flight
 
-	capture      Capture
-	armed        int // command revision an Armed capture waits for
-	frameVersion int // version a Framing capture will read
+	capture       Capture
+	captureTarget CaptureTarget
+	armed         int // command revision an Armed capture waits for
+	frameVersion  int // version a Framing capture will read
 }
 
 func New(mode Mode) *Flow { return &Flow{mode: mode} }
 
-func (f *Flow) Mode() Mode       { return f.mode }
-func (f *Flow) Capture() Capture { return f.capture }
+func (f *Flow) Mode() Mode                   { return f.mode }
+func (f *Flow) Capture() Capture             { return f.capture }
+func (f *Flow) CaptureTarget() CaptureTarget { return f.captureTarget }
 
 // SceneReady reports that the 3D surface can take commands. Edits made while
 // it loaded are previewed now.
@@ -135,6 +149,15 @@ func (f *Flow) ModeChanged(mode Mode) Effect {
 // CaptureClicked reports a click on "Capture camera poster". saved says the
 // shot has a saved blocking scene; dirty says the form has unsaved edits.
 func (f *Flow) CaptureClicked(saved, dirty bool) Effect {
+	return f.CaptureFor(CaptureStart, saved, dirty)
+}
+
+// CaptureFor starts a capture for either the start/current frame or the end
+// frame (t = 1.0) using the same preview-sync state machine.
+func (f *Flow) CaptureFor(target CaptureTarget, saved, dirty bool) Effect {
+	if target != CaptureEnd {
+		target = CaptureStart
+	}
 	switch {
 	case f.scene == Loading:
 		return Effect{Status: StatusPreparing}
@@ -145,6 +168,9 @@ func (f *Flow) CaptureClicked(saved, dirty bool) Effect {
 	case !saved || dirty:
 		return Effect{Status: StatusSaveFirst}
 	case f.capture == CaptureSaving:
+		if f.captureTarget == CaptureEnd {
+			return Effect{Status: StatusSavingEnd}
+		}
 		return Effect{Status: StatusSaving}
 	}
 	cancel := f.cancelCapture()
@@ -152,6 +178,7 @@ func (f *Flow) CaptureClicked(saved, dirty bool) Effect {
 	// is the one GoSX has just drawn.
 	f.version++
 	f.capture = CaptureRequested
+	f.captureTarget = target
 	return Effect{Status: StatusUpdating, Debounce: true, CancelFrame: cancel}
 }
 
@@ -210,10 +237,19 @@ func (f *Flow) Framed(dirty bool) Effect {
 	}
 	if dirty || f.mode != Camera || f.version != f.frameVersion {
 		f.capture = CaptureIdle
+		f.captureTarget = ""
 		return Effect{Status: StatusSaveFirst}
 	}
 	f.capture = CaptureSaving
-	return Effect{Status: StatusSaving, Save: true}
+	target := f.captureTarget
+	if target != CaptureEnd {
+		target = CaptureStart
+	}
+	status := StatusSaving
+	if target == CaptureEnd {
+		status = StatusSavingEnd
+	}
+	return Effect{Status: status, Save: true, SaveTarget: target}
 }
 
 // FrameUnavailable cancels a readback when the GPU could not load its inputs.
@@ -222,6 +258,7 @@ func (f *Flow) FrameUnavailable(message string) Effect {
 		return Effect{}
 	}
 	f.capture = CaptureIdle
+	f.captureTarget = ""
 	return Effect{Status: message}
 }
 
@@ -231,8 +268,13 @@ func (f *Flow) PosterDone(ok bool, message string) Effect {
 	if f.capture != CaptureSaving {
 		return Effect{}
 	}
+	target := f.captureTarget
 	f.capture = CaptureIdle
+	f.captureTarget = ""
 	if ok {
+		if target == CaptureEnd {
+			return Effect{Status: StatusEndPosterSaved}
+		}
 		return Effect{Status: StatusPosterSaved}
 	}
 	if message == "" {
@@ -247,8 +289,10 @@ func (f *Flow) cancelCapture() bool {
 	switch f.capture {
 	case CaptureRequested, CaptureArmed:
 		f.capture = CaptureIdle
+		f.captureTarget = ""
 	case CaptureFraming:
 		f.capture = CaptureIdle
+		f.captureTarget = ""
 		return true
 	}
 	return false

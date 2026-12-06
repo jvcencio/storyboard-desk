@@ -34,6 +34,8 @@ type blockingClient struct {
 	motionCleanup       func()
 	audio               *audioSpectrumController
 	posterSeconds       float64
+	restoreSeconds      float64
+	hasRestoreSeconds   bool
 }
 
 func mountBlocking(ctx context.Context, root js.Value, forms *formState) *blockingClient {
@@ -108,6 +110,7 @@ func mountBlocking(ctx context.Context, root js.Value, forms *formState) *blocki
 		if closest(e.Get("target"), "[data-blocking-capture]").Truthy() {
 			effect := ui.flow.CaptureClicked(attr(root, "data-saved") == "true", forms.protects(root))
 			if effect.Debounce {
+				ui.hasRestoreSeconds = false
 				ui.posterSeconds = 0
 				if ui.motion.Truthy() && (attr(root, "data-has-shader") == "true" || attr(root, "data-has-camera-move") == "true" || attr(root, "data-has-actor-move") == "true") {
 					ui.motion.Call("pause")
@@ -117,8 +120,35 @@ func mountBlocking(ctx context.Context, root js.Value, forms *formState) *blocki
 			}
 			ui.apply(effect)
 		}
+		if closest(e.Get("target"), "[data-blocking-capture-end]").Truthy() {
+			effect := ui.flow.CaptureFor(blockingflow.CaptureEnd, attr(root, "data-saved") == "true", forms.protects(root))
+			if effect.Debounce {
+				ui.restoreSeconds = ui.currentShotSeconds()
+				ui.hasRestoreSeconds = true
+				endSeconds := ui.shotEndSeconds()
+				ui.posterSeconds = endSeconds
+				if ui.motion.Truthy() {
+					ui.motion.Call("pause")
+					ui.motion.Call("seek", endSeconds*1000)
+				}
+				if handle := ui.surface.Get("__gosxScene3DHandle"); handle.Truthy() && handle.Get("setAnimationClock").Type() == js.TypeFunction {
+					handle.Call("setAnimationClock", map[string]any{"timeSeconds": endSeconds})
+				}
+				ui.syncAudioSpectrum(endSeconds)
+			}
+			ui.apply(effect)
+		}
 	})
 	ui.on(ui.surface, "gosx:scene3d:commands-applied", func(e js.Value) {
+		if ui.flow.CaptureTarget() == blockingflow.CaptureEnd {
+			if ui.motion.Truthy() {
+				ui.motion.Call("pause")
+				ui.motion.Call("seek", ui.posterSeconds*1000)
+			}
+			if handle := ui.surface.Get("__gosxScene3DHandle"); handle.Truthy() && handle.Get("setAnimationClock").Type() == js.TypeFunction {
+				handle.Call("setAnimationClock", map[string]any{"timeSeconds": ui.posterSeconds})
+			}
+		}
 		ui.apply(ui.flow.Applied(e.Get("detail").Get("revision").Int()))
 		ui.syncAudioSpectrum(ui.currentShotSeconds())
 	})
@@ -151,6 +181,9 @@ func (ui *blockingClient) refreshShaderControls() {
 	ui.root.Call("setAttribute", "data-has-shader", strconv.FormatBool(hasSource))
 	ui.root.Call("setAttribute", "data-has-camera-move", strconv.FormatBool(hasMove))
 	ui.root.Call("setAttribute", "data-has-actor-move", strconv.FormatBool(hasActorMove))
+	if endBtn := query(ui.root, "[data-blocking-capture-end]"); endBtn.Truthy() {
+		endBtn.Set("hidden", !(hasMove || hasActorMove))
+	}
 	if !hasSource && !hasMove && !hasActorMove && ui.motion.Truthy() {
 		ui.motion.Call("pause")
 	}
@@ -337,7 +370,7 @@ func (ui *blockingClient) apply(effect blockingflow.Effect) {
 		ui.requestFrame()
 	}
 	if effect.Save {
-		ui.save()
+		ui.save(effect.SaveTarget)
 	}
 	if effect.Redo {
 		ui.previewDue()
@@ -467,15 +500,48 @@ func (ui *blockingClient) cancelFrame() {
 	}
 }
 
+func (ui *blockingClient) shotEndSeconds() float64 {
+	slider := query(ui.root, "#shot-playhead")
+	if slider.Truthy() {
+		if parsed, err := strconv.ParseFloat(attr(slider, "max"), 64); err == nil && finite(parsed) && parsed > 0 {
+			return parsed
+		}
+	}
+	return 5
+}
+
+func (ui *blockingClient) restoreMotionAfterEndCapture() {
+	if !ui.hasRestoreSeconds {
+		return
+	}
+	at := ui.restoreSeconds
+	ui.hasRestoreSeconds = false
+	if ui.motion.Truthy() {
+		ui.motion.Call("pause")
+		ui.motion.Call("seek", at*1000)
+	}
+	if handle := ui.surface.Get("__gosxScene3DHandle"); handle.Truthy() && handle.Get("setAnimationClock").Type() == js.TypeFunction {
+		handle.Call("setAnimationClock", map[string]any{"timeSeconds": at})
+	}
+	ui.syncAudioSpectrum(at)
+}
+
 // save reads the canvas now, while the frame the flow asked for is current,
 // then posts it.
-func (ui *blockingClient) save() {
+func (ui *blockingClient) save(target blockingflow.CaptureTarget) {
 	values := formValues(ui.form)
 	values.Set("time_seconds", strconv.FormatFloat(ui.posterSeconds, 'f', -1, 64))
 	values.Set("image", query(ui.surface, "canvas").Call("toDataURL", "image/png").String())
+	if target == blockingflow.CaptureEnd {
+		ui.restoreMotionAfterEndCapture()
+	}
+	endpoint := "/blocking/poster"
+	if target == blockingflow.CaptureEnd {
+		endpoint = "/blocking/end-poster"
+	}
 	body := []byte(values.Encode())
 	go func() {
-		response, err := browser.Fetch(ui.ctx, browser.FetchRequest{URL: "/blocking/poster", Method: "POST", ContentType: "application/x-www-form-urlencoded", Body: body})
+		response, err := browser.Fetch(ui.ctx, browser.FetchRequest{URL: endpoint, Method: "POST", ContentType: "application/x-www-form-urlencoded", Body: body})
 		if ui.disposed {
 			return
 		}
@@ -488,16 +554,32 @@ func (ui *blockingClient) save() {
 			return
 		}
 		data := js.Global().Get("JSON").Call("parse", string(response.Body))
-		ui.field("revision").Set("value", strconv.Itoa(data.Get("revision").Int()))
-		ui.showPoster(data.Get("url"))
+		rev := strconv.Itoa(data.Get("revision").Int())
+		ui.field("revision").Set("value", rev)
+		ui.syncOfferRevisions(rev)
+		if target == blockingflow.CaptureEnd {
+			ui.showEndPoster(data.Get("url"))
+		} else {
+			ui.showPoster(data.Get("url"))
+		}
 		ui.apply(ui.flow.PosterDone(true, ""))
 	}()
+}
+
+func (ui *blockingClient) syncOfferRevisions(rev string) {
+	for _, selector := range []string{"[data-blocking-study-offer]", "[data-blocking-end-study-offer]"} {
+		if offer := query(ui.root, selector); offer.Truthy() {
+			if revision := query(offer, `input[name="revision"]`); revision.Truthy() {
+				revision.Set("value", rev)
+			}
+		}
+	}
 }
 
 // showPoster displays the new poster and offers it as a composition sketch.
 // A note about a sketch made from the previous poster no longer applies.
 func (ui *blockingClient) showPoster(source js.Value) {
-	poster := query(ui.root, ".blocking-poster")
+	poster := query(ui.root, ".blocking-poster:not([data-blocking-end-poster])")
 	if !poster.Truthy() {
 		poster = js.Global().Get("document").Call("createElement", "img")
 		poster.Set("className", "blocking-poster")
@@ -512,6 +594,33 @@ func (ui *blockingClient) showPoster(source js.Value) {
 		offer.Call("removeAttribute", "hidden")
 		// Every form on the page carries the project revision, and the poster
 		// request just advanced it.
+		if revision := query(offer, `input[name="revision"]`); revision.Truthy() {
+			revision.Set("value", ui.field("revision").Get("value"))
+		}
+	}
+}
+
+// showEndPoster displays the captured end-frame poster and offers it as a
+// composition sketch for video transition generation.
+func (ui *blockingClient) showEndPoster(source js.Value) {
+	poster := query(ui.root, "[data-blocking-end-poster]")
+	if !poster.Truthy() {
+		poster = js.Global().Get("document").Call("createElement", "img")
+		poster.Set("className", "blocking-poster")
+		poster.Set("alt", "Saved end-frame camera blocking study")
+		poster.Call("setAttribute", "data-blocking-end-poster", "true")
+		anchor := query(ui.root, "[data-blocking-study-offer]")
+		if !anchor.Truthy() {
+			anchor = query(ui.root, "#blocking-status")
+		}
+		anchor.Call("after", poster)
+	}
+	poster.Set("src", source)
+	if note := query(ui.root, "[data-blocking-end-study-note]"); note.Truthy() {
+		note.Call("remove")
+	}
+	if offer := query(ui.root, "[data-blocking-end-study-offer]"); offer.Truthy() {
+		offer.Call("removeAttribute", "hidden")
 		if revision := query(offer, `input[name="revision"]`); revision.Truthy() {
 			revision.Set("value", ui.field("revision").Get("value"))
 		}

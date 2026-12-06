@@ -333,6 +333,10 @@ func (h *workspaceHandler) blockingRequest(w http.ResponseWriter, r *http.Reques
 		json.NewEncoder(w).Encode(map[string]any{"commands": commands})
 		return
 	}
+	if r.URL.Path == "/blocking/end-poster" {
+		h.blockingEndPosterRequest(w, r, values, shot)
+		return
+	}
 	if r.URL.Path != "/blocking/poster" {
 		http.NotFound(w, r)
 		return
@@ -429,6 +433,7 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 	controls = append(controls, fragment(actors...), cls("fieldset", "blocking-camera", fragment(camera...)),
 		cameraMoveEditor(form, fields), dofEditor(form, fields))
 	sketch := w.form("/blocking/sketch")
+	endSketch := w.form("/blocking/end-sketch")
 	var posterNode, noteNode, offerNode gosx.Node
 	poster, posterState := blockingPoster(w.project, w.shot)
 	seconds := blockingDuration(w.shot)
@@ -461,8 +466,30 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 			el("button", attrs("type", "submit", "class", "button secondary"), txt("Use poster as composition sketch")),
 			el("p", attrs("class", "fine"), txt("Adds the poster as a sketch take that image generation can use as a layout reference.")))...))
 	}
+	var endPosterNode, endNoteNode, endOfferNode gosx.Node
+	endPoster, endPosterState := blockingEndPoster(w.project, w.shot)
+	endOffered := false
+	if endPosterState == blockingPosterCurrent {
+		endPosterNode = el("img", attrs("src", mediaURL(shotText(w.project, "id"), shotText(endPoster, "path")), "alt", "Saved end-frame camera blocking study", "class", "blocking-poster", "data-blocking-end-poster", "true"))
+		if study := blockingStudy(w.shot, blockingEndStudyJob(endPoster)); study != nil && shotText(study, "binned_at") == "" {
+			note := fmt.Sprintf("This end-frame poster is sketch take %g. Choose it as an End frame in Generate for video transitions.", number(study, "take"))
+			endNoteNode = el("p", attrs("class", "fine blocking-study", "data-blocking-end-study-note", "true"), txt(note))
+		} else {
+			endOffered = true
+		}
+	}
+	if len(w.shot["blocking_scene"]) > 0 {
+		endOffer := attrs("class", "blocking-study", "data-blocking-end-study-offer", "true")
+		if !endOffered {
+			endOffer = append(endOffer, attrs("hidden", "hidden")...)
+		}
+		endOfferNode = el("div", endOffer, el("form", append(endSketch.controls(),
+			hidden("blocking_base", blockingVersion(w.shot, shotText(w.project, "aspect"))),
+			el("button", attrs("type", "submit", "class", "button secondary"), txt("Use end poster as composition sketch")),
+			el("p", attrs("class", "fine"), txt("Adds the end-frame poster as a sketch take that video generation can use as an end frame.")))...))
+	}
 	var failure gosx.Node
-	for _, rejected := range []*action.Result{form.Rejected, sketch.Rejected} {
+	for _, rejected := range []*action.Result{form.Rejected, sketch.Rejected, endSketch.Rejected} {
 		if rejected != nil {
 			failure = el("p", attrs("role", "alert", "class", "error"), txt(rejected.Message))
 		}
@@ -482,15 +509,20 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 		dataTexAttr = attrs("data-scene3d-data-texture-url", "/client/assets/runtime/"+manifest.Runtime.BootstrapFeatureScene3DDataTexture.File)
 	}
 	hasSoundtrack := object(w.project, "soundtrack") != nil && shotText(object(w.project, "soundtrack"), "path") != ""
+	endCaptureAttrs := attrs("type", "button", "data-blocking-capture-end", "true")
+	if !blockingHasMotion(spec) {
+		endCaptureAttrs = append(endCaptureAttrs, attrs("hidden", "hidden")...)
+	}
 	editor := cls("section", "blocking-editor", attrs("data-blocking-editor", "true", "data-mode", "plan", "data-aspect", shotText(w.project, "aspect"), "data-saved", strconv.FormatBool(len(w.shot["blocking_scene"]) > 0), "data-has-camera-move", strconv.FormatBool(spec.CameraEnd != nil), "data-has-actor-move", strconv.FormatBool(blockingHasActorMove(spec)), "data-project-id", shotText(w.project, "id"), "data-has-soundtrack", strconv.FormatBool(hasSoundtrack)), dataTexAttr, initialFields,
 		failure,
 		cls("header", "blocking-heading", el("div", cls("p", "eyebrow", txt("SHOT BLOCKING")), el("h2", txt(shotText(w.shot, "title")))), link("Back to storyboard", w.href("board", shotText(w.shot, "id")), "button secondary")),
 		cls("div", "blocking-layout", el("div", cls("div", "blocking-toolbar", el("div", attrs("role", "group", "aria-label", "Stage view"), el("button", attrs("type", "button", "data-blocking-view", "plan", "aria-pressed", "true"), txt("Plan")), el("button", attrs("type", "button", "data-blocking-view", "camera", "aria-pressed", "false"), txt("Camera"))),
 			el("button", attrs("type", "button", "data-blocking-frame", "true"), txt("Frame actors")),
-			el("button", attrs("type", "button", "data-blocking-capture", "true"), txt("Capture camera poster"))),
+			el("button", attrs("type", "button", "data-blocking-capture", "true"), txt("Capture camera poster")),
+			el("button", endCaptureAttrs, txt("Capture end-frame poster"))),
 			el("output", attrs("id", "blocking-frame-feedback")),
 			cls("div", "blocking-viewport", stage), blockingMotionControls(seconds, atSeconds), el("p", attrs("class", "fine", "id", "blocking-help"), txt("Select an actor, then click or drag in Plan to place them. Positions are in metres.")),
-			el("p", attrs("role", "status", "id", "blocking-status"), txt("Preparing preview…")), posterNode, noteNode, offerNode), cls("aside", "paper blocking-inspector", el("fieldset", selection...), el("form", controls...))))
+			el("p", attrs("role", "status", "id", "blocking-status"), txt("Preparing preview…")), posterNode, noteNode, offerNode, endPosterNode, endNoteNode, endOfferNode), cls("aside", "paper blocking-inspector", el("fieldset", selection...), el("form", controls...))))
 	_ = renderer.RequireFeature("motion-transport")
 	program, err := blockingMotionProgram(seconds, spec, shotText(w.project, "aspect"))
 	if err != nil {

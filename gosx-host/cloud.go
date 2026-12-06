@@ -319,8 +319,12 @@ func cloudImages(p ProjectDocument) []ProjectDocument {
 				}
 				r["shot_id"] = s["id"]
 				r["label"] = rawValue(fmt.Sprintf("%s · %s take %g", shotText(s, "title"), kind, number(a, "take")))
-				if object(a, "blocking_study") != nil {
-					r["label"] = rawValue(fmt.Sprintf("%s · blocking study, sketch take %g (layout reference)", shotText(s, "title"), number(a, "take")))
+				if study := object(a, "blocking_study"); study != nil {
+					if shotText(study, "frame_role") == "end" {
+						r["label"] = rawValue(fmt.Sprintf("%s · blocking end-frame study, sketch take %g (end frame)", shotText(s, "title"), number(a, "take")))
+					} else {
+						r["label"] = rawValue(fmt.Sprintf("%s · blocking study, sketch take %g (layout reference)", shotText(s, "title"), number(a, "take")))
+					}
 				}
 				rows = append(rows, r)
 			} else if kind == "clip" && shotText(a, "poster_path") != "" && object(a, "source_ref") == nil {
@@ -370,6 +374,25 @@ func stringsList(p ProjectDocument, key string) []string {
 	var v []string
 	json.Unmarshal(p[key], &v)
 	return v
+}
+
+func modelSupportsLastFrame(m ProjectDocument) bool {
+	return m != nil && containsField(stringsList(m, "supported_frame_images"), "last_frame")
+}
+
+// quoteBasis binds the shot's direction basis together with any optional
+// last_frame end asset and its SHA-256 digest. When no end asset is selected,
+// it equals directionBasis(p, s) verbatim for full backward compatibility.
+func quoteBasis(p, s ProjectDocument, endAssetID, endAssetSHA string) string {
+	base := directionBasis(p, s)
+	if endAssetID == "" {
+		return base
+	}
+	return pythonDigest(ProjectDocument{
+		"direction":        rawValue(base),
+		"end_asset_id":     rawValue(endAssetID),
+		"end_asset_sha256": rawValue(endAssetSHA),
+	})
 }
 func (c *CloudService) Prepare(id, sid string, rev int, raw ProjectDocument) (ProjectDocument, error) {
 	c.mu.Lock()
@@ -449,6 +472,9 @@ func (c *CloudService) Prepare(id, sid string, rev int, raw ProjectDocument) (Pr
 		}
 		q["resolution"], q["reserved_usd"], q["price_note"] = rawValue("1K"), rawValue(1.0), rawValue("Conservative $1 image reservation. Actual token-based cost is reported afterward; this is not a provider-enforced maximum charge.")
 	} else if model == falModel {
+		if strings.TrimSpace(shotText(raw, "end_asset")) != "" {
+			return nil, fmt.Errorf("selected video model does not support last_frame transitions")
+		}
 		duration, resolution := number(raw, "duration"), shotText(raw, "resolution")
 		if duration != 4 && duration != 6 && duration != 8 && duration != 12 || resolution != "720p" || !containsField(stringsList(m, "supported_aspect_ratios"), shotText(p, "aspect")) {
 			return nil, fmt.Errorf("choose 4, 6, 8 or 12 seconds at 720p in a supported aspect ratio")
@@ -513,7 +539,24 @@ func (c *CloudService) Prepare(id, sid string, rev int, raw ProjectDocument) (Pr
 		if err != nil {
 			return nil, err
 		}
-		refs = append(refs, ref)
+		endAssetID := strings.TrimSpace(shotText(raw, "end_asset"))
+		if endAssetID != "" {
+			if !modelSupportsLastFrame(m) {
+				return nil, fmt.Errorf("selected video model does not support last_frame transitions")
+			}
+			endRef, _, err := c.input(p, endAssetID)
+			if err != nil {
+				return nil, err
+			}
+			ref["role"] = rawValue("first_frame")
+			endRef["role"] = rawValue("last_frame")
+			refs = append(refs, ref, endRef)
+			q["end_asset_id"] = rawValue(endAssetID)
+			q["end_asset_sha256"] = endRef["sha256"]
+			q["basis"] = rawValue(quoteBasis(p, s, endAssetID, shotText(endRef, "sha256")))
+		} else {
+			refs = append(refs, ref)
+		}
 		q["duration"], q["resolution"], q["reserved_usd"], q["generate_audio"], q["starter_id"], q["price_note"] = rawValue(duration), rawValue(resolution), rawValue(float64(int(price*duration*1e4+.5))/1e4), rawValue(false), s["selected_keyframe"], rawValue("Listed silent-video estimate. Actual cost is reconciled when reported.")
 	}
 	brief, err := c.brief(id)
@@ -527,7 +570,14 @@ func (c *CloudService) Prepare(id, sid string, rev int, raw ProjectDocument) (Pr
 	if len(refs) > 0 && model != falModel {
 		prompt += "\n\nINPUT IMAGE GUIDE"
 		for i, r := range refs {
-			prompt += fmt.Sprintf("\nImage %d: %s", i+1, shotText(r, "title"))
+			switch shotText(r, "role") {
+			case "first_frame":
+				prompt += fmt.Sprintf("\nImage %d (first frame): %s", i+1, shotText(r, "title"))
+			case "last_frame":
+				prompt += fmt.Sprintf("\nImage %d (last frame): %s", i+1, shotText(r, "title"))
+			default:
+				prompt += fmt.Sprintf("\nImage %d: %s", i+1, shotText(r, "title"))
+			}
 		}
 		q["prompt"] = rawValue(prompt)
 	}
@@ -649,7 +699,9 @@ func (c *CloudService) checkPictureQuote(q, p, s ProjectDocument) error {
 	if shotText(q, "model") == falModel && (boolean(q, "needs_starter") || !imageApproved(p, s) || shotText(q, "starter_id") != shotText(s, "selected_keyframe")) {
 		return fmt.Errorf("approve the starter image and prepare a new request before generating")
 	}
-	if documentRevision(p) != int(number(q, "revision")) || directionBasis(p, s) != shotText(q, "basis") {
+	endAssetID := shotText(q, "end_asset_id")
+	endAssetSHA := shotText(q, "end_asset_sha256")
+	if documentRevision(p) != int(number(q, "revision")) || quoteBasis(p, s, endAssetID, endAssetSHA) != shotText(q, "basis") {
 		return fmt.Errorf("project or starter changed; prepare a fresh request")
 	}
 	group := "images"
@@ -670,6 +722,15 @@ func (c *CloudService) checkPictureQuote(q, p, s ProjectDocument) error {
 	}
 	if model == nil || pythonDigest(model) != shotText(q, "catalog_sha256") {
 		return fmt.Errorf("model capabilities or prices changed; prepare a fresh request")
+	}
+	if endAssetID != "" {
+		if !modelSupportsLastFrame(model) {
+			return fmt.Errorf("selected video model does not support last_frame transitions")
+		}
+		endRef, _, err := c.input(p, endAssetID)
+		if err != nil || shotText(endRef, "sha256") != endAssetSHA {
+			return fmt.Errorf("the end frame image changed; prepare a fresh request")
+		}
 	}
 	brief, err := c.brief(id)
 	if err != nil {
@@ -713,7 +774,11 @@ func (c *CloudService) body(job ProjectDocument) (ProjectDocument, error) {
 				imageURLs = append(imageURLs, uri)
 			}
 		} else {
-			images = append(images, ProjectDocument{"type": rawValue("image_url"), "image_url": rawValue(ProjectDocument{"url": rawValue(uri)})})
+			entry := ProjectDocument{"type": rawValue("image_url"), "image_url": rawValue(ProjectDocument{"url": rawValue(uri)})}
+			if role := shotText(ref, "role"); shotText(job, "kind") == "video" && (role == "first_frame" || role == "last_frame") {
+				entry["frame_type"] = rawValue(role)
+			}
+			images = append(images, entry)
 		}
 	}
 	if voiceModel(shotText(job, "model")) {
@@ -751,10 +816,18 @@ func (c *CloudService) body(job ProjectDocument) (ProjectDocument, error) {
 	if shotText(job, "kind") == "image" {
 		body["n"], body["input_references"] = rawValue(1), rawValue(images)
 	} else {
-		if len(images) != 1 {
+		if len(images) == 0 || len(images) > 2 {
 			return nil, fmt.Errorf("video needs one saved starter")
 		}
-		images[0]["frame_type"] = rawValue("first_frame")
+		if shotText(images[0], "frame_type") == "" {
+			images[0]["frame_type"] = rawValue("first_frame")
+		}
+		if shotText(images[0], "frame_type") != "first_frame" {
+			return nil, fmt.Errorf("video needs a first_frame starter")
+		}
+		if len(images) == 2 && shotText(images[1], "frame_type") != "last_frame" {
+			return nil, fmt.Errorf("second video frame must be last_frame")
+		}
 		body["duration"], body["generate_audio"], body["frame_images"] = job["duration"], rawValue(false), rawValue(images)
 	}
 	return body, nil

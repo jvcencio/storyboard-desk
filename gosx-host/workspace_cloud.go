@@ -188,12 +188,24 @@ func (w workspacePage) generation() gosx.Node {
 	f = append(f, attrs("data-cloud-form", "true"))
 	f = append(f, w.selectField("/cloud-prepare", "Output", "kind", "image", []string{"image", "video"}))
 	models := []any{attrs("name", "model")}
+	hasLastFrameModel := false
 	for _, key := range []string{"image_models", "video_models"} {
 		for _, m := range list(state, key) {
-			models = append(models, el("option", attrs("value", shotText(m, "id"), "data-kind", strings.TrimSuffix(key, "_models")), txt(shotText(m, "name"))))
+			supportsLast := key == "video_models" && modelSupportsLastFrame(m)
+			if supportsLast {
+				hasLastFrameModel = true
+			}
+			models = append(models, el("option", attrs("value", shotText(m, "id"), "data-kind", strings.TrimSuffix(key, "_models"), "data-last-frame", strconv.FormatBool(supportsLast)), txt(shotText(m, "name"))))
 		}
 	}
 	f = append(f, el("label", txt("Model"), el("select", models...)), w.field("/cloud-prepare", "Exact generation prompt", "prompt", shotText(promptPackage(w.project, w.shot, "grok"), "composition"), "textarea"), w.selectField("/cloud-prepare", "Video duration", "duration", "8", []string{"4", "6", "8", "12"}), w.selectField("/cloud-prepare", "Video resolution", "resolution", "720p", []string{"720p", "1080p", "4K"}))
+	if hasLastFrameModel {
+		endOpts := []any{attrs("name", "end_asset"), el("option", attrs("value", ""), txt("None (single-frame video)"))}
+		for _, r := range cloudImages(w.project) {
+			endOpts = append(endOpts, el("option", attrs("value", shotText(r, "id")), txt(shotText(r, "label"))))
+		}
+		f = append(f, el("label", attrs("data-video-end-frame", "true"), txt("End frame (optional · Veo 3.1 last_frame transition)"), el("select", endOpts...)))
+	}
 	dialogueLabel := "Use the project dialogue WAV for timing and generate synchronized sound. Match the take duration to the WAV."
 	if audioFirst(w.project) {
 		dialogueLabel = "Send this shot’s locked audio excerpt to fal for synchronized sound."
@@ -232,7 +244,14 @@ func (w workspacePage) generation() gosx.Node {
 				f = append(f, el("p", txt("Dialogue · "+shotText(ref, "title"))), el("audio", attrs("controls", "controls", "src", src)))
 				continue
 			}
-			f = append(f, el("p", txt(shotText(ref, "title"))), el("img", attrs("class", "reference-image", "src", mediaURL(shotText(w.project, "id"), shotText(ref, "path")), "alt", shotText(ref, "title"))))
+			label := shotText(ref, "title")
+			switch shotText(ref, "role") {
+			case "first_frame":
+				label = "Start frame (first_frame) · " + label
+			case "last_frame":
+				label = "End frame (last_frame) · " + label
+			}
+			f = append(f, el("p", txt(label)), el("img", attrs("class", "reference-image", "src", mediaURL(shotText(w.project, "id"), shotText(ref, "path")), "alt", label)))
 		}
 		total := number(state, "committed_usd") + number(q, "reserved_usd")
 		allowance := number(state, "allowance_usd")

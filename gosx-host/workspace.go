@@ -247,7 +247,7 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	bodyLimit := int64(2 << 20)
-	if r.URL.Path == "/blocking/poster" || r.URL.Path == "/sketch/save" {
+	if r.URL.Path == "/blocking/poster" || r.URL.Path == "/blocking/end-poster" || r.URL.Path == "/sketch/save" {
 		// Base64 expands by 4/3 and form encoding can triple it again.
 		bodyLimit = 4*blockingPosterLimit + 1<<20
 	}
@@ -260,9 +260,13 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "Invalid token", 403)
 		return
 	}
-	if r.URL.Path == "/blocking/preview" || r.URL.Path == "/blocking/poster" || r.URL.Path == "/blocking/frame" {
+	if r.URL.Path == "/blocking/preview" || r.URL.Path == "/blocking/poster" || r.URL.Path == "/blocking/end-poster" || r.URL.Path == "/blocking/frame" {
 		h.runtime.RecordBlockingPreview()
 		h.blockingRequest(rw, r)
+		return
+	}
+	if r.URL.Path == "/blocking/end-sketch" {
+		h.serveCoreAction(rw, r, h.useBlockingEndPosterAction)
 		return
 	}
 	if r.URL.Path == "/sketch/save" {
