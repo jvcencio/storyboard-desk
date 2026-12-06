@@ -622,15 +622,7 @@ func (w workspacePage) render() gosx.Node {
 			export = append(export, button("Export review package ↓"))
 			main = append(main, el("form", export...), w.liveRoomCard())
 		}
-		tabs := []any{}
-		for _, tab := range [][2]string{{"board", "Storyboard"}, {"planning", "Song planning"}, {"episode", "Episode map"}, {"canvas", "Beat board"}, {"sketch", "Sketch pad"}, {"scene-audio", "Scene audio"}, {"review", "Review sequence"}, {"compare", "Compare cuts"}, {"library", "Media Library"}, {"generate", "Generate"}, {"music", "Music & lyrics"}, {"sections", "Song sections"}, {"direction", "Brief & appearance"}, {"references", "References"}, {"handoff", "Plans & handoffs"}, {"exports", "Exports"}} {
-			class := "tab"
-			if w.view == tab[0] {
-				class += " active"
-			}
-			tabs = append(tabs, w.viewTabLink(tab[0], tab[1], class))
-		}
-		main = append(main, cls("nav", "tabs", attrs("aria-label", "Workspace views"), fragment(tabs...)))
+		main = append(main, w.studioStageNav())
 		switch w.view {
 		case "canvas":
 			main = append(main, w.canvasBoardView())
