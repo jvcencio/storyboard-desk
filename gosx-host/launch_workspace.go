@@ -38,7 +38,28 @@ func serveWorkspace(store *ProjectStore, port int, open, native bool, label stri
 	fmt.Printf("%s: %s\n", label, target)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	handler := &workspaceHandler{store: store, csrf: hex.EncodeToString(token)}
+	rt, rtErr := openDesktopRuntime(store.path)
+	if rtErr != nil {
+		fmt.Fprintf(os.Stderr, "Desktop diagnostics unavailable: %v\n", rtErr)
+	} else {
+		defer rt.Close()
+		if rt.Logger != nil {
+			rt.Logger.Info("workspace starting", "label", label, "url", target, "native", native)
+		}
+	}
+	if os.Getenv("STORYBOARD_CLOUD_POLL") == "1" {
+		if cloud, err := store.Cloud(); err == nil {
+			var logger = rt.loggerOrNil()
+			_, _ = cloud.StartVideoPoller(CloudPollerOptions{
+				Logger: logger,
+				OnPoll: func(_ string, _ ProjectDocument, _ error) {
+					rt.RecordPolledJob()
+				},
+			})
+		}
+	}
+	handler := &workspaceHandler{store: store, csrf: hex.EncodeToString(token), runtime: rt}
+	defer handler.Close()
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
 	served := make(chan error, 1)
 	defer server.Shutdown(context.Background())
@@ -47,10 +68,13 @@ func serveWorkspace(store *ProjectStore, port int, open, native bool, label stri
 		if err != nil {
 			return err
 		}
-		app, err := desktop.New(desktop.Options{Title: "Storyboard Desk · GoSX", AppID: "com.gosx.storyboarddesk", Version: "0.12.0", Width: 1440, Height: 960, URL: target, UserDataDir: filepath.Join(cache, "Storyboard Desk", "gosx-webview"), BackgroundColor: "#f4f3ed", NativeBridge: false})
+		app, err := desktop.New(desktopWindowOptions(target, filepath.Join(cache, "Storyboard Desk", "gosx-webview")))
 		if err != nil {
 			server.Close()
 			return fmt.Errorf("GoSX native window unavailable: %w; use -browser for browser mode", err)
+		}
+		if menuErr := applyDesktopMenu(app, target, rt.loggerOrNil()); menuErr != nil && rt.loggerOrNil() != nil {
+			rt.Logger.Warn("desktop menu setup failed", "error", menuErr)
 		}
 		handler.saveFile = app.SaveFileDialog
 		go func() { served <- server.Serve(listener) }()

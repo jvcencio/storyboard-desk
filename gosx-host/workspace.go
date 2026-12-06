@@ -22,11 +22,13 @@ import (
 var workspaceAssets embed.FS
 
 type workspaceHandler struct {
-	store    *ProjectStore
-	csrf     string
-	saveFile func(desktop.SaveFileOptions) (string, error)
-	saveMu   sync.Mutex
-	onSave   func(int)
+	store     *ProjectStore
+	csrf      string
+	saveFile  func(desktop.SaveFileOptions) (string, error)
+	saveMu    sync.Mutex
+	onSave    func(int)
+	liveRooms *liveRoomManager
+	runtime   *desktopRuntime
 }
 type workspacePage struct {
 	shots                                               []ProjectDocument
@@ -43,6 +45,7 @@ type workspacePage struct {
 	submission                                          action.View
 	nativeSave                                          bool
 	shared                                              bool
+	liveRoom                                            liveRoomSnapshot
 }
 
 func el(tag string, children ...any) gosx.Node { return gosx.El(tag, children...) }
@@ -144,8 +147,7 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "GET" && r.URL.Path == "/api/health" {
-		rw.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(rw).Encode(map[string]string{"app": "Storyboard Desk", "backend": "go", "version": "0.12.0", "storage": storageIdentity(h.store.path)})
+		h.serveHealth(rw)
 		return
 	}
 	if r.Method == "GET" && r.URL.Path == "/download/script" {
@@ -213,6 +215,7 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/blocking/preview" || r.URL.Path == "/blocking/poster" || r.URL.Path == "/blocking/frame" {
+		h.runtime.RecordBlockingPreview()
 		h.blockingRequest(rw, r)
 		return
 	}
@@ -220,8 +223,12 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		h.sketchSaveRequest(rw, r)
 		return
 	}
+	if r.URL.Path == "/room/start" || r.URL.Path == "/room/stop" {
+		h.liveRoomCommand(rw, r)
+		return
+	}
 	if handler := h.coreAction(r.URL.Path); handler != nil {
-		h.serveFormAction(rw, r, handler)
+		h.serveCoreAction(rw, r, handler)
 		return
 	}
 	values := r.PostForm
@@ -293,6 +300,7 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 						var rel string
 						rel, err = h.store.ExportClaude(id, scene, shot)
 						if err == nil {
+							h.runtime.RecordExport()
 							err = h.finishExport(rw, r, id, rel)
 							if err == nil {
 								return
@@ -312,6 +320,7 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 				var rel string
 				updated, rel, err = h.musicCommand(r.URL.Path, id, rev, values)
 				if err == nil && rel != "" {
+					h.runtime.RecordExport()
 					err = h.finishExport(rw, r, id, rel)
 					if err == nil {
 						return
@@ -321,6 +330,7 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 				var rel string
 				rel, err = h.store.ExportReview(id)
 				if err == nil {
+					h.runtime.RecordExport()
 					err = h.finishExport(rw, r, id, rel)
 					if err == nil {
 						return
@@ -383,6 +393,7 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 	if updated != nil {
 		id = shotText(updated, "id")
+		h.notifyHostSave(id, updated, r.URL.Path)
 	}
 	if r.URL.Path == "/create" {
 		view = "board"
@@ -430,6 +441,7 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 		w.view = "board"
 	}
 	w.selectShot(query.Get("shot"))
+	w.liveRoom = h.roomStatus(shotText(w.project, "id"))
 	h.loadPageFeatures(&w)
 	rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 	rw.WriteHeader(status)
@@ -465,7 +477,7 @@ func (w workspacePage) render() gosx.Node {
 		main = append(main, ProjectHeader(ProjectHeaderProps{Eyebrow: "FROM AN IDEA TO A SEQUENCE", Title: shotText(w.project, "title"), Brief: shotText(w.project, "brief"), Stats: stats}))
 		export := w.controls("/export")
 		export = append(export, button("Export review package ↓"))
-		main = append(main, el("form", export...))
+		main = append(main, el("form", export...), w.liveRoomCard())
 		tabs := []any{}
 		for _, tab := range [][2]string{{"episode", "Episode map"}, {"board", "Storyboard"}, {"canvas", "Beat board"}, {"sketch", "Sketch pad"}, {"review", "Review sequence"}, {"library", "Media Library"}, {"generate", "Generate"}, {"music", "Music & lyrics"}, {"sections", "Song sections"}, {"direction", "Brief & appearance"}, {"references", "References"}, {"handoff", "Plans & handoffs"}, {"exports", "Exports"}} {
 			class := "tab"

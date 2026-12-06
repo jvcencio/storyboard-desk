@@ -40,6 +40,7 @@ type ProjectStore struct {
 	featuresMu  sync.Mutex
 	settings    *AppSettings
 	cloud       *CloudService
+	cloudPoller *cloudVideoPoller
 	drawing     *DrawingService
 	mu          sync.Mutex
 	root        *os.Root
@@ -145,7 +146,12 @@ func OpenProjectStore(path string, create bool) (*ProjectStore, error) {
 func (s *ProjectStore) Close() error {
 	s.featuresMu.Lock()
 	drawing := s.drawing
+	poller := s.cloudPoller
+	s.cloudPoller = nil
 	s.featuresMu.Unlock()
+	if poller != nil {
+		poller.Stop()
+	}
 	if drawing != nil {
 		drawing.Close()
 	}

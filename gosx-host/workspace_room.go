@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -26,6 +27,7 @@ const roomEvents = "/room/events"
 type storyboardRoom struct {
 	workspace *workspaceHandler
 	hub       *hub.Hub
+	crdt      *roomBoardCRDT
 	projectID string
 	origin    *url.URL
 	socket    string
@@ -62,27 +64,63 @@ func newStoryboardRoom(store *ProjectStore, projectID string, origin *url.URL) (
 	if err != nil {
 		return nil, err
 	}
+	mirror, err := newRoomBoardCRDT(p)
+	if err != nil {
+		return nil, err
+	}
 	socketScheme := "ws"
 	if origin.Scheme == "https" {
 		socketScheme = "wss"
 	}
 	room := &storyboardRoom{projectID: projectID, origin: origin, invite: rand.Text(), key: []byte(rand.Text()),
-		socket: socketScheme + "://" + origin.Host, revision: documentRevision(p), hub: hub.New("storyboard")}
-	room.workspace = &workspaceHandler{store: store, onSave: room.publish}
+		socket: socketScheme + "://" + origin.Host, revision: documentRevision(p), hub: hub.New("storyboard"), crdt: mirror}
+	room.workspace = &workspaceHandler{store: store}
 	room.hub.RequireOrigin = true
 	room.hub.MaxClients = 32
 	room.hub.MaxMessagesPerSecond = 4
-	presence := func(*hub.Context) { room.publish(0) }
+	presence := func(*hub.Context) { room.broadcast(0) }
 	room.hub.On("join", presence)
 	room.hub.On("leave", presence)
 	return room, nil
 }
 
-func (room *storyboardRoom) publish(revision int) {
+func (room *storyboardRoom) broadcast(revision int) {
 	room.mu.Lock()
 	defer room.mu.Unlock()
 	room.revision = max(room.revision, revision)
 	room.hub.Broadcast("board", map[string]int{"revision": room.revision, "connected": room.hub.Presence().Count()})
+}
+
+func (room *storyboardRoom) publish(revision int) {
+	room.publishFrom(revision, "host", "Host board update")
+}
+
+func (room *storyboardRoom) publishFrom(revision int, author, message string) {
+	if room.crdt != nil && room.workspace != nil && room.workspace.store != nil {
+		if p, err := room.workspace.store.Load(room.projectID); err == nil {
+			_, _, _ = room.crdt.SyncProject(p, author, message)
+			if rev := documentRevision(p); rev > revision {
+				revision = rev
+			}
+		}
+	}
+	room.broadcast(revision)
+}
+
+func (room *storyboardRoom) connectedCount() int {
+	if room == nil || room.hub == nil {
+		return 0
+	}
+	return room.hub.Presence().Count()
+}
+
+func (room *storyboardRoom) currentRevision() int {
+	if room == nil {
+		return 0
+	}
+	room.mu.Lock()
+	defer room.mu.Unlock()
+	return room.revision
 }
 
 func (room *storyboardRoom) cookieName() string {
@@ -108,6 +146,21 @@ func (room *storyboardRoom) sessionToken(r *http.Request) string {
 		return ""
 	}
 	return room.sign("csrf", nonce)
+}
+
+func (room *storyboardRoom) sessionActor(r *http.Request) string {
+	cookie, err := r.Cookie(room.cookieName())
+	if err != nil || len(cookie.Value) > 128 {
+		return "peer"
+	}
+	nonce, signature, found := strings.Cut(cookie.Value, ".")
+	if !found || nonce == "" || !hmac.Equal([]byte(signature), []byte(room.sign("session", nonce))) {
+		return "peer"
+	}
+	if len(nonce) > 8 {
+		nonce = nonce[:8]
+	}
+	return "peer-" + strings.ToLower(nonce)
 }
 
 func (room *storyboardRoom) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -152,6 +205,10 @@ func (room *storyboardRoom) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		room.render(w, r, http.StatusOK, action.View{})
 		return
 	}
+	if r.Method == http.MethodGet && r.URL.Path == "/room/crdt" {
+		room.serveCRDT(w, r)
+		return
+	}
 	if r.Method == http.MethodGet && r.URL.Path == roomEvents {
 		room.hub.ServeHTTP(w, r)
 		return
@@ -174,11 +231,44 @@ func (room *storyboardRoom) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.PostForm.Set("view", "board")
-	handler := room.workspace.coreAction(r.URL.Path)
-	if r.URL.Path == "/save" {
-		handler = func(ctx *action.Context) error { return room.workspace.saveShot(ctx, true) }
+	endpoint := r.URL.Path
+	actor := room.sessionActor(r)
+	baseHandler := room.workspace.coreAction(endpoint)
+	if endpoint == "/save" {
+		baseHandler = func(ctx *action.Context) error { return room.workspace.saveShot(ctx, true) }
+	}
+	handler := func(ctx *action.Context) error {
+		if err := baseHandler(ctx); err != nil {
+			return err
+		}
+		room.publishFrom(0, actor, "Collaborator "+strings.TrimPrefix(endpoint, "/"))
+		return nil
 	}
 	serveFormAction(w, r, handler, room.render)
+}
+
+func (room *storyboardRoom) serveCRDT(w http.ResponseWriter, r *http.Request) {
+	if id := r.URL.Query().Get("project"); id != "" && id != room.projectID {
+		http.NotFound(w, r)
+		return
+	}
+	var since uint64
+	if raw := strings.TrimSpace(r.URL.Query().Get("since")); raw != "" {
+		parsed, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil {
+			http.Error(w, "Invalid since sequence", http.StatusBadRequest)
+			return
+		}
+		since = parsed
+	}
+	includeSnapshot := r.URL.Query().Get("snapshot") == "1" || r.URL.Query().Get("snapshot") == "true"
+	summary, err := room.crdt.Summary(since, includeSnapshot)
+	if err != nil {
+		http.Error(w, "CRDT snapshot unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(summary)
 }
 
 func (room *storyboardRoom) join(w http.ResponseWriter, r *http.Request) {

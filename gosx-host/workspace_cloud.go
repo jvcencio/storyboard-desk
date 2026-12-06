@@ -78,7 +78,11 @@ func (w workspacePage) generation() gosx.Node {
 		return cls("div", "error", txt(w.cloudError))
 	}
 	state := w.cloudState
-	content := []any{el("h2", txt("Generate images & silent video")), el("p", txt("Review a production brief, set an allowance, then inspect the exact request before confirming a paid submission. New media arrives unselected.")), el("p", txt(shotText(state, "connection_message")))}
+	pollerNote := "Background video-job polling is off by default (opt-in via STORYBOARD_CLOUD_POLL=1). Manual checks never submit duplicate requests."
+	if diag := w.store.videoPollerDiagnostic(); diag.Enabled {
+		pollerNote = fmt.Sprintf("Background video-job watchdog active (%d polls, %d errors) · checks only confirmed in-flight video jobs with a provider ID.", diag.Polls, diag.Errors)
+	}
+	content := []any{el("h2", txt("Generate images & silent video")), el("p", txt("Review a production brief, set an allowance, then inspect the exact request before confirming a paid submission. New media arrives unselected.")), el("p", txt(shotText(state, "connection_message"))), cls("p", "fine", attrs("data-cloud-poller", "true"), txt(pollerNote))}
 	f := w.controls("/cloud-connect")
 	f = append(f, button("Check OpenRouter connection"))
 	content = append(content, el("form", f...))
