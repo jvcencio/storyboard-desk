@@ -482,7 +482,7 @@ func (w workspacePage) render() gosx.Node {
 		main = append(main, cls("div", "error", attrs("role", "alert"), txt(w.message+". Your submitted values remain below.")))
 	}
 	if w.project == nil {
-		main = append(main, cls("section", "paper welcome", cls("p", "eyebrow", txt("FROM AN IDEA TO A SEQUENCE")), el("h1", txt("A place for your next story.")), el("p", txt("Plan the shots, collect takes and shape the sequence."))))
+		main = append(main, w.welcomeOnboarding())
 	} else {
 		seconds := 0.0
 		for _, s := range w.shots {

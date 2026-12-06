@@ -234,6 +234,16 @@ func (w workspacePage) workbenchShortcutsDrawer() gosx.Node {
 	)
 }
 
+func studioToastRegion() gosx.Node {
+	return el("div", attrs(
+		"id", "studio-toast-region",
+		"class", "studio-toast-region",
+		"role", "status",
+		"aria-live", "polite",
+		"aria-atomic", "false",
+	))
+}
+
 func (w workspacePage) workbenchShell(sidebar, workspace gosx.Node) gosx.Node {
 	splitter := StudioSplitter(StudioSplitterProps{
 		Signal: workbenchSignalSidebar,
@@ -252,5 +262,6 @@ func (w workspacePage) workbenchShell(sidebar, workspace gosx.Node) gosx.Node {
 		sidebar,
 		splitter,
 		workspace,
+		studioToastRegion(),
 	)
 }
