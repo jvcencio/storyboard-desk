@@ -10,7 +10,18 @@ import (
 	"time"
 
 	"github.com/jvcencio/storyboard-desk/gosx-host/internal/clientwire"
+	"m31labs.dev/gosx/client/browser"
 	"m31labs.dev/gosx/hub/socket"
+)
+
+const (
+	roomCloseEnded  = 4100
+	roomReasonEnded = "room-ended"
+	roomCloseFull   = 4290
+	roomReasonFull  = "room-full"
+
+	roomEndedMessage = "This live room has ended. Your local drafts are still on screen."
+	roomFullMessage  = "This live room is full. Wait for a seat or save your notes locally."
 )
 
 func mountRoom(parent context.Context, root js.Value, forms *formState) func() {
@@ -23,12 +34,30 @@ func mountRoom(parent context.Context, root js.Value, forms *formState) func() {
 	if location.Get("protocol").String() == "https:" {
 		scheme = "wss://"
 	}
-	address := scheme + location.Get("host").String() + attr(root, "data-room-events")
+	eventsPath := attr(root, "data-room-events")
+	address := scheme + location.Get("host").String() + eventsPath
 	var current *socket.Socket
 	var timer *time.Timer
 	var connect func(js.Value)
+	terminal := false
 	delay := time.Second
+	enterTerminal := func(state, message string) {
+		terminal = true
+		if timer != nil {
+			timer.Stop()
+			timer = nil
+		}
+		if client := current; client != nil {
+			current = nil
+			client.Dispose()
+		}
+		setText(status, message)
+		root.Call("setAttribute", "data-room-state", state)
+	}
 	retry := func() {
+		if terminal || scope.disposed {
+			return
+		}
 		setText(status, "Reconnecting to room…")
 		root.Call("setAttribute", "data-room-state", "reconnecting")
 		var pending *time.Timer
@@ -41,8 +70,30 @@ func mountRoom(parent context.Context, root js.Value, forms *formState) func() {
 		timer = pending
 		delay = min(2*delay, 8*time.Second)
 	}
+	probeOrRetry := func() {
+		if terminal || scope.disposed {
+			return
+		}
+		go func() {
+			resp, err := browser.Fetch(scope.ctx, browser.FetchRequest{URL: eventsPath})
+			if scope.disposed || terminal {
+				return
+			}
+			if err == nil {
+				switch resp.Status {
+				case 410:
+					enterTerminal("ended", roomEndedMessage)
+					return
+				case 429, 503:
+					enterTerminal("full", roomFullMessage)
+					return
+				}
+			}
+			retry()
+		}()
+	}
 	connect = func(js.Value) {
-		if current != nil || timer != nil || scope.disposed {
+		if terminal || current != nil || timer != nil || scope.disposed {
 			return
 		}
 		var err error
@@ -52,26 +103,46 @@ func mountRoom(parent context.Context, root js.Value, forms *formState) func() {
 					return
 				}
 				update, ok := clientwire.DecodeRoom(message.Text)
-				if !ok || update.Event != "board" {
+				if !ok {
 					return
 				}
-				delay = time.Second
-				text := fmt.Sprintf("%d collaborators online", update.Connected)
-				if update.Connected == 1 {
-					text = "1 collaborator online"
+				switch update.Event {
+				case roomReasonEnded, "ended":
+					enterTerminal("ended", roomEndedMessage)
+					return
+				case roomReasonFull, "full":
+					enterTerminal("full", roomFullMessage)
+					return
+				case "board":
+					delay = time.Second
+					text := fmt.Sprintf("%d collaborators online", update.Connected)
+					if update.Connected == 1 {
+						text = "1 collaborator online"
+					}
+					setText(status, text)
+					root.Call("setAttribute", "data-room-state", "online")
+					board.latest = max(board.latest, update.Revision)
+					board.refresh()
 				}
-				setText(status, text)
-				root.Call("setAttribute", "data-room-state", "online")
-				board.latest = max(board.latest, update.Revision)
-				board.refresh()
 			},
-			Closed: func(socket.CloseEvent) {
+			Closed: func(ev socket.CloseEvent) {
 				current = nil
-				retry()
+				if scope.disposed || terminal {
+					return
+				}
+				if ev.Reason == roomReasonEnded || ev.Code == roomCloseEnded {
+					enterTerminal("ended", roomEndedMessage)
+					return
+				}
+				if ev.Reason == roomReasonFull || ev.Code == roomCloseFull {
+					enterTerminal("full", roomFullMessage)
+					return
+				}
+				probeOrRetry()
 			},
 		})
 		if err != nil {
-			retry()
+			probeOrRetry()
 		}
 	}
 	disconnect := func(js.Value) {

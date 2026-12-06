@@ -172,7 +172,13 @@ func (w workspacePage) sectionCard(s ProjectDocument) gosx.Node {
 				remove = w.controls("/section-edit")
 			}
 			remove = append(remove, hidden("section", sid), hidden("coverage", shotText(e, "id")), hidden("entry", shotText(e, "id")), hidden("operation", "remove"), button("Remove range"))
-			content = append(content, cls("article", "paper take-card", el("h3", txt(shotText(ss, "title")+" · "+shotText(e, "angle"))), c.assetPreview(a), el("form", f...), el("form", move...), el("form", remove...)))
+			cardChildren := []any{el("h3", txt(shotText(ss, "title") + " · " + shotText(e, "angle")))}
+			if rowLabel, binned := sectionRowLabel(w.project, e); binned {
+				cardChildren = append(cardChildren, cls("p", "error", attrs("role", "alert", "data-binned-warning", "true"),
+					txt(fmt.Sprintf("Section %q references binned clip %q. Restore it in Media Library or remove this row before exporting.", shotText(s, "label"), rowLabel))))
+			}
+			cardChildren = append(cardChildren, c.assetPreview(a), el("form", f...), el("form", move...), el("form", remove...))
+			content = append(content, cls("article", "paper take-card", cardChildren...))
 		}
 	}
 	reel := w.controls("/section-reel")

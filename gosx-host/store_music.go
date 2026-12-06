@@ -110,10 +110,12 @@ func prepareCoverage(p ProjectDocument) {
 	}
 	p["music_sections"] = rawValue(sections)
 }
+const maxSectionHistory = 20
+
 func sectionHistory(p ProjectDocument) {
 	history := append(list(p, "section_history"), ProjectDocument{"at": rawValue(stamp()), "before": rawOr(p, "music_sections", []any{})})
-	if len(history) > 50 {
-		history = history[len(history)-50:]
+	if len(history) > maxSectionHistory {
+		history = history[len(history)-maxSectionHistory:]
 	}
 	p["section_history"] = rawValue(history)
 }

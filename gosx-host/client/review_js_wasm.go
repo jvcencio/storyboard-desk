@@ -19,6 +19,10 @@ const (
 	driftResyncMinIntervalMs    = 250.0
 )
 
+// activeReviewPlayer enforces single active playback across pages with
+// multiple [data-review] players (such as Song Sections) so audio never overlaps.
+var activeReviewPlayer *reviewPlayer
+
 type reviewPlayer struct {
 	*eventScope
 	shots                       []js.Value
@@ -147,6 +151,9 @@ func (p *reviewPlayer) Dispose() {
 		return
 	}
 	p.pause()
+	if activeReviewPlayer == p {
+		activeReviewPlayer = nil
+	}
 	p.eventScope.Dispose()
 }
 
@@ -296,6 +303,9 @@ func (p *reviewPlayer) scrubTo(target float64) {
 func (p *reviewPlayer) pause() { p.pauseSources(false) }
 func (p *reviewPlayer) pauseSources(keepSceneAudio bool) {
 	p.playing = false
+	if activeReviewPlayer == p {
+		activeReviewPlayer = nil
+	}
 	p.version++
 	if p.stopFrames != nil {
 		p.stopFrames()
@@ -362,6 +372,10 @@ func (p *reviewPlayer) play() {
 		seek(p.audio, dataNumber(shot, "song-start"))
 		p.syncTimelineUI()
 	}
+	if activeReviewPlayer != nil && activeReviewPlayer != p {
+		activeReviewPlayer.pause()
+	}
+	activeReviewPlayer = p
 	p.playing = true
 	p.button.Call("setAttribute", "aria-pressed", "true")
 	version := p.version

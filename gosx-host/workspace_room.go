@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -22,7 +23,13 @@ import (
 	"m31labs.dev/gosx/hub"
 )
 
-const roomEvents = "/room/events"
+const (
+	roomEvents      = "/room/events"
+	roomCloseEnded  = 4100
+	roomReasonEnded = "room-ended"
+	roomCloseFull   = 4290
+	roomReasonFull  = "room-full"
+)
 
 type storyboardRoom struct {
 	workspace *workspaceHandler
@@ -36,6 +43,7 @@ type storyboardRoom struct {
 
 	mu       sync.Mutex
 	revision int
+	ended    bool
 }
 
 var shareHost = regexp.MustCompile(`^[a-zA-Z0-9.-]+(?::[0-9]{1,5})?$`)
@@ -123,6 +131,46 @@ func (room *storyboardRoom) currentRevision() int {
 	return room.revision
 }
 
+func (room *storyboardRoom) isEnded() bool {
+	if room == nil {
+		return true
+	}
+	room.mu.Lock()
+	defer room.mu.Unlock()
+	return room.ended
+}
+
+// End transitions the room into its terminal ended state, notifies connected
+// WebSocket clients with an explicit close code/reason, and closes the hub.
+func (room *storyboardRoom) End(ctx context.Context) error {
+	if room == nil {
+		return nil
+	}
+	room.mu.Lock()
+	room.ended = true
+	room.mu.Unlock()
+	if room.hub == nil {
+		return nil
+	}
+	for _, client := range room.hub.Presence().List() {
+		room.hub.DisconnectWithCode(client.ID, roomCloseEnded, roomReasonEnded)
+	}
+	return room.hub.Close(ctx)
+}
+
+func (room *storyboardRoom) endedPage(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("X-Room-State", "ended")
+	w.WriteHeader(http.StatusGone)
+	fmt.Fprint(w, "<!doctype html>", gosx.RenderHTML(el("html", attrs("lang", "en"),
+		el("head", el("meta", attrs("charset", "utf-8")), el("meta", attrs("name", "viewport", "content", "width=device-width, initial-scale=1")),
+			el("title", txt("Storyboard room ended")), el("link", attrs("rel", "stylesheet", "href", "/workspace.css"))),
+		el("body", cls("main", "workspace room-workspace",
+			cls("section", "paper", attrs("data-room-state", "ended"),
+				el("h1", txt("Live room ended")),
+				cls("p", "error", attrs("role", "status"), txt("This live room has ended. Your local drafts are still on screen."))))))))
+}
+
 func (room *storyboardRoom) cookieName() string {
 	if room.origin.Scheme == "https" {
 		return "__Host-storyboard_room"
@@ -184,6 +232,15 @@ func (room *storyboardRoom) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write(data)
 		return
 	}
+	if room.isEnded() {
+		w.Header().Set("X-Room-State", "ended")
+		if r.Method == http.MethodGet && r.URL.Path == "/" {
+			room.endedPage(w)
+			return
+		}
+		http.Error(w, roomReasonEnded, http.StatusGone)
+		return
+	}
 	if r.Method == http.MethodPost && r.URL.Path == "/join" {
 		room.join(w, r)
 		return
@@ -210,6 +267,11 @@ func (room *storyboardRoom) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodGet && r.URL.Path == roomEvents {
+		if room.hub.MaxClients > 0 && room.hub.ClientCount() >= room.hub.MaxClients {
+			w.Header().Set("X-Room-State", "full")
+			http.Error(w, roomReasonFull, http.StatusTooManyRequests)
+			return
+		}
 		room.hub.ServeHTTP(w, r)
 		return
 	}

@@ -24,15 +24,75 @@ type sectionEntry struct {
 	path, title, sourceShot string
 }
 
+func sectionRowLabel(p, row ProjectDocument) (string, bool) {
+	sid, aid := shotText(row, "source_shot"), shotText(row, "source_asset")
+	label := sid
+	if aid != "" {
+		label = sid + "/" + aid
+	}
+	if shot, err := findShot(p, sid); err == nil {
+		title := shotText(shot, "title")
+		if title == "" {
+			title = sid
+		}
+		if angle := shotText(row, "angle"); angle != "" {
+			title += " · " + angle
+		}
+		if asset, err := findAsset(shot, aid); err == nil {
+			if take := number(asset, "take"); take > 0 {
+				label = fmt.Sprintf("%s · Take %g", title, take)
+			} else {
+				label = title
+			}
+		} else {
+			label = title
+		}
+	}
+	seen := map[string]bool{}
+	curShot, curAsset := sid, aid
+	for count := 0; count < maxShots; count++ {
+		key := curShot + "/" + curAsset
+		if seen[key] {
+			break
+		}
+		seen[key] = true
+		shot, err := findShot(p, curShot)
+		if err != nil {
+			break
+		}
+		asset, err := findAsset(shot, curAsset)
+		if err != nil {
+			break
+		}
+		if shotText(asset, "binned_at") != "" {
+			return label, true
+		}
+		ref := object(asset, "source_ref")
+		if ref == nil {
+			break
+		}
+		curShot, curAsset = shotText(ref, "shot_id"), shotText(ref, "asset_id")
+	}
+	return label, false
+}
+
 func (s *ProjectStore) sectionEntries(p, section ProjectDocument, rows []ProjectDocument) ([]sectionEntry, error) {
+	sectionLabel := shotText(section, "label")
+	if sectionLabel == "" {
+		sectionLabel = shotText(section, "id")
+	}
 	entries := []sectionEntry{}
 	for _, row := range rows {
+		rowLabel, binned := sectionRowLabel(p, row)
+		if binned {
+			return nil, fmt.Errorf("section %q references binned clip %q; restore it in Media Library or remove this row before exporting", sectionLabel, rowLabel)
+		}
 		ss, a, path, err := s.sectionSource(p, shotText(row, "source_shot"), shotText(row, "source_asset"))
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("section %q (%s): %w", sectionLabel, rowLabel, err)
 		}
 		if hash := shotText(row, "source_sha256"); hash != "" && hash != shotText(a, "sha256") {
-			return nil, fmt.Errorf("a selected source changed; review the footage")
+			return nil, fmt.Errorf("section %q (%s): a selected source changed; review the footage", sectionLabel, rowLabel)
 		}
 		duration, err := sectionRange(a, number(row, "in_seconds"), number(row, "out_seconds"), number(row, "source_duration_seconds"))
 		if err != nil {
