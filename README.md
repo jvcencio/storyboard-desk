@@ -48,47 +48,95 @@ The footage reel may be longer than its song section. That extra material is del
 
 See [the first-session walkthrough](docs/GETTING_STARTED.md) for image/video generation and common questions.
 
-### Frame a shot in 3D
+## Studio workbench, shortcuts & screening-room theme
 
-Select a shot on the storyboard and choose **Edit blocking**. Place the actors in Plan view and set their poses, then choose **Frame actors**. The camera moves to include the posed cast in the project's landscape, square, or portrait frame. It keeps your lens, pan, and tilt. If the cast exceeds the camera's travel, try a wider lens or bring the actors closer together.
+The GoSX workbench adds a resizable project sidebar, a dark screening-room theme, and platform-aware keyboard shortcuts (`Mod` is `Cmd` on macOS and `Ctrl` on Linux/Windows). Layout width, theme choice, and shortcuts drawer state persist in browser `localStorage` under the `storyboard:studio` namespace.
 
-Review the Camera view and adjust the framing before choosing **Save blocking**. **Capture camera poster** saves that view on the board. **Use poster as composition sketch** adds the saved image to the shot's sketch takes.
+- **Resizable sidebar**: Drag the divider between the project sidebar and workspace (180–420 px, default 228 px), or focus the divider and use Arrow keys. Double-click or press `Backspace` to reset.
+- **Screening-room theme**: Toggle dark viewing mode from the topbar button or `Mod+Shift+L`.
+- **Keyboard shortcuts**:
 
-### Make a shot with a Selena shader
+| Shortcut | Action |
+| --- | --- |
+| `Mod+S` | Save the active shot brief, project direction, or 3D blocking scene (works while editing fields) |
+| `Alt+1` – `Alt+6` | Jump to **Storyboard**, **Review sequence**, **Media Library**, **Generate**, **Music & lyrics**, or **Song sections** |
+| `Alt+B` | Open **3D blocking** for the current shot |
+| `Mod+Shift+L` | Toggle the **Screening-room** dark theme |
+| `?` | Toggle the in-app **Studio keyboard shortcuts** drawer |
 
-Under **Edit blocking → Selena shader**, choose **Whole frame** to draw a procedural image, or apply a material to the **Stage floor** or **Actors**. Choose **Insert sunset example**, open a local `.sel` file, or write your own source. **Preview in Camera** opens a live preview that updates as you type. If compilation fails, the editor shows the diagnostic and keeps the last valid image.
+## 3D previs & Selena shaders
 
-Declare `context { time : float }` to animate a material. GoSX Motion supplies the shot time in seconds. In Camera, play forward, reverse, pause, or scrub to a specific moment. The sunset example uses this clock to move the sun.
+Select a shot on the storyboard and choose **Edit blocking** (or press `Alt+B`). Place actors in Plan view, set poses/arms/looks, and choose **Frame actors** to fit the posed cast in the project's landscape, square, or portrait frame while keeping your lens, pan, and tilt. Plan view displays actor floor nameplates (`TextAtlas`) and a front stage slate (`Text3D`) summarizing the active set, lens, camera move, and DOF.
 
-**Save blocking** stores the source with the shot. **Capture camera poster** pauses the playhead and saves that frame to the storyboard. Reopening the shot restores the captured time. **Copy source** lets you reuse the material in another shot. Clearing the source and saving restores the original stage.
+- **Camera moves (End frame)**: Expand **Camera move (End frame)** and enable **Animate camera move over shot duration** (use **Copy start to end** to seed the end keyframe). End-frame position, pan, tilt, and lens drive a 6-axis Scene3D camera timeline bound to GoSX Motion (`shot-motion`). Play forward, reverse, pause, or scrub **Shot time** in Camera view to preview the move. Cinematography terms (dolly, truck, crane, pan, tilt, zoom) are included in generation prompts.
+- **Optical 36 mm DOF & ACES tonemapping**: Expand **Optical 36 mm Depth of Field** and enable **Enable 36 mm DOF + ACES tonemap** to apply full-frame 36 mm blur and ACES filmic tonemapping in Camera view. Adjust focus distance (0.5–50 m) and aperture (`f/1.2`–`f/22`, default `f/2.8`), or click **Auto-focus on selected actor**. Live focus pulls patch post-FX parameters in place without rebuilding the pipeline.
+- **Procedural set presets**: Choose from five stage looks — **Studio Cyc** (default), **Ranch Porch**, **City Street**, **Open Desert**, and **Night Stage** — backed by precompiled Selena PBR floor surfaces ([sets.sel](gosx-host/shaders/sets.sel)) with matched lighting, backdrop, and fog.
+- **Custom Selena shaders**: Under **Edit blocking → Selena shader**, apply a shader to **Whole frame**, **Stage floor**, or **Actors**. Insert the sunset or storyboard-image examples, open a local `.sel` file, or write your own source using `context { time : float }` and `param storyboard : texture2d` texture bindings. Compilation diagnostics appear inline while keeping the last valid image. [Storyboard image shader](gosx-host/shaders/storyboard.sel) · [Sunset shader](gosx-host/shaders/sunset.sel)
+- **Capture & headless PNG preview**: **Save blocking** stores the scene with the shot; **Capture camera poster** saves the current playhead frame to the board, and **Use poster as composition sketch** promotes it to a sketch take. For instant browserless renders (e.g. scripts or CI), request `GET /blocking/headless-preview?project=PROJECT_ID&shot=SHOT_ID` with optional `w`, `h` (64–1280 px) and `t` (seconds along the shot timeline); it returns a deterministic pure-Go CPU rasterized PNG with `X-Headless-Fidelity-OK` and `X-Headless-Diagnostics-Count` headers.
 
-To animate an existing image, choose **Animate a storyboard image**, then select a sketch, keyframe, clip poster, or project reference under **Image textures**. The example fills the frame and slowly pushes in while preserving the image proportions. For a custom shader, declare `param storyboard : texture2d` and sample it inside `surface(geo)` with `sample(storyboard, geo.uv)`. Enter the same parameter name beside the image picker. Choose **Add binding** for each additional texture.
+## 2D sketch pad & spatial beat board
 
-Choose **Use poster as composition sketch** to make the captured frame available for generation. The image request starts with that sketch checked, and local image variation starts with it as the canvas. The sketch records the source images and capture time. You can review and change the inputs before generating.
+- **Sketch pad (`?view=sketch`)**: An offline, cross-platform 2D composition canvas (960×540 for 16:9, 540×960 for 9:16, 720×720 for 1:1) working with mouse, trackpad, or stylus on Windows, macOS, and Linux.
+  - **Tools & palette**: Ink brush (2–24 px), Eraser, Straight line, **Camera move** (blue directional arrow), and **Actor action** (terracotta directional arrow), with five studio swatches, Undo/Redo (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Y`), and toggleable Rule-of-Thirds & Safe-Frame guides (hidden in saved PNGs).
+  - **Onion-skin underlays**: Trace over the shot's 3D blocking poster, selected keyframe, selected sketch, or the previous shot with adjustable opacity (0–100%) and optional bake-in.
+  - **Save as sketch take**: Saves a SHA-256 PNG take (up to 4 MiB) via `POST /sketch/save` and optionally selects it as the shot's active composition sketch (preserving already-approved finished images by default).
+- **Spatial beat board & Oklab color script (`?view=canvas`)**: Visualizes every scene lane, shot card, and visual reference on a zoomable, pannable GoSX `CanvasBoard` (drag to pan, scroll to zoom, plus Zoom in/out, Fit board, Reset view, and an accessible HTML card index below). Automatically samples selected shot takes, blocking posters, and visual references in Oklab color space to render an episode color-script palette (up to 8 swatches) and per-shot sequence color arc.
 
-The last material in the source is used. Return `color` or `vec4` for an image, or return `Surface` with `pbr(...)` for a material that responds to stage lighting. The editor links Selena's procedural, shapes, effects, surface, normals, sky, BRDF and lighting helpers. [Storyboard image shader](gosx-host/shaders/storyboard.sel) · [Sunset shader](gosx-host/shaders/sunset.sel)
+## WAV loudness, waveform & animatic review
 
-## Multiplayer storyboarding
+- **ITU-R BS.1770-4 loudness & SVG waveform timeline**: Attaching a PCM WAV soundtrack (8/16/24/32-bit int or 32-bit float, up to 128 MiB) in **Music & lyrics** computes integrated loudness (`LUFS`), peak (`dBFS`), and 4× oversampled true peak (`dBTP`) in pure Go, alongside a 240-bucket RMS/peak waveform envelope, rhythmic beat/transient markers (up to 64 onsets), and 3-band low/mid/high spectrum energy. **Music & lyrics** renders an interactive-ready SVG waveform HUD overlaid with song section bands, amber beat ticks, and dashed coral cue markers. The cached analysis is also available as JSON at `GET /music/waveform?project=PROJECT_ID`.
+- **Scrubbable 24fps animatic review (`?view=review`)**: Review the selected sequence with a scrubbable timeline slider, `MM:SS.FF` 24fps timecode, playback speed controls (`0.5x`, `1x`, `1.5x`), Previous/Play-Pause/Next transport, and per-shot jump markers. Shots without a selected media take automatically fall back to their current 3D blocking study poster; true gaps stop playback cleanly without stretching source clips, while muted video clips play against the original PCM WAV song.
 
-Open an existing project in the local editor and copy the `project` ID from its address. Close the editor to release the data directory, then start a room for that project.
+## Live rooms, hosted multi-collaborator site & Google OAuth
+
+### In-app live rooms (single project, loopback)
+
+Start an invite-only collaborative board directly from any project's **Live Room · Offline** card without closing Storyboard Desk (`POST /room/start` / `POST /room/stop`, up to 4 concurrent rooms; port `0` chooses an automatic loopback port). Host saves and collaborator edits stay mirrored in a GoSX CRDT document (`GET /room/crdt`, supporting incremental `?since=` history and `?snapshot=1`) and broadcast live over WebSocket (`/room/events`).
+
+You can also run a standalone single-project room from the CLI (close the local editor first to release the data directory):
 
 ```sh
 ./build/gosx/storyboard-desk-go -data-dir /absolute/path/to/projects -share-project PROJECT_ID -port 4493
 ```
 
-Open the printed room address in a browser and enter the printed room code. Collaborators can edit shot briefs, insert shots and reorder the board. Saved changes appear on the board automatically, with keyboard focus and active shot briefs preserved. If a teammate updates the shot you are working on, **Review latest shot** opens the saved version and asks before discarding unsaved edits. **Reload board** is also available.
+For remote collaborators over SSH, forward the loopback port (`ssh -N -L 127.0.0.1:4493:127.0.0.1:4493 user@host`). Behind a private HTTPS reverse proxy, add `-share-origin https://board.example.com`, preserve the public `Host` header, and forward WebSocket upgrades at `/room/events`.
 
-Changes to different shots can save in parallel. If two people change the same shot, the later save keeps its draft on screen for manual reconciliation. The desktop shot inspector stays beside the board; **Shot brief** jumps to it on a narrow screen.
+### Hosted multi-collaborator site & GoSX Google OAuth
 
-For remote collaborators with SSH access, forward the room port and open the same loopback address on each machine.
+To serve all projects in one authenticated multi-collaborator site with role-based access (`owner`, `editor`, `viewer`), encrypted GoSX sessions, live collaborator presence (`/hosted/events`), rate limiting, and MCP access, start with `-hosted`:
 
 ```sh
-ssh -N -L 127.0.0.1:4493:127.0.0.1:4493 user@host
+./build/gosx/storyboard-desk-go \
+  -hosted \
+  -data-dir /absolute/path/to/projects \
+  -host-addr 127.0.0.1:4492 \
+  -public-origin https://studio.example.com
 ```
 
-For browser access through an existing private HTTPS proxy, add `-share-origin https://board.example.com` and route that origin to `127.0.0.1:4493` on the host. Preserve the public `Host` header and forward the WebSocket upgrade at `/room/events`. Share the printed address and room code with collaborators who should have edit access. Stop the room with Ctrl+C to end the session. Restarting creates a new code and invalidates the previous browser sessions.
+- `-host-addr` sets the listen address (default `127.0.0.1:4492`). Non-loopback listen addresses require `-public-origin` with an `https://` origin.
+- `-session-secret` (or `STORYBOARD_SESSION_SECRET`, minimum 16 bytes) sets a persistent session signing/encryption key; if omitted, an ephemeral secret is generated per run.
+- **Invite-code sign-in (`/join`)**: Owner, editor, and viewer invite codes can be configured via `STORYBOARD_HOST_TOKEN`, `STORYBOARD_EDITOR_INVITE`, and `STORYBOARD_VIEWER_INVITE` (or auto-generated and printed on startup).
+- **GoSX Google OAuth (`/auth/google`, `/auth/google/callback`)**: When `STORYBOARD_GOOGLE_CLIENT_ID` and `STORYBOARD_GOOGLE_CLIENT_SECRET` (or `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`) are set, `/join` displays **Sign in with Google** using GoSX's built-in Google OIDC + PKCE flow. Access is fail-closed unless an email matches one of the configured allowlists/policies:
 
-The room shares one board and its selected preview images. Media management, generation, downloads and project settings are available in the local editor. The saved board uses the existing project format.
+| Environment variable | Purpose |
+| --- | --- |
+| `STORYBOARD_GOOGLE_CLIENT_ID` / `STORYBOARD_GOOGLE_CLIENT_SECRET` | Google OAuth client credentials (enables Sign in with Google on `/join`) |
+| `STORYBOARD_GOOGLE_REDIRECT_URL` | Optional explicit OAuth callback URL (defaults to `<public-origin>/auth/google/callback`) |
+| `STORYBOARD_GOOGLE_OWNERS` | Comma-separated verified Google emails granted `owner` role |
+| `STORYBOARD_GOOGLE_EDITORS` | Comma-separated verified Google emails granted `editor` role |
+| `STORYBOARD_GOOGLE_VIEWERS` | Comma-separated verified Google emails granted `viewer` role |
+| `STORYBOARD_GOOGLE_DOMAINS` | Comma-separated allowed email domains (assigned `STORYBOARD_GOOGLE_DEFAULT_ROLE` or `editor`) |
+| `STORYBOARD_GOOGLE_DEFAULT_ROLE` | Fallback role (`editor` or `viewer`) for allowed domains or open studio sign-in |
+| `STORYBOARD_MCP_TOKEN` | Bearer token for remote `POST /mcp` and `GET /api/webmcp/tools` clients (auto-generated if unset) |
+
+## WebMCP & MCP integration
+
+Storyboard Desk exposes a structured tool interface for both WebMCP-capable browsers and external MCP clients:
+
+- **Browser WebMCP bridge (`navigator.modelContext`)**: The Go-WASM workspace client detects `navigator.modelContext` (`registerTool` or `provideContext`), fetches `GET /api/webmcp/tools`, and registers Storyboard Desk's structured tools automatically (becoming a clean no-op in browsers without WebMCP). Forms also publish declarative `toolname` and `tooldescription` attributes.
+- **JSON-RPC 2.0 MCP endpoint (`POST /mcp`)**: Implements MCP (`2025-03-26`) `initialize`, `tools/list`, `tools/call`, and `resources/list` / `resources/read`. Local mode enforces loopback `Origin` and `X-Storyboard-CSRF`; hosted mode accepts either an authenticated browser session + CSRF token or `Authorization: Bearer <STORYBOARD_MCP_TOKEN>`.
+- **Available tools**: Read-only queries (`storyboard_list_projects`, `storyboard_get_project`, `storyboard_list_shots`, `storyboard_get_shot`, `storyboard_get_blocking`, `storyboard_get_handoff`) and optimistic-revision editing tools (`storyboard_create_project` [owner], `storyboard_update_shot`, `storyboard_insert_shot`, `storyboard_move_shot`, `storyboard_update_blocking`, `storyboard_frame_actors`).
+- **Strict money-safety guarantee**: Paid cloud generation, OpenRouter submission, billing, and allowance endpoints are **intentionally excluded** from both `GET /api/webmcp/tools` and `POST /mcp`. Automated browsers and MCP agents can plan, inspect, and stage shots, but can never initiate paid cloud generation or spend API credits.
 
 ## Optional Google image and Veo generation
 
@@ -125,7 +173,7 @@ To use another folder, copy `settings.example.json` to **settings.local.json** a
 | FFmpeg / ffprobe executables | `STORYBOARD_FFMPEG` / `STORYBOARD_FFPROBE` |
 | Media backend (`auto`, `ffmpeg`, `native`) | `STORYBOARD_MEDIA_BACKEND` |
 
-An unavailable configured `/Volumes/...` drive is never replaced with a newly created empty drive folder. The server binds to loopback and requires same-origin checks plus a per-run token for mutations. It is a local workspace, not an Internet-facing multi-user server.
+An unavailable configured `/Volumes/...` drive is never replaced with a newly created empty drive folder. In local mode, the server binds to loopback and requires same-origin checks plus a per-run token for mutations; for multi-user remote access, use `-hosted` behind HTTPS with `-public-origin` and GoSX sessions/Google OAuth.
 
 **Draw locally** is an optional advanced layout-sketch route. It is a Mac integration that requires Draw Things CLI, the configured local model and Mini Meter memory checks. It is not required for cloud generation or the imported-footage workflow. A local rough sketch is not a qualified character-identity render.
 
