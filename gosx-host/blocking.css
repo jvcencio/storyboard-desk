@@ -58,6 +58,10 @@
 .blocking-previs .blocking-check input { width: 16px; height: 16px; margin: 0; }
 .blocking-previs .previs-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 .blocking-previs .previs-actions button { font-size: 12px; padding: 6px 10px; }
+.blocking-prop-quickbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
+.blocking-prop-quickbar button { font-size: 11px; padding: 5px 9px; }
+.blocking-props .blocking-prop { border-top: 1px dashed #d4d6c9; padding-top: 10px; margin-bottom: 14px; }
+.blocking-prop-select { color: #564a3e; }
 .blocking-motion input { width: 100%; accent-color: #35483d; }
 .blocking-motion label, .blocking-motion span { font-size: 13px; font-variant-numeric: tabular-nums; }
 .blocking-motion .shader-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }

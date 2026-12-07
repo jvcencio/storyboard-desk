@@ -246,9 +246,9 @@ func (ui *blockingClient) copyCameraStartToEnd() {
 
 func (ui *blockingClient) autofocusSelectedActor() {
 	checked := query(ui.root, `input[name="selected_actor"]:checked`)
-	index := 0
+	selVal := "0"
 	if checked.Truthy() {
-		index, _ = strconv.Atoi(checked.Get("value").String())
+		selVal = checked.Get("value").String()
 	}
 	readFloat := func(name string) float64 {
 		f := ui.field(name)
@@ -258,14 +258,23 @@ func (ui *blockingClient) autofocusSelectedActor() {
 		n, _ := strconv.ParseFloat(f.Get("value").String(), 64)
 		return n
 	}
-	ax := readFloat(fmt.Sprintf("actor.%d.x", index))
-	az := readFloat(fmt.Sprintf("actor.%d.z", index))
-	ah := readFloat(fmt.Sprintf("actor.%d.height", index))
-	if ah <= 0 {
-		ah = 1.75
+	var ax, ay, az float64
+	if propIdx, ok := strings.CutPrefix(selVal, "prop."); ok {
+		ax = readFloat("prop." + propIdx + ".x")
+		az = readFloat("prop." + propIdx + ".z")
+		ay = 0.9 * math.Max(0.4, readFloat("prop."+propIdx+".scale"))
+	} else {
+		index, _ := strconv.Atoi(selVal)
+		ax = readFloat(fmt.Sprintf("actor.%d.x", index))
+		az = readFloat(fmt.Sprintf("actor.%d.z", index))
+		ah := readFloat(fmt.Sprintf("actor.%d.height", index))
+		if ah <= 0 {
+			ah = 1.75
+		}
+		ay = ah * 0.75
 	}
 	cx, cy, cz := readFloat("camera.x"), readFloat("camera.y"), readFloat("camera.z")
-	dist := math.Sqrt((ax-cx)*(ax-cx) + (ah*0.75-cy)*(ah*0.75-cy) + (az-cz)*(az-cz))
+	dist := math.Sqrt((ax-cx)*(ax-cx) + (ay-cy)*(ay-cy) + (az-cz)*(az-cz))
 	if !finite(dist) {
 		dist = 7
 	}
@@ -437,7 +446,11 @@ func (ui *blockingClient) place(e js.Value, selectNearest bool) {
 	if !finite(x) || !finite(z) {
 		return // the canvas has no size yet
 	}
-	index, _ := strconv.Atoi(query(ui.root, `input[name="selected_actor"]:checked`).Get("value").String())
+	selected := query(ui.root, `input[name="selected_actor"]:checked`)
+	selVal := "0"
+	if selected.Truthy() {
+		selVal = selected.Get("value").String()
+	}
 	if selectNearest {
 		count, _ := strconv.Atoi(ui.field("actor_count").Get("value").String())
 		for i := 0; i < count; i++ {
@@ -448,9 +461,29 @@ func (ui *blockingClient) place(e js.Value, selectNearest bool) {
 				return
 			}
 		}
+		if pf := ui.field("prop_count"); pf.Truthy() {
+			propCount, _ := strconv.Atoi(pf.Get("value").String())
+			for i := 0; i < propCount; i++ {
+				px, _ := strconv.ParseFloat(ui.field(fmt.Sprintf("prop.%d.x", i)).Get("value").String(), 64)
+				pz, _ := strconv.ParseFloat(ui.field(fmt.Sprintf("prop.%d.z", i)).Get("value").String(), 64)
+				if math.Hypot(px-x, pz-z) < .7 {
+					if radio := query(ui.root, fmt.Sprintf(`input[name="selected_actor"][value="prop.%d"]`, i)); radio.Truthy() {
+						radio.Set("checked", true)
+						return
+					}
+				}
+			}
+		}
+	}
+	fieldPrefix := fmt.Sprintf("actor.%s.", selVal)
+	if propIdx, ok := strings.CutPrefix(selVal, "prop."); ok {
+		fieldPrefix = "prop." + propIdx + "."
 	}
 	for name, n := range map[string]float64{"x": math.Max(-8, math.Min(8, x)), "z": math.Max(-5, math.Min(5, z))} {
-		field := ui.field(fmt.Sprintf("actor.%d.%s", index, name))
+		field := ui.field(fieldPrefix + name)
+		if !field.Truthy() {
+			continue
+		}
 		field.Set("value", strconv.FormatFloat(math.Round(n*100)/100, 'f', 2, 64))
 		field.Call("dispatchEvent", js.Global().Get("Event").New("input", map[string]any{"bubbles": true}))
 	}

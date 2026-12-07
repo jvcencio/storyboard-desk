@@ -788,6 +788,23 @@ func (s *webmcpServer) tools() []gosxwebmcp.Tool[webmcpCaller] {
 							},
 						},
 					},
+					"props": map[string]any{
+						"type":     "array",
+						"maxItems": blockingMaxProps,
+						"items": map[string]any{
+							"type": "object",
+							"properties": map[string]any{
+								"id":     map[string]any{"type": "string"},
+								"name":   map[string]any{"type": "string"},
+								"kind":   map[string]any{"type": "string", "enum": []string{"table", "chair", "desk", "crate", "doorway", "car", "lamp", "pillar"}},
+								"x":      map[string]any{"type": "number"},
+								"z":      map[string]any{"type": "number"},
+								"yaw":    map[string]any{"type": "number"},
+								"scale":  map[string]any{"type": "number"},
+								"colour": map[string]any{"type": "string"},
+							},
+						},
+					},
 				},
 				"required":             []string{"project_id", "shot_id", "revision"},
 				"additionalProperties": false,
@@ -803,6 +820,7 @@ func (s *webmcpServer) tools() []gosxwebmcp.Tool[webmcpCaller] {
 					Light        *string         `json:"light"`
 					Camera       *blockingCamera `json:"camera"`
 					Actors       []blockingActor `json:"actors"`
+					Props        []blockingProp  `json:"props"`
 				}
 				if err := json.Unmarshal(rawArgs, &args); err != nil {
 					return nil, mapWebMCPError(err)
@@ -835,6 +853,9 @@ func (s *webmcpServer) tools() []gosxwebmcp.Tool[webmcpCaller] {
 				}
 				if args.Actors != nil {
 					spec.Actors = args.Actors
+				}
+				if args.Props != nil {
+					spec.Props = args.Props
 				}
 				if args.Camera != nil {
 					spec.Camera = *args.Camera

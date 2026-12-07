@@ -204,6 +204,9 @@ func (s *ProjectStore) useBlockingEndPoster(id, sid, base string) (ProjectDocume
 	if setEnv := blockingSetPhrase(spec); setEnv != "" {
 		study["set_environment"] = rawValue(setEnv)
 	}
+	if propDocs := blockingPropStudyDocs(spec.Props); len(propDocs) > 0 {
+		study["props"] = rawValue(propDocs)
+	}
 	if camMove := blockingCameraMovePhrase(spec); camMove != "" {
 		study["camera_move"] = rawValue(camMove)
 	}

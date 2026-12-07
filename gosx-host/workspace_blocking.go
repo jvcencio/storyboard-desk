@@ -169,6 +169,22 @@ func applyBlockingOp(spec blockingScene, op string) (blockingScene, string, erro
 		spec, err := removeBlockingActor(spec, n)
 		return spec, "Actor removed", err
 	}
+	if op == "add-prop" {
+		spec, err := addBlockingProp(spec, "table")
+		return spec, "Stage prop added", err
+	}
+	if kind, ok := strings.CutPrefix(op, "add-prop."); ok {
+		spec, err := addBlockingProp(spec, kind)
+		return spec, "Stage prop added", err
+	}
+	if index, ok := strings.CutPrefix(op, "remove-prop."); ok {
+		n, err := strconv.Atoi(index)
+		if err != nil {
+			return spec, "", fmt.Errorf("Choose a stage prop in this scene to remove")
+		}
+		spec, err := removeBlockingProp(spec, n)
+		return spec, "Stage prop removed", err
+	}
 	return spec, "", fmt.Errorf("Unknown blocking action")
 }
 
@@ -240,6 +256,9 @@ func (s *ProjectStore) useBlockingPoster(id, sid, base string) (ProjectDocument,
 	}
 	if dofNote := blockingDOFPhrase(spec); dofNote != "" {
 		study["dof"] = rawValue(dofNote)
+	}
+	if propDocs := blockingPropStudyDocs(spec.Props); len(propDocs) > 0 {
+		study["props"] = rawValue(propDocs)
 	}
 	if spec.Shader.active() {
 		study["shader_target"] = rawValue(spec.Shader.Target)
@@ -399,10 +418,14 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 	stage := renderer.RenderEngine(config, el("p", txt("Preparing the blocking preview…")))
 	form := w.form("/blocking/save")
 	fields := blockingFields(spec)
-	controls := append(form.controls(), hidden("blocking_base", form.value("blocking_base", blockingVersion(w.shot, shotText(w.project, "aspect")))), hidden("actor_count", form.value("actor_count", fields["actor_count"])), button("Save blocking"))
+	controls := append(form.controls(),
+		hidden("blocking_base", form.value("blocking_base", blockingVersion(w.shot, shotText(w.project, "aspect")))),
+		hidden("actor_count", form.value("actor_count", fields["actor_count"])),
+		hidden("prop_count", form.value("prop_count", fields["prop_count"])),
+		button("Save blocking"))
 	controls = append(controls, shaderEditor(form, fields, projectImages(w.project, shotText(w.shot, "id"))))
 	actors := []any{}
-	selection := []any{el("legend", txt("Place an actor"))}
+	selection := []any{el("legend", txt("Place on stage"))}
 	for i, actor := range spec.Actors {
 		prefix := fmt.Sprintf("actor.%d.", i)
 		selected := attrs()
@@ -427,6 +450,11 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 	if len(spec.Actors) < blockingMaxActors {
 		actors = append(actors, cls("p", "blocking-add", el("button", attrs("type", "submit", "name", "op", "value", "add-actor", "class", "button secondary"), txt("Add actor"))))
 	}
+	for i, prop := range spec.Props {
+		selection = append(selection, cls("label", "blocking-actor-select blocking-prop-select",
+			el("input", attrs("type", "radio", "name", "selected_actor", "value", fmt.Sprintf("prop.%d", i))),
+			txt(prop.Name+" ("+blockingPropKindLabel(prop.Kind)+")")))
+	}
 	camera := []any{el("legend", txt("Camera · 36 mm sensor"))}
 	for _, field := range [][2]string{{"x", "Across · m"}, {"y", "Height · m"}, {"z", "Distance · m"}, {"pan", "Pan · °"}, {"tilt", "Tilt · °"}, {"lens", "Lens · mm"}} {
 		camera = append(camera, blockingField(form, field[1], "camera."+field[0], fields["camera."+field[0]], "number"))
@@ -434,7 +462,7 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 	camera = append(camera, blockingSelect(form, "Key light", "light", fields["light"], blockingLights))
 	camera = append(camera, blockingSelect(form, "Set preset", "set_preset", fields["set_preset"], blockingSetPresets))
 	camera = append(camera, blockingSelect(form, "Sky atmosphere", "sky_preset", fields["sky_preset"], blockingSkyPresets))
-	controls = append(controls, fragment(actors...), cls("fieldset", "blocking-camera", fragment(camera...)),
+	controls = append(controls, fragment(actors...), stagePropsEditor(form, fields, spec.Props), cls("fieldset", "blocking-camera", fragment(camera...)),
 		cameraMoveEditor(form, fields), dofEditor(form, fields))
 	sketch := w.form("/blocking/sketch")
 	endSketch := w.form("/blocking/end-sketch")

@@ -266,6 +266,7 @@ func blockingRender(spec blockingScene, aspect, view string, images storyboardIm
 			OverlayOrder:  actorMarkOrder,
 			Material:      scene.StandardMaterial{Color: actor.Colour, Roughness: 1, Emissive: 0.5}})
 	}
+	nodes = append(nodes, blockingPropNodes(spec, materials.clay, guideOverlay, actorMarkOrder)...)
 
 	if atlas, badgeNodes := blockingActorBadgeAtlas(spec, view); len(badgeNodes) > 0 {
 		props.TextAtlases = []scene.TextAtlas{atlas}

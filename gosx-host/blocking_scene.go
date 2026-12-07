@@ -54,6 +54,7 @@ type blockingScene struct {
 	Version  int             `json:"version"`
 	Material string          `json:"material"`
 	Actors   []blockingActor `json:"actors"`
+	Props    []blockingProp  `json:"props,omitempty"`
 	Camera   blockingCamera  `json:"camera"`
 	// Light names an option of blockingLights; the default is stored as "".
 	Light     string          `json:"light,omitempty"`
@@ -96,8 +97,26 @@ func readBlockingScene(shot ProjectDocument) (blockingScene, error) {
 }
 
 func blockingFields(spec blockingScene) map[string]string {
-	fields := map[string]string{"actor_count": strconv.Itoa(len(spec.Actors))}
+	fields := map[string]string{
+		"actor_count": strconv.Itoa(len(spec.Actors)),
+		"prop_count":  strconv.Itoa(len(spec.Props)),
+	}
 	put := func(name string, n float64) { fields[name] = strconv.FormatFloat(n, 'f', -1, 64) }
+	for i, prop := range spec.Props {
+		prefix := fmt.Sprintf("prop.%d.", i)
+		fields[prefix+"id"] = prop.ID
+		fields[prefix+"name"] = prop.Name
+		fields[prefix+"kind"] = blockingChoiceKey(blockingPropKinds, prop.Kind)
+		fields[prefix+"colour"] = prop.Colour
+		put(prefix+"x", prop.X)
+		put(prefix+"z", prop.Z)
+		put(prefix+"yaw", prop.Yaw)
+		scale := prop.Scale
+		if scale == 0 {
+			scale = 1.0
+		}
+		put(prefix+"scale", scale)
+	}
 	for i, actor := range spec.Actors {
 		prefix := fmt.Sprintf("actor.%d.", i)
 		fields[prefix+"id"], fields[prefix+"name"], fields[prefix+"colour"] = actor.ID, actor.Name, actor.Colour
@@ -222,6 +241,41 @@ func decodeBlockingFields(values map[string]string) (blockingScene, map[string]s
 			actor.MoveTo = &move
 		}
 		spec.Actors = append(spec.Actors, actor)
+	}
+	if rawPropCount := strings.TrimSpace(values["prop_count"]); rawPropCount != "" {
+		propCount, perr := strconv.Atoi(rawPropCount)
+		if perr != nil || propCount < 0 || propCount > blockingMaxProps {
+			fields["prop_count"] = fmt.Sprintf("A blocking scene supports 0–%d stage props.", blockingMaxProps)
+		} else if propCount > 0 {
+			propIDs := map[string]bool{}
+			for i := 0; i < propCount; i++ {
+				prefix := fmt.Sprintf("prop.%d.", i)
+				prop := blockingProp{
+					ID:     values[prefix+"id"],
+					Name:   values[prefix+"name"],
+					Kind:   blockingChoiceKey(blockingPropKinds, values[prefix+"kind"]),
+					Colour: values[prefix+"colour"],
+				}
+				if !blockingID.MatchString(prop.ID) || propIDs[prop.ID] {
+					fields[prefix+"id"] = "Stage prop identities must be valid and unique."
+				}
+				propIDs[prop.ID] = true
+				if len(strings.TrimSpace(prop.Name)) == 0 || len(prop.Name) > 80 {
+					fields[prefix+"name"] = "Name the stage prop using up to 80 characters."
+				}
+				if rawKind := strings.TrimSpace(values[prefix+"kind"]); rawKind != "" && blockingChoiceKey(blockingPropKinds, rawKind) != rawKind {
+					fields[prefix+"kind"] = "Choose one of the listed prop types."
+				}
+				if !blockingColour.MatchString(prop.Colour) {
+					fields[prefix+"colour"] = "Choose a stage prop colour."
+				}
+				prop.X = num(prefix+"x", -8, 8)
+				prop.Z = num(prefix+"z", -5, 5)
+				prop.Yaw = num(prefix+"yaw", -180, 180)
+				prop.Scale = num(prefix+"scale", blockingPropMinScale, blockingPropMaxScale)
+				spec.Props = append(spec.Props, prop)
+			}
+		}
 	}
 	spec.Light = choice("light", blockingLights)
 	spec.SetPreset = choice("set_preset", blockingSetPresets)
@@ -379,6 +433,25 @@ func mergeBlockingScene(old json.RawMessage, spec blockingScene) json.RawMessage
 	}
 	previous["version"], previous["material"] = known["version"], known["material"]
 	previous["actors"], previous["camera"] = rawValue(actors), rawValue(camera)
+	if len(spec.Props) > 0 {
+		props := []ProjectDocument{}
+		for _, prop := range list(known, "props") {
+			merged := ProjectDocument{}
+			for _, prior := range list(previous, "props") {
+				if shotText(prior, "id") == shotText(prop, "id") {
+					merged = prior
+					break
+				}
+			}
+			for key, value := range prop {
+				merged[key] = value
+			}
+			props = append(props, merged)
+		}
+		previous["props"] = rawValue(props)
+	} else {
+		delete(previous, "props")
+	}
 	return rawValue(previous)
 }
 
@@ -601,6 +674,21 @@ func blockingLegend(shot ProjectDocument) string {
 		}
 		if dofNote := shotText(study, "dof"); dofNote != "" {
 			legend += " " + dofNote
+		}
+		if propDocs := list(study, "props"); len(propDocs) > 0 {
+			propParts := make([]string, 0, len(propDocs))
+			for _, pdoc := range propDocs {
+				phrase := shotText(pdoc, "kind_phrase")
+				if phrase == "" {
+					phrase = blockingPropKindPhrase(shotText(pdoc, "kind"))
+				}
+				col := shotText(pdoc, "colour_name")
+				if col == "" {
+					col = colourName(shotText(pdoc, "colour"))
+				}
+				propParts = append(propParts, fmt.Sprintf("the %s %s is %s", col, phrase, shotText(pdoc, "name")))
+			}
+			legend += " Stage props in the frame: " + strings.Join(propParts, "; ") + ". Keep their placement, scale, and orientation."
 		}
 		if textureGuide != "" {
 			legend += " " + textureGuide
