@@ -741,5 +741,32 @@ func TestStudioContractAllAdvertisedRuntimeScriptsServe200(t *testing.T) {
 				t.Fatalf("hosted GET %s Content-Encoding = %q, want br", src, hRec.Header().Get("Content-Encoding"))
 			}
 		}
+		if view == "blocking" {
+			for _, attrName := range []string{
+				"data-gosx-scene3d-command-url",
+				"data-gosx-scene3d-selena-lighting-url",
+				"data-gosx-scene3d-webgpu-url",
+				"data-gosx-scene3d-webgl-url",
+				"data-gosx-scene3d-html-surface-url",
+				"data-gosx-scene3d-overlay-dom-url",
+				"data-gosx-scene3d-dom-regions-url",
+				"data-gosx-scene3d-control-forms-url",
+			} {
+				re := regexp.MustCompile(attrName + `="([^"]+)"`)
+				m := re.FindStringSubmatch(htmlBody)
+				if len(m) != 2 {
+					t.Fatalf("view=blocking missing Scene3D chunk attr %s", attrName)
+				}
+				chunkURL := m[1]
+				if !strings.HasPrefix(chunkURL, "/client/assets/runtime/") {
+					t.Fatalf("view=blocking %s = %q, must be bundled under /client/assets/runtime/", attrName, chunkURL)
+				}
+				cRec := httptest.NewRecorder()
+				f.handler.ServeHTTP(cRec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:4492"+chunkURL, nil))
+				if cRec.Code != http.StatusOK {
+					t.Fatalf("GET %s (%s) = %d, want 200", chunkURL, attrName, cRec.Code)
+				}
+			}
+		}
 	}
 }

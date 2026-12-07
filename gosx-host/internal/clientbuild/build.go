@@ -31,6 +31,15 @@ var studioRuntimeChunks = []string{
 	"bootstrap-feature-scene3d-selena-lighting",
 	"bootstrap-feature-scene3d-data-texture",
 	"bootstrap-feature-scene3d-ribbon",
+	"bootstrap-feature-scene3d-text-atlas",
+	"bootstrap-feature-scene3d-html-surface",
+	"bootstrap-feature-scene3d-overlay-dom",
+	"bootstrap-feature-scene3d-dom-regions",
+	"bootstrap-feature-scene3d-control-forms",
+	"bootstrap-feature-scene3d-postfx-webgpu",
+	"bootstrap-feature-scene3d-postfx-webgl",
+	"bootstrap-feature-scene3d-depthfx",
+	"bootstrap-feature-scene3d-timeline",
 }
 
 func Build(module string) error {
@@ -226,5 +235,10 @@ func editorRuntimeAssets(m *buildmanifest.Manifest) []*buildmanifest.HashedAsset
 		&m.Runtime.BootstrapFeatureScene3DWebGPU,
 		&m.Runtime.BootstrapFeatureScene3DSelenaLighting,
 		&m.Runtime.BootstrapFeatureScene3DDataTexture,
+		&m.Runtime.BootstrapFeatureScene3DTextAtlas,
+		&m.Runtime.BootstrapFeatureScene3DPostFXWebGPU,
+		&m.Runtime.BootstrapFeatureScene3DPostFXWebGL,
+		&m.Runtime.BootstrapFeatureScene3DDepthFX,
+		&m.Runtime.BootstrapFeatureScene3DTimeline,
 	}
 }

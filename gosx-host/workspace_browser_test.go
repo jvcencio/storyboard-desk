@@ -376,6 +376,12 @@ func TestWorkspaceGoClientFormsFilesAndNativeSaving(t *testing.T) {
 	if documentRevision(p) != 2 || shotText(list(p, "shots")[0], "title") != title {
 		t.Fatal("Go client did not submit the shot form")
 	}
+	if _, err = chromedp.RunResponse(ctx, chromedp.Click(`a[href*="view=exports"]`, chromedp.ByQuery)); err != nil {
+		t.Fatal(err)
+	}
+	if err = chromedp.Run(ctx, browserReady()); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = chromedp.RunResponse(ctx, chromedp.Click(`a[href*="view=handoff"]`, chromedp.ByQuery)); err != nil {
 		t.Fatal(err)
 	}
@@ -600,7 +606,7 @@ func TestWorkspaceGoClientReviewAndCloudControls(t *testing.T) {
 	})()`, &disposed)); err != nil || !disposed {
 		t.Fatalf("GoSX handle did not dispose the active review: %v", err)
 	}
-	if err = chromedp.Run(ctx, chromedp.Click(`a[href*="view=generate"]`, chromedp.ByQuery), browserReady(), chromedp.WaitReady("[data-cloud-form]", chromedp.ByQuery)); err != nil {
+	if err = chromedp.Run(ctx, chromedp.Click(`a[href*="view=library"]`, chromedp.ByQuery), browserReady(), chromedp.Click(`a[href*="view=generate"]`, chromedp.ByQuery), browserReady(), chromedp.WaitReady("[data-cloud-form]", chromedp.ByQuery)); err != nil {
 		t.Fatal(err)
 	}
 	var originalPrompt, prompt, model string
