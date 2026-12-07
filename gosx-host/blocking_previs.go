@@ -28,12 +28,26 @@ func (d *blockingDOF) active() bool {
 }
 
 const (
-	blockingDOFMinDistance = 0.5
-	blockingDOFMaxDistance = 50.0
-	blockingDOFMinFStop    = 1.2
-	blockingDOFMaxFStop    = 22.0
-	blockingDOFDefaultStop = 2.8
+	blockingDOFMinDistance     = 0.5
+	blockingDOFMaxDistance     = 50.0
+	blockingDOFMinFStop        = 1.2
+	blockingDOFMaxFStop        = 22.0
+	blockingDOFDefaultStop     = 2.8
+	blockingRibbonPointSamples = 8
+	blockingCameraAccentColour = "#ad633b"
 )
+
+// blockingSkyPresets lists the atmospheric sky and horizon-tint options.
+// The default ("auto") matches the active set preset and is stored as "" so
+// default blocking scenes remain byte-identical in saved JSON.
+var blockingSkyPresets = []blockingChoice{
+	{"auto", "Match set preset", ""},
+	{"studio", "Studio Neutral", ""},
+	{"golden", "Golden Sunset", "Golden-hour sunset sky with warm amber horizon glow."},
+	{"overcast", "Overcast Daylight", "Soft overcast daylight sky with diffused horizon."},
+	{"dusk", "Blue Hour Dusk", "Deep twilight sky with warm dusk horizon tint."},
+	{"night", "Night Exterior", "Clear starry night sky with cool moonlight."},
+}
 
 // blockingSetPresets lists the stage environment looks. The default ("studio")
 // is stored as "" so legacy blocking scenes keep identical bytes.
@@ -200,6 +214,150 @@ func blockingSetFloorMaterial(preset string) (scene.Material, error) {
 		return nil, cache.err
 	}
 	return cache.materials[key], nil
+}
+
+// blockingSkyFor builds the Scene3D physical sky and horizon tint matching the
+// shot's sky preset (or active exterior set preset when sky_preset is "auto"),
+// aligned to the key light's horizontal azimuth so shadows match the warm side
+// of the horizon. Studio Neutral ("studio" set with "auto" sky, or explicit
+// "studio" sky) returns nil so default scenes keep a flat cyclorama backdrop.
+func blockingSkyFor(spec blockingScene, toLight point3) *scene.Sky {
+	skyKey := blockingChoiceKey(blockingSkyPresets, spec.SkyPreset)
+	if skyKey == "studio" {
+		return nil
+	}
+	azDeg := 0.0
+	if math.Hypot(toLight.X, toLight.Z) > 1e-6 {
+		azDeg = math.Atan2(toLight.X, -toLight.Z) * 180 / math.Pi
+	}
+	sunAt := func(elevationDeg float64) scene.Vector3 {
+		return scene.SunDirectionFromAngles(elevationDeg, azDeg)
+	}
+	effective := skyKey
+	if effective == "auto" {
+		setKey, _ := blockingSetLookFor(spec.SetPreset)
+		switch setKey {
+		case "studio":
+			return nil
+		case "porch":
+			return &scene.Sky{
+				Mode:                "physical",
+				SunDirection:        sunAt(14),
+				Turbidity:           5.5,
+				Rayleigh:            2.6,
+				MieCoefficient:      0.008,
+				MieDirectionalG:     0.84,
+				HorizonTint:         "#f59b56",
+				HorizonTintStrength: 0.58,
+				ZenithDarken:        0.18,
+				Intensity:           0.88,
+			}
+		case "street":
+			return &scene.Sky{
+				Mode:                "physical",
+				SunDirection:        sunAt(28),
+				Turbidity:           11,
+				Rayleigh:            1.8,
+				MieCoefficient:      0.014,
+				MieDirectionalG:     0.80,
+				HorizonTint:         "#cfd9e6",
+				HorizonTintStrength: 0.35,
+				ZenithDarken:        0.10,
+				Intensity:           0.85,
+			}
+		case "desert":
+			return &scene.Sky{
+				Mode:                "physical",
+				SunDirection:        sunAt(36),
+				Turbidity:           4.5,
+				Rayleigh:            2.2,
+				MieCoefficient:      0.009,
+				MieDirectionalG:     0.85,
+				HorizonTint:         "#f2c17e",
+				HorizonTintStrength: 0.45,
+				ZenithDarken:        0.22,
+				Intensity:           0.95,
+			}
+		case "night":
+			effective = "night"
+		default:
+			return nil
+		}
+	}
+	switch effective {
+	case "golden":
+		return &scene.Sky{
+			Mode:                "physical",
+			SunDirection:        sunAt(3),
+			Turbidity:           6.5,
+			Rayleigh:            4.5,
+			MieCoefficient:      0.012,
+			MieDirectionalG:     0.86,
+			HorizonTint:         "#ff6a2a",
+			HorizonTintStrength: 0.85,
+			ZenithDarken:        0.35,
+			Intensity:           0.72,
+		}
+	case "overcast":
+		return &scene.Sky{
+			Mode:                "physical",
+			SunDirection:        sunAt(24),
+			Turbidity:           16,
+			Rayleigh:            1.1,
+			MieCoefficient:      0.025,
+			MieDirectionalG:     0.72,
+			SunDiskRadius:       -1,
+			HorizonTint:         "#d4dce6",
+			HorizonTintStrength: 0.55,
+			ZenithDarken:        0.12,
+			Intensity:           0.82,
+		}
+	case "dusk":
+		return &scene.Sky{
+			Mode:                "physical",
+			SunDirection:        sunAt(-1.5),
+			Turbidity:           8.0,
+			Rayleigh:            5.2,
+			MieCoefficient:      0.010,
+			MieDirectionalG:     0.85,
+			SunDiskRadius:       -1,
+			HorizonTint:         "#ff7a45",
+			HorizonTintStrength: 0.70,
+			ZenithDarken:        0.55,
+			Intensity:           0.58,
+		}
+	case "night":
+		return &scene.Sky{
+			Mode:                "physical",
+			SunDirection:        sunAt(-14),
+			Turbidity:           4.0,
+			Rayleigh:            2.8,
+			MieCoefficient:      0.004,
+			SunDiskRadius:       -1,
+			HorizonTint:         "#284066",
+			HorizonTintStrength: 0.48,
+			ZenithDarken:        0.65,
+			Intensity:           0.45,
+			Night: &scene.SkyNight{
+				StarDensity:    0.65,
+				StarBrightness: 1.1,
+				StarSeed:       42,
+				MoonPhase:      0.35,
+				MoonIntensity:  0.85,
+			},
+		}
+	}
+	return nil
+}
+
+func blockingSkyPhrase(spec blockingScene) string {
+	key := blockingChoiceKey(blockingSkyPresets, spec.SkyPreset)
+	for _, option := range blockingSkyPresets {
+		if option.Key == key {
+			return option.Phrase
+		}
+	}
+	return ""
 }
 
 func clampBlockingFloat(v, low, high float64) float64 {
@@ -370,13 +528,31 @@ func blockingActorTimeline(spec blockingScene, seconds float64) *scene.Timeline 
 	return scene.NewTimeline("shot-actors").At(0, tweens...)
 }
 
-// blockingActorDestMarks builds subtle non-shadow-casting destination rings
-// (<actorID>-dest-mark) and floor path ribbons (<actorID>-path-mark) in Plan
-// view so directors see each actor's start -> end walk path at a glance.
+// blockingRibbonPoints samples count world-space floor points ordered head-first
+// (destination first, origin last) so scene.Ribbon tapers cleanly from end to start.
+func blockingRibbonPoints(startX, startZ, endX, endZ float64, count int) []scene.Vector3 {
+	if count < scene.RibbonMinCapacity {
+		count = scene.RibbonMinCapacity
+	}
+	pts := make([]scene.Vector3, count)
+	last := float64(count - 1)
+	for i := 0; i < count; i++ {
+		t := float64(i) / last
+		pts[i] = scene.Vec3(
+			endX+(startX-endX)*t,
+			0,
+			endZ+(startZ-endZ)*t,
+		)
+	}
+	return pts
+}
+
+// blockingActorDestMarks builds non-shadow-casting Overlay destination rings
+// (<actorID>-dest-mark) and smooth scene.Ribbon trails (<actorID>-path-mark) in
+// Plan view without floor Y-offset hacks.
 func blockingActorDestMarks(spec blockingScene) []scene.Node {
 	var nodes []scene.Node
 	destOpacity := 0.55
-	pathOpacity := 0.42
 	for _, actor := range spec.Actors {
 		if actor.MoveTo == nil {
 			continue
@@ -384,11 +560,14 @@ func blockingActorDestMarks(spec blockingScene) []scene.Node {
 		reach := 0.36 * actor.Height / figureHeight
 		destRadius := reach * 0.85
 		nodes = append(nodes, scene.Mesh{
-			ID:         actor.ID + "-dest-mark",
-			Position:   scene.Vec3(actor.MoveTo.X, 0.009, actor.MoveTo.Z),
-			Rotation:   scene.Euler{Y: actor.MoveTo.Heading * math.Pi / 180},
-			Geometry:   scene.RingGeometry(destRadius, destRadius+0.04, 32, 1, 0, 2*math.Pi),
-			CastShadow: false,
+			ID:            actor.ID + "-dest-mark",
+			Position:      scene.Vec3(actor.MoveTo.X, 0, actor.MoveTo.Z),
+			Rotation:      scene.Euler{Y: actor.MoveTo.Heading * math.Pi / 180},
+			Geometry:      scene.RingGeometry(destRadius, destRadius+0.04, 32, 1, 0, 2*math.Pi),
+			CastShadow:    false,
+			ReceiveShadow: false,
+			Overlay:       scene.OverlayAlways,
+			OverlayOrder:  3,
 			Material: scene.StandardMaterial{
 				Color:     actor.Colour,
 				Roughness: 1,
@@ -400,23 +579,73 @@ func blockingActorDestMarks(spec blockingScene) []scene.Node {
 		dx := actor.MoveTo.X - actor.X
 		dz := actor.MoveTo.Z - actor.Z
 		if dist := math.Hypot(dx, dz); dist > 0.05 {
-			nodes = append(nodes, scene.Mesh{
-				ID:         actor.ID + "-path-mark",
-				Position:   scene.Vec3((actor.X+actor.MoveTo.X)/2, 0.007, (actor.Z+actor.MoveTo.Z)/2),
-				Rotation:   scene.Euler{Y: math.Atan2(dx, dz)},
-				Geometry:   scene.PlaneGeometry{Width: 0.055, Height: dist},
-				CastShadow: false,
-				Material: scene.StandardMaterial{
-					Color:     actor.Colour,
-					Roughness: 1,
-					Emissive:  0.35,
-					Opacity:   &pathOpacity,
-					BlendMode: scene.BlendAlpha,
-				},
+			nodes = append(nodes, scene.Ribbon{
+				ID:           actor.ID + "-path-mark",
+				Capacity:     blockingRibbonPointSamples,
+				Points:       blockingRibbonPoints(actor.X, actor.Z, actor.MoveTo.X, actor.MoveTo.Z, blockingRibbonPointSamples),
+				HeadWidth:    0.08,
+				TailWidth:    0.032,
+				WidthMode:    scene.RibbonWidthWorld,
+				HeadAlpha:    0.78,
+				TailAlpha:    0.22,
+				Color:        actor.Colour,
+				Blend:        "alpha",
+				Overlay:      scene.OverlayAlways,
+				OverlayOrder: 2,
 			})
 		}
 	}
 	return nodes
+}
+
+// blockingCameraMotionMarks builds the Plan-view end-frame camera ring gizmo
+// (camera-end-mark) and smooth scene.Ribbon motion trail (camera-path-mark)
+// when an animated camera move (CameraEnd) is active.
+func blockingCameraMotionMarks(spec blockingScene) []scene.Node {
+	if spec.CameraEnd == nil {
+		return nil
+	}
+	destOpacity := 0.62
+	startX, startZ := spec.Camera.X, spec.Camera.Z
+	endX, endZ := spec.CameraEnd.X, spec.CameraEnd.Z
+	if math.Hypot(endX-startX, endZ-startZ) <= 0.02 {
+		forward, _ := blockingCameraGround(*spec.CameraEnd)
+		endX += forward.X * 0.45
+		endZ += forward.Z * 0.45
+	}
+	return []scene.Node{
+		scene.Mesh{
+			ID:            "camera-end-mark",
+			Position:      scene.Vec3(spec.CameraEnd.X, 0, spec.CameraEnd.Z),
+			Rotation:      scene.Euler{Y: spec.CameraEnd.Pan * math.Pi / 180},
+			Geometry:      scene.RingGeometry(0.16, 0.205, 32, 1, 0, 2*math.Pi),
+			CastShadow:    false,
+			ReceiveShadow: false,
+			Overlay:       scene.OverlayAlways,
+			OverlayOrder:  3,
+			Material: scene.StandardMaterial{
+				Color:     blockingCameraAccentColour,
+				Roughness: 1,
+				Emissive:  0.45,
+				Opacity:   &destOpacity,
+				BlendMode: scene.BlendAlpha,
+			},
+		},
+		scene.Ribbon{
+			ID:           "camera-path-mark",
+			Capacity:     blockingRibbonPointSamples,
+			Points:       blockingRibbonPoints(startX, startZ, endX, endZ, blockingRibbonPointSamples),
+			HeadWidth:    0.085,
+			TailWidth:    0.034,
+			WidthMode:    scene.RibbonWidthWorld,
+			HeadAlpha:    0.82,
+			TailAlpha:    0.24,
+			Color:        blockingCameraAccentColour,
+			Blend:        "alpha",
+			Overlay:      scene.OverlayAlways,
+			OverlayOrder: 2,
+		},
+	}
 }
 
 // blockingCameraAt returns the perspective camera sampled along the animated
@@ -469,9 +698,10 @@ func blockingCameraAt(spec blockingScene, aspect string, seconds, atSeconds floa
 }
 
 // blockingActorBadgeAtlas builds one shared TextAtlas containing each actor's
-// nameplate plus flat non-shadow-casting floor badge meshes ("-badge-mark") so
-// staged actors stay identifiable without disturbing shadow or prop invariants.
-func blockingActorBadgeAtlas(spec blockingScene) (scene.TextAtlas, []scene.Node) {
+// nameplate plus flat non-shadow-casting floor badge meshes ("-badge-mark")
+// drawn in Scene3D's post-depth Overlay pass so staged actors stay identifiable
+// without Z-fighting height offsets or disturbing shadow invariants.
+func blockingActorBadgeAtlas(spec blockingScene, view string) (scene.TextAtlas, []scene.Node) {
 	labels := make([]string, len(spec.Actors))
 	for i, actor := range spec.Actors {
 		labels[i] = actor.Name
@@ -488,15 +718,23 @@ func blockingActorBadgeAtlas(spec blockingScene) (scene.TextAtlas, []scene.Node)
 	if atlas.Validate() != nil || len(spec.Actors) == 0 {
 		return scene.TextAtlas{}, nil
 	}
+	overlayMode := scene.OverlayBias
+	if view == "plan" {
+		overlayMode = scene.OverlayAlways
+	}
 	tex := atlas.Texture()
 	nodes := make([]scene.Node, 0, len(spec.Actors))
 	for i, actor := range spec.Actors {
 		reach := 0.36 * actor.Height / figureHeight
 		nodes = append(nodes, scene.Mesh{
-			ID:       actor.ID + "-badge-mark",
-			Position: scene.Vec3(actor.X, 0.011, actor.Z+reach+0.18),
-			Rotation: scene.Euler{X: -math.Pi / 2},
-			Geometry: atlas.Quad(i, 0.68, 0.17),
+			ID:            actor.ID + "-badge-mark",
+			Position:      scene.Vec3(actor.X, 0, actor.Z+reach+0.18),
+			Rotation:      scene.Euler{X: -math.Pi / 2},
+			Geometry:      atlas.Quad(i, 0.68, 0.17),
+			CastShadow:    false,
+			ReceiveShadow: false,
+			Overlay:       overlayMode,
+			OverlayOrder:  4,
 			Material: scene.StandardMaterial{
 				Color:     "#ffffff",
 				Texture:   tex,
@@ -510,7 +748,7 @@ func blockingActorBadgeAtlas(spec blockingScene) (scene.TextAtlas, []scene.Node)
 }
 
 // blockingStageSlate builds an in-scene Text3D slate marker along the front
-// edge of the stage in Plan view showing the active set preset, lens, and move.
+// edge of the stage in Plan view showing the active set/sky preset, lens, and move.
 func blockingStageSlate(spec blockingScene) scene.Text3D {
 	presetKey, _ := blockingSetLookFor(spec.SetPreset)
 	presetLabel := "STUDIO CYC"
@@ -518,6 +756,14 @@ func blockingStageSlate(spec blockingScene) scene.Text3D {
 		if opt.Key == presetKey {
 			presetLabel = strings.ToUpper(opt.Label)
 			break
+		}
+	}
+	if skyKey := blockingChoiceKey(blockingSkyPresets, spec.SkyPreset); skyKey != "auto" {
+		for _, opt := range blockingSkyPresets {
+			if opt.Key == skyKey {
+				presetLabel += " · " + strings.ToUpper(opt.Label)
+				break
+			}
 		}
 	}
 	lensText := fmt.Sprintf("%gmm", math.Round(spec.Camera.Lens*10)/10)
@@ -530,7 +776,7 @@ func blockingStageSlate(spec blockingScene) scene.Text3D {
 	return scene.Text3D{
 		ID:            "stage-slate",
 		Text:          presetLabel + " · " + lensText,
-		Position:      scene.Vec3(0, 0.014, blockingStageHalfDepth+0.45),
+		Position:      scene.Vec3(0, 0, blockingStageHalfDepth+0.45),
 		Width:         4.4,
 		Height:        0.48,
 		Font:          "600 32px sans-serif",
@@ -655,10 +901,10 @@ func blockingActorMovePhrase(spec blockingScene) string {
 }
 
 // blockingPrompt returns the combined previs cinematography prompt clauses
-// (set environment, animated camera move, actor movement, and optical DOF) for a blockingScene.
+// (set environment, sky atmosphere, animated camera move, actor movement, and optical DOF) for a blockingScene.
 func blockingPrompt(spec blockingScene) string {
 	clauses := []string{}
-	for _, clause := range []string{blockingSetPhrase(spec), blockingCameraMovePhrase(spec), blockingActorMovePhrase(spec), blockingDOFPhrase(spec)} {
+	for _, clause := range []string{blockingSetPhrase(spec), blockingSkyPhrase(spec), blockingCameraMovePhrase(spec), blockingActorMovePhrase(spec), blockingDOFPhrase(spec)} {
 		if clause != "" {
 			clauses = append(clauses, clause)
 		}

@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -12,21 +14,30 @@ import (
 	"m31labs.dev/gosx"
 	"m31labs.dev/gosx/island"
 	"m31labs.dev/gosx/scene"
+	"m31labs.dev/gosx/scene/preview"
 )
 
 func TestBlockingPrevisLegacyJSONUnchanged(t *testing.T) {
 	spec := defaultBlockingScene()
 	encoded := string(rawValue(spec))
-	for _, forbidden := range []string{`"camera_end"`, `"dof"`, `"set_preset"`, `"move_to"`} {
+	for _, forbidden := range []string{`"camera_end"`, `"dof"`, `"set_preset"`, `"sky_preset"`, `"move_to"`} {
 		if strings.Contains(encoded, forbidden) {
 			t.Fatalf("default blockingScene emitted %s: %s", forbidden, encoded)
 		}
 	}
 	merged := string(mergeBlockingScene(nil, spec))
-	for _, forbidden := range []string{`"camera_end"`, `"dof"`, `"set_preset"`, `"move_to"`} {
+	for _, forbidden := range []string{`"camera_end"`, `"dof"`, `"set_preset"`, `"sky_preset"`, `"move_to"`} {
 		if strings.Contains(merged, forbidden) {
 			t.Fatalf("mergeBlockingScene emitted %s for default scene: %s", forbidden, merged)
 		}
+	}
+	const wantDefaultRaw = `{"version":1,"material":"selena-matte-v1","actors":[{"id":"actor-a","name":"Actor A","x":-1,"z":0,"heading":20,"height":1.75,"colour":"#bd754b"},{"id":"actor-b","name":"Actor B","x":1,"z":-0.5,"heading":-25,"height":1.8,"colour":"#56857c"}],"camera":{"x":0,"y":2.2,"z":7,"pan":0,"tilt":-8,"lens":35}}`
+	if encoded != wantDefaultRaw {
+		t.Fatalf("default blockingScene JSON changed:\ngot:  %s\nwant: %s", encoded, wantDefaultRaw)
+	}
+	const wantMergedRaw = `{"actors":[{"colour":"#bd754b","heading":20,"height":1.75,"id":"actor-a","name":"Actor A","x":-1,"z":0},{"colour":"#56857c","heading":-25,"height":1.8,"id":"actor-b","name":"Actor B","x":1,"z":-0.5}],"camera":{"lens":35,"pan":0,"tilt":-8,"x":0,"y":2.2,"z":7},"material":"selena-matte-v1","version":1}`
+	if merged != wantMergedRaw {
+		t.Fatalf("mergeBlockingScene changed default scene JSON:\ngot:  %s\nwant: %s", merged, wantMergedRaw)
 	}
 	if got := blockingPrompt(spec); got != "" {
 		t.Fatalf("default scene should have empty previs prompt, got %q", got)
@@ -351,41 +362,57 @@ func TestBlockingActorWalkTimelineDestMarksAndTransport(t *testing.T) {
 		t.Fatalf("expected combined camera+actor bindings > actor-only (%d vs %d)", len(combinedProg.Bindings), len(actorOnlyProg.Bindings))
 	}
 
-	// Plan view renders non-shadow-casting destination + path marks for moving actors only.
+	// Plan view renders non-shadow-casting Overlay destination rings + scene.Ribbon trails for moving actors only.
 	planProps, err := blockingRender(spec, "16:9", "plan", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	planIR := planProps.SceneIR()
 	foundDest, foundPath := false, false
-	for _, obj := range planProps.SceneIR().Objects {
+	for _, obj := range planIR.Objects {
 		if obj.ID == "actor-a-dest-mark" {
 			foundDest = true
-			if obj.CastShadow {
-				t.Fatal("actor-a-dest-mark must not cast shadows")
+			if obj.CastShadow || obj.ReceiveShadow {
+				t.Fatalf("actor-a-dest-mark must not cast or receive shadows: %+v", obj)
+			}
+			if obj.Overlay != "always" || obj.Y != 0 {
+				t.Fatalf("actor-a-dest-mark expected Overlay=always at Y=0, got overlay=%q Y=%v", obj.Overlay, obj.Y)
 			}
 		}
 		if obj.ID == "actor-a-path-mark" {
-			foundPath = true
-			if obj.CastShadow {
-				t.Fatal("actor-a-path-mark must not cast shadows")
-			}
+			t.Fatal("actor-a-path-mark should lower as a scene.Ribbon, not a stretched mesh")
 		}
 		if obj.ID == "actor-b-dest-mark" {
 			t.Fatal("static actor-b must not render a destination mark")
 		}
 	}
+	for _, rib := range planIR.Ribbons {
+		if rib.ID == "actor-a-path-mark" {
+			foundPath = true
+			if rib.Overlay != "always" || rib.Color != spec.Actors[0].Colour {
+				t.Fatalf("unexpected actor-a-path-mark ribbon: %+v", rib)
+			}
+		}
+		if rib.ID == "actor-b-path-mark" {
+			t.Fatal("static actor-b must not render a walk ribbon")
+		}
+	}
 	if !foundDest || !foundPath {
 		t.Fatalf("missing Plan view walk path marks: dest=%v path=%v", foundDest, foundPath)
 	}
-	// Camera view stays clean of Plan destination marks.
+	// Camera view stays clean of Plan destination marks and ribbons.
 	camProps, err := blockingRender(spec, "16:9", "camera", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, obj := range camProps.SceneIR().Objects {
+	camIR := camProps.SceneIR()
+	for _, obj := range camIR.Objects {
 		if obj.ID == "actor-a-dest-mark" || obj.ID == "actor-a-path-mark" {
 			t.Fatalf("Camera view must not render Plan walk mark %q", obj.ID)
 		}
+	}
+	if len(camIR.Ribbons) != 0 {
+		t.Fatalf("Camera view must not render Plan ribbons, got %+v", camIR.Ribbons)
 	}
 
 	// Prompt and legend phrasing.
@@ -466,5 +493,276 @@ func TestBlockingActorWalkTimelineDestMarksAndTransport(t *testing.T) {
 	_, shot = f.load()
 	if strings.Contains(string(shot["blocking_scene"]), `"move_to"`) {
 		t.Fatalf("cleared actor walk path retained move_to: %s", shot["blocking_scene"])
+	}
+}
+
+func TestBlockingOverlayGizmosAndRibbonMotionTrails(t *testing.T) {
+	spec := defaultBlockingScene()
+	spec.Actors[0].MoveTo = &blockingActorMove{X: 2.5, Z: -1.5, Heading: 45}
+	spec.Camera = blockingCamera{X: -2.0, Y: 2.2, Z: 6.5, Pan: -10, Tilt: -8, Lens: 35}
+	spec.CameraEnd = &blockingCamera{X: 1.5, Y: 2.6, Z: 3.5, Pan: 15, Tilt: -10, Lens: 50}
+
+	planProps, err := blockingRender(spec, "16:9", "plan", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planIR := planProps.SceneIR()
+
+	// Verify all Plan-view guide/mark gizmos use Scene3D's post-depth Overlay render
+	// phase at Y=0 without height-offset workarounds, and never cast or receive shadows.
+	wantOverlays := map[string]bool{
+		"stage-marks":        false,
+		"actor-a-mark":       false,
+		"actor-b-mark":       false,
+		"actor-a-badge-mark": false,
+		"actor-b-badge-mark": false,
+		"actor-a-dest-mark":  false,
+		"camera-end-mark":    false,
+	}
+	for _, obj := range planIR.Objects {
+		if _, tracked := wantOverlays[obj.ID]; !tracked {
+			continue
+		}
+		wantOverlays[obj.ID] = true
+		if obj.Overlay != "always" {
+			t.Errorf("Plan gizmo %q overlay = %q, want \"always\"", obj.ID, obj.Overlay)
+		}
+		if obj.Y != 0 {
+			t.Errorf("Plan gizmo %q retained Y-offset %v, want 0", obj.ID, obj.Y)
+		}
+		if obj.CastShadow || obj.ReceiveShadow {
+			t.Errorf("Plan gizmo %q shadow flags cast=%v receive=%v, want false/false", obj.ID, obj.CastShadow, obj.ReceiveShadow)
+		}
+	}
+	for id, seen := range wantOverlays {
+		if !seen {
+			t.Errorf("Plan view missing expected Overlay gizmo %q", id)
+		}
+	}
+
+	// Verify Camera view uses Overlay="bias" on floor marks so figures still occlude them naturally.
+	camProps, err := blockingRender(spec, "16:9", "camera", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, obj := range camProps.SceneIR().Objects {
+		if obj.ID == "stage-marks" || obj.ID == "actor-a-mark" || obj.ID == "actor-a-badge-mark" {
+			if obj.Overlay != "bias" || obj.Y != 0 || obj.CastShadow || obj.ReceiveShadow {
+				t.Errorf("Camera mark %q expected Overlay=bias Y=0 no-shadow, got overlay=%q Y=%v cast=%v receive=%v",
+					obj.ID, obj.Overlay, obj.Y, obj.CastShadow, obj.ReceiveShadow)
+			}
+		}
+		if obj.ID == "camera-end-mark" {
+			t.Fatal("Camera view must not render Plan camera-end-mark")
+		}
+	}
+
+	// Verify both actor walk path and camera motion path emit smooth scene.Ribbon trails.
+	ribbons := map[string]scene.RibbonIR{}
+	for _, r := range planIR.Ribbons {
+		ribbons[r.ID] = r
+	}
+	actorRibbon, ok := ribbons["actor-a-path-mark"]
+	if !ok {
+		t.Fatalf("missing actor-a-path-mark ribbon in %+v", planIR.Ribbons)
+	}
+	if actorRibbon.Overlay != "always" || actorRibbon.Count != blockingRibbonPointSamples || actorRibbon.HeadWidth <= actorRibbon.TailWidth {
+		t.Fatalf("unexpected actor ribbon config: %+v", actorRibbon)
+	}
+	actorPts, err := scene.DecodeRibbonPoints(actorRibbon.Points)
+	if err != nil || len(actorPts) != blockingRibbonPointSamples {
+		t.Fatalf("decode actor ribbon points: len=%d err=%v", len(actorPts), err)
+	}
+	if math.Abs(actorPts[0].X-2.5) > 1e-5 || math.Abs(actorPts[0].Z+1.5) > 1e-5 || actorPts[0].Y != 0 {
+		t.Fatalf("actor ribbon head point = %+v, want (2.5, 0, -1.5)", actorPts[0])
+	}
+	lastPt := actorPts[len(actorPts)-1]
+	if math.Abs(lastPt.X-spec.Actors[0].X) > 1e-5 || math.Abs(lastPt.Z-spec.Actors[0].Z) > 1e-5 || lastPt.Y != 0 {
+		t.Fatalf("actor ribbon tail point = %+v, want (%v, 0, %v)", lastPt, spec.Actors[0].X, spec.Actors[0].Z)
+	}
+
+	camRibbon, ok := ribbons["camera-path-mark"]
+	if !ok {
+		t.Fatalf("missing camera-path-mark ribbon in %+v", planIR.Ribbons)
+	}
+	if camRibbon.Overlay != "always" || camRibbon.Color != blockingCameraAccentColour || camRibbon.Count != blockingRibbonPointSamples {
+		t.Fatalf("unexpected camera ribbon config: %+v", camRibbon)
+	}
+	camPts, err := scene.DecodeRibbonPoints(camRibbon.Points)
+	if err != nil || len(camPts) != blockingRibbonPointSamples {
+		t.Fatalf("decode camera ribbon points: len=%d err=%v", len(camPts), err)
+	}
+	if math.Abs(camPts[0].X-1.5) > 1e-5 || math.Abs(camPts[0].Z-3.5) > 1e-5 ||
+		math.Abs(camPts[len(camPts)-1].X+2.0) > 1e-5 || math.Abs(camPts[len(camPts)-1].Z-6.5) > 1e-5 {
+		t.Fatalf("unexpected camera ribbon endpoints: head=%+v tail=%+v", camPts[0], camPts[len(camPts)-1])
+	}
+
+	// Moving an actor destination or camera end in Plan view patches ribbon points in place.
+	movedSpec := spec
+	movedActors := append([]blockingActor(nil), spec.Actors...)
+	movedActors[0].MoveTo = &blockingActorMove{X: 3.2, Z: -2.0, Heading: 45}
+	movedSpec.Actors = movedActors
+	movedSpec.CameraEnd = &blockingCamera{X: 2.2, Y: 2.6, Z: 3.0, Pan: 15, Tilt: -10, Lens: 50}
+	movedPlan, err := blockingRender(movedSpec, "16:9", "plan", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmds := blockingPreviewCommands(planProps, movedPlan)
+	patchedRibbons := map[string]bool{}
+	for _, cmd := range cmds {
+		if cmd.Kind == scene.CommandSetRibbonPoints {
+			patchedRibbons[cmd.ObjectID] = true
+		}
+	}
+	if !patchedRibbons["actor-a-path-mark"] || !patchedRibbons["camera-path-mark"] {
+		t.Fatalf("expected CommandSetRibbonPoints for actor and camera trails, got patched=%v cmds=%+v", patchedRibbons, cmds)
+	}
+
+	// Verify scene3d-ribbon runtime chunk is staged and served with brotli compression.
+	manifest, err := editorManifest()
+	if err != nil {
+		t.Fatalf("editorManifest: %v", err)
+	}
+	ribbonAsset, ok := manifest.Runtime.Features["scene3d-ribbon"]
+	if !ok || ribbonAsset.File == "" || ribbonAsset.BrotliSize <= 0 || ribbonAsset.GzipSize <= 0 {
+		t.Fatalf("manifest missing precompressed scene3d-ribbon feature chunk: %+v", ribbonAsset)
+	}
+	h := &workspaceHandler{}
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:4444/client/assets/runtime/"+ribbonAsset.File, nil)
+	req.Header.Set("Accept-Encoding", "gzip, br")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Encoding") != "br" {
+		t.Fatalf("serving scene3d-ribbon chunk failed: status=%d encoding=%q", rec.Code, rec.Header().Get("Content-Encoding"))
+	}
+}
+
+func TestBlockingSkyHorizonTintPresetsAndHeadlessPreview(t *testing.T) {
+	// Default Studio Cyc + auto sky leaves Environment.Sky nil so default SceneIR is clean.
+	studioDefault, err := blockingRender(defaultBlockingScene(), "16:9", "camera", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if studioDefault.SceneIR().Environment.Sky != nil {
+		t.Fatalf("default studio scene emitted unexpected Sky: %+v", studioDefault.SceneIR().Environment.Sky)
+	}
+
+	// Exterior set presets automatically populate matching physical Sky + HorizonTint,
+	// while explicit sky_preset="studio" forces a flat Studio Neutral cyclorama.
+	porchAuto := defaultBlockingScene()
+	porchAuto.SetPreset = "porch"
+	porchProps, err := blockingRender(porchAuto, "16:9", "camera", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	porchSky := porchProps.SceneIR().Environment.Sky
+	if porchSky == nil || porchSky.Mode != "physical" || porchSky.HorizonTint == "" || porchSky.HorizonTintStrength <= 0 {
+		t.Fatalf("porch auto sky missing physical HorizonTint: %+v", porchSky)
+	}
+	porchFlat := porchAuto
+	porchFlat.SkyPreset = "studio"
+	porchFlatProps, err := blockingRender(porchFlat, "16:9", "camera", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if porchFlatProps.SceneIR().Environment.Sky != nil {
+		t.Fatalf("explicit studio neutral sky should clear Environment.Sky, got %+v", porchFlatProps.SceneIR().Environment.Sky)
+	}
+
+	// Explicit atmospheric presets populate HorizonTint, ZenithDarken, fallback stops, and Night stars.
+	for _, tc := range []struct {
+		preset   string
+		wantTint string
+		wantStar bool
+	}{
+		{"golden", "#ff6a2a", false},
+		{"overcast", "#d4dce6", false},
+		{"dusk", "#ff7a45", false},
+		{"night", "#284066", true},
+	} {
+		spec := defaultBlockingScene()
+		spec.Light = "key-right"
+		spec.SkyPreset = tc.preset
+		camProps, err := blockingRender(spec, "16:9", "camera", nil)
+		if err != nil {
+			t.Fatalf("blockingRender(%s): %v", tc.preset, err)
+		}
+		sky := camProps.SceneIR().Environment.Sky
+		if sky == nil || sky.Mode != "physical" || sky.HorizonTint != tc.wantTint || sky.HorizonTintStrength <= 0 || sky.ZenithDarken <= 0 {
+			t.Fatalf("sky preset %q = %+v, want tint %q", tc.preset, sky, tc.wantTint)
+		}
+		if sky.TopColor == "" || sky.HorizonColor == "" || sky.BottomColor == "" {
+			t.Fatalf("sky preset %q did not populate fallback gradient stops: %+v", tc.preset, sky)
+		}
+		if (sky.Night != nil) != tc.wantStar {
+			t.Fatalf("sky preset %q Night = %+v, wantStar=%v", tc.preset, sky.Night, tc.wantStar)
+		}
+		// Sun horizontal bearing aligns with the shot's key light so shadows agree with the horizon glow.
+		keyDir := blockingKeyLight(spec)
+		dotXZ := sky.SunDirection.X*keyDir.X + sky.SunDirection.Z*keyDir.Z
+		if dotXZ <= 0 {
+			t.Fatalf("sky preset %q sun direction %+v does not align with key light %+v", tc.preset, sky.SunDirection, keyDir)
+		}
+		// Plan view keeps Environment.Sky nil for crisp orthographic floor staging, and shows preset on stage-slate.
+		planProps, err := blockingRender(spec, "16:9", "plan", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if planProps.SceneIR().Environment.Sky != nil {
+			t.Fatalf("plan view should not attach physical Sky dome: %+v", planProps.SceneIR().Environment.Sky)
+		}
+
+		// Headless pure-Go PNG preview renders cleanly and meets fidelity floors.
+		pngBytes, err := renderBlockingHeadlessPNG(spec, "16:9", 320, 180)
+		if err != nil {
+			t.Fatalf("renderBlockingHeadlessPNG(%s): %v", tc.preset, err)
+		}
+		metrics := preview.MeasureFrame(decodeRGBA(t, pngBytes))
+		floors := preview.DefaultFidelityFloors()
+		if metrics.Coverage < floors.Coverage || metrics.UniqueColors < floors.UniqueColors || metrics.LuminanceVariance < floors.LuminanceVariance {
+			t.Fatalf("headless preview for sky %q failed fidelity floors: %+v", tc.preset, metrics)
+		}
+	}
+
+	// Editor HTML exposes name="sky_preset" with zero inline styles; HTTP save/validate/legend/clear round-trips cleanly.
+	f := newBlockingFixture(t)
+	project, shot := f.load()
+	page := workspacePage{project: project, shot: shot, csrf: "tok", view: "blocking"}
+	html := gosx.RenderHTML(page.blockingEditor(island.NewRenderer("/client/assets")))
+	if !strings.Contains(html, `name="sky_preset"`) || !strings.Contains(html, `Golden Sunset`) {
+		t.Fatalf("blocking editor HTML missing sky_preset selector")
+	}
+	if strings.Contains(html, ` style="`) {
+		t.Fatal("blocking editor HTML emitted inline style attribute")
+	}
+
+	if resp := f.post("/blocking/save", func(v url.Values) { v.Set("sky_preset", "mars") }); resp.Code != 400 {
+		t.Fatalf("invalid sky_preset should return 400, got %d", resp.Code)
+	}
+	if resp := f.post("/blocking/save", func(v url.Values) { v.Set("sky_preset", "golden") }); resp.Code != 303 {
+		t.Fatalf("save sky_preset=golden: %d %s", resp.Code, resp.Body.String())
+	}
+	if got := f.scene().SkyPreset; got != "golden" {
+		t.Fatalf("saved SkyPreset = %q, want golden", got)
+	}
+	f.capture(blockingTestPoster(t, 12))
+	if resp := f.post("/blocking/sketch", nil); resp.Code != 303 {
+		t.Fatalf("promote golden-sky poster: %d", resp.Code)
+	}
+	_, shot = f.load()
+	if legend := blockingLegend(shot); !strings.Contains(legend, "Golden-hour sunset sky with warm amber horizon glow.") {
+		t.Fatalf("blockingLegend missing sky atmosphere phrase:\n%s", legend)
+	}
+
+	// Resetting sky_preset to "auto" removes sky_preset from stored JSON so default scenes stay byte-identical.
+	if resp := f.post("/blocking/save", func(v url.Values) { v.Set("sky_preset", "auto") }); resp.Code != 303 {
+		t.Fatalf("reset sky_preset=auto: %d", resp.Code)
+	}
+	_, shot = f.load()
+	if strings.Contains(string(shot["blocking_scene"]), `"sky_preset"`) {
+		t.Fatalf("auto sky_preset leaked into stored JSON: %s", shot["blocking_scene"])
+	}
+	if gotCompact := string(rawValue(object(shot, "blocking_scene"))); gotCompact != string(mergeBlockingScene(nil, defaultBlockingScene())) {
+		t.Fatalf("reset scene JSON differs from default:\ngot:  %s\nwant: %s", gotCompact, mergeBlockingScene(nil, defaultBlockingScene()))
 	}
 }

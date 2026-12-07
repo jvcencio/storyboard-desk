@@ -161,6 +161,16 @@ func blockingRender(spec blockingScene, aspect, view string, images storyboardIm
 		props.OrthographicCamera = &scene.OrthographicCamera{Position: scene.Vec3(0, 15, 0), Rotation: scene.Euler{X: -math.Pi / 2}, Left: -8, Right: 8, Top: 5, Bottom: -5, Near: .1, Far: 100}
 	}
 	toLight := blockingKeyLight(spec)
+	if view == "camera" && shaderTarget != "frame" {
+		if sky := blockingSkyFor(spec, toLight); sky != nil {
+			props.Environment.Sky = sky
+			if spec.SetPreset == "" && spec.SkyPreset != "" && spec.SkyPreset != "studio" {
+				if skyIR := (scene.Props{Environment: scene.Environment{Sky: sky}}).SceneIR().Environment.Sky; skyIR != nil && skyIR.HorizonColor != "" {
+					props.Background = skyIR.HorizonColor
+				}
+			}
+		}
+	}
 	nodes := []scene.Node{
 		scene.DirectionalLight{ID: "key-light", Color: setLook.keyColor, Intensity: setLook.keyIntensity, Direction: at(toLight.times(-1)),
 			CastShadow: true, ShadowSize: 4096, ShadowBias: 0.0012, ShadowSoftness: 0.02},
@@ -193,11 +203,17 @@ func blockingRender(spec blockingScene, aspect, view string, images storyboardIm
 	if shaderTarget == "floor" {
 		floor = custom
 	}
+	guideOverlay := scene.OverlayBias
+	actorMarkOrder := 2
+	if view == "plan" {
+		guideOverlay = scene.OverlayAlways
+		actorMarkOrder = 3
+	}
 	nodes = append(nodes,
 		scene.Mesh{ID: "stage-floor", Geometry: scene.PlaneGeometry{Width: blockingFloorSize, Height: blockingFloorSize},
 			Material: floor, ReceiveShadow: true},
 		scene.Mesh{ID: "stage-marks", Geometry: scene.PlaneGeometry{Width: blockingFloorSize, Height: blockingFloorSize},
-			Material: marks, Position: scene.Vec3(0, 0.004, 0)},
+			Material: marks, Position: scene.Vec3(0, 0, 0), Overlay: guideOverlay, OverlayOrder: 1},
 	)
 
 	for _, actor := range spec.Actors {
@@ -242,17 +258,22 @@ func blockingRender(spec blockingScene, aspect, view string, images storyboardIm
 		}
 		// A ring in the actor's colour marks the spot, as tape marks a stage.
 		reach := 0.36 * actor.Height / figureHeight
-		nodes = append(nodes, scene.Mesh{ID: actor.ID + "-mark", Position: scene.Vec3(actor.X, 0.008, actor.Z),
-			Geometry: scene.RingGeometry(reach, reach+0.045, 40, 1, 0, 2*math.Pi),
-			Material: scene.StandardMaterial{Color: actor.Colour, Roughness: 1, Emissive: 0.5}})
+		nodes = append(nodes, scene.Mesh{ID: actor.ID + "-mark", Position: scene.Vec3(actor.X, 0, actor.Z),
+			Geometry:      scene.RingGeometry(reach, reach+0.045, 40, 1, 0, 2*math.Pi),
+			CastShadow:    false,
+			ReceiveShadow: false,
+			Overlay:       guideOverlay,
+			OverlayOrder:  actorMarkOrder,
+			Material:      scene.StandardMaterial{Color: actor.Colour, Roughness: 1, Emissive: 0.5}})
 	}
 
-	if atlas, badgeNodes := blockingActorBadgeAtlas(spec); len(badgeNodes) > 0 {
+	if atlas, badgeNodes := blockingActorBadgeAtlas(spec, view); len(badgeNodes) > 0 {
 		props.TextAtlases = []scene.TextAtlas{atlas}
 		nodes = append(nodes, badgeNodes...)
 	}
 	if view == "plan" {
 		nodes = append(nodes, blockingActorDestMarks(spec)...)
+		nodes = append(nodes, blockingCameraMotionMarks(spec)...)
 		nodes = append(nodes, blockingStageSlate(spec))
 	}
 

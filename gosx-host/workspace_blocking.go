@@ -229,6 +229,9 @@ func (s *ProjectStore) useBlockingPoster(id, sid, base string) (ProjectDocument,
 	if setEnv := blockingSetPhrase(spec); setEnv != "" {
 		study["set_environment"] = rawValue(setEnv)
 	}
+	if skyAtm := blockingSkyPhrase(spec); skyAtm != "" {
+		study["sky_atmosphere"] = rawValue(skyAtm)
+	}
 	if camMove := blockingCameraMovePhrase(spec); camMove != "" {
 		study["camera_move"] = rawValue(camMove)
 	}
@@ -430,6 +433,7 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 	}
 	camera = append(camera, blockingSelect(form, "Key light", "light", fields["light"], blockingLights))
 	camera = append(camera, blockingSelect(form, "Set preset", "set_preset", fields["set_preset"], blockingSetPresets))
+	camera = append(camera, blockingSelect(form, "Sky atmosphere", "sky_preset", fields["sky_preset"], blockingSkyPresets))
 	controls = append(controls, fragment(actors...), cls("fieldset", "blocking-camera", fragment(camera...)),
 		cameraMoveEditor(form, fields), dofEditor(form, fields))
 	sketch := w.form("/blocking/sketch")
@@ -524,6 +528,7 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 			cls("div", "blocking-viewport", stage), blockingMotionControls(seconds, atSeconds), el("p", attrs("class", "fine", "id", "blocking-help"), txt("Select an actor, then click or drag in Plan to place them. Positions are in metres.")),
 			el("p", attrs("role", "status", "id", "blocking-status"), txt("Preparing preview…")), posterNode, noteNode, offerNode, endPosterNode, endNoteNode, endOfferNode), cls("aside", "paper blocking-inspector", el("fieldset", selection...), el("form", controls...))))
 	_ = renderer.RequireFeature("motion-transport")
+	_ = renderer.RequireFeature("scene3d-ribbon")
 	program, err := blockingMotionProgram(seconds, spec, shotText(w.project, "aspect"))
 	if err != nil {
 		program, _ = blockingMotionProgram(seconds, blockingScene{}, shotText(w.project, "aspect"))

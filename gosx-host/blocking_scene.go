@@ -62,6 +62,8 @@ type blockingScene struct {
 	DOF       *blockingDOF    `json:"dof,omitempty"`
 	// SetPreset names an option of blockingSetPresets; the default ("studio") is stored as "".
 	SetPreset string `json:"set_preset,omitempty"`
+	// SkyPreset names an option of blockingSkyPresets; the default ("auto") is stored as "".
+	SkyPreset string `json:"sky_preset,omitempty"`
 }
 
 var blockingID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
@@ -124,6 +126,7 @@ func blockingFields(spec blockingScene) map[string]string {
 	put("camera.lens", spec.Camera.Lens)
 	fields["light"] = blockingChoiceKey(blockingLights, spec.Light)
 	fields["set_preset"] = blockingChoiceKey(blockingSetPresets, spec.SetPreset)
+	fields["sky_preset"] = blockingChoiceKey(blockingSkyPresets, spec.SkyPreset)
 	endCamera := spec.Camera
 	if spec.CameraEnd != nil {
 		fields["camera_move"] = "true"
@@ -222,6 +225,7 @@ func decodeBlockingFields(values map[string]string) (blockingScene, map[string]s
 	}
 	spec.Light = choice("light", blockingLights)
 	spec.SetPreset = choice("set_preset", blockingSetPresets)
+	spec.SkyPreset = choice("sky_preset", blockingSkyPresets)
 	if src, present := values["shader_source"]; present {
 		// Native form submissions use CRLF, while the textarea API uses LF.
 		// Store one representation so preview, save and capture agree.
@@ -335,6 +339,11 @@ func mergeBlockingScene(old json.RawMessage, spec blockingScene) json.RawMessage
 		previous["set_preset"] = preset
 	} else {
 		delete(previous, "set_preset") // back to the default studio cyc
+	}
+	if sky, set := known["sky_preset"]; set {
+		previous["sky_preset"] = sky
+	} else {
+		delete(previous, "sky_preset") // back to matching the set preset
 	}
 	if spec.CameraEnd != nil {
 		cameraEnd := object(previous, "camera_end")
@@ -580,6 +589,9 @@ func blockingLegend(shot ProjectDocument) string {
 		}
 		if setEnv := shotText(study, "set_environment"); setEnv != "" {
 			legend += " " + setEnv
+		}
+		if skyAtm := shotText(study, "sky_atmosphere"); skyAtm != "" {
+			legend += " " + skyAtm
 		}
 		if camMove := shotText(study, "camera_move"); camMove != "" {
 			legend += " " + camMove

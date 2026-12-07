@@ -466,8 +466,11 @@ func TestBlockingStageShadowsComeFromTheKeyLight(t *testing.T) {
 				t.Errorf("the floor: receives %v, casts %v", object.ReceiveShadow, object.CastShadow)
 			}
 		case object.ID == "stage-marks" || strings.HasSuffix(object.ID, "-mark"):
-			if object.CastShadow {
-				t.Errorf("the flat mark %q casts a shadow", object.ID)
+			if object.CastShadow || object.ReceiveShadow {
+				t.Errorf("the flat mark %q casts %v or receives %v shadow", object.ID, object.CastShadow, object.ReceiveShadow)
+			}
+			if object.Overlay != "bias" || object.Y != 0 {
+				t.Errorf("the flat mark %q overlay=%q Y=%v, want bias at Y=0", object.ID, object.Overlay, object.Y)
 			}
 		default:
 			casters++

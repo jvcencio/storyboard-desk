@@ -30,6 +30,7 @@ var studioRuntimeChunks = []string{
 	"bootstrap-feature-scene3d-webgpu",
 	"bootstrap-feature-scene3d-selena-lighting",
 	"bootstrap-feature-scene3d-data-texture",
+	"bootstrap-feature-scene3d-ribbon",
 }
 
 func Build(module string) error {
