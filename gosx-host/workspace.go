@@ -367,6 +367,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 				} else {
 					updated, err = h.store.UpdateProject(id, rev, ProjectDocument{"references": rawValue(refs)})
 				}
+			case "/color-script-lock":
+				updated, err = h.store.LockColorScript(id, rev)
+			case "/color-script-clear":
+				updated, err = h.store.ClearColorScriptLock(id, rev)
 			case "/draw", "/draw-cancel", "/draw-recover":
 				err = h.drawingCommand(r.URL.Path, id, sid, rev, values)
 			case "/claude":

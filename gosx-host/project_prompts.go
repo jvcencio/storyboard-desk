@@ -40,6 +40,10 @@ func promptPackage(p, s ProjectDocument, provider string) ProjectDocument {
 		composition += "\n" + legend
 		enhancement += "\n" + legend
 	}
+	if colorGuide := colorScriptPromptGuide(p, s); colorGuide != "" {
+		composition += "\n" + colorGuide
+		enhancement += "\n" + colorGuide
+	}
 	if v != "" {
 		enhancement += "\nSTART FRAME CONTRACT\n" + v
 	}

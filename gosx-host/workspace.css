@@ -1982,3 +1982,67 @@ body[data-theme="screening"] {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
+
+/* ============================================================================
+ * Cross-Shot Visual Continuity & Color Script Lock (.continuity-*)
+ * ========================================================================== */
+.continuity-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.continuity-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+  line-height: 1.3;
+}
+.continuity-pill.is-locked {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.continuity-pill.is-aligned {
+  border-color: #6b8f5c;
+  background: rgba(107, 143, 92, 0.12);
+  color: #3a5b31;
+}
+.continuity-pill.is-drift {
+  border-color: #c75b39;
+  background: rgba(199, 91, 57, 0.14);
+  color: #8f3016;
+}
+.continuity-pill.is-muted {
+  color: var(--muted);
+}
+.continuity-lock-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.continuity-inline-form {
+  display: inline-flex;
+  margin: 0;
+}
+.continuity-lock-note {
+  margin: 0;
+  color: var(--accent);
+  font-weight: 500;
+}
+[data-theme="screening"] .continuity-pill.is-aligned {
+  color: #9ed28b;
+  background: rgba(107, 143, 92, 0.2);
+}
+[data-theme="screening"] .continuity-pill.is-drift {
+  color: #ffb099;
+  background: rgba(199, 91, 57, 0.24);
+}

@@ -11,6 +11,7 @@ type ShotEditorProps struct {
 	Values       map[string]string
 	Base         string
 	BlockingURL  string
+	Continuity   gosx.Node
 }
 
 func (w workspacePage) shotForm() gosx.Node {
@@ -35,7 +36,8 @@ func (w workspacePage) shotForm() gosx.Node {
 	if !w.shared {
 		blockingURL = w.href("blocking", shotText(w.shot, "id"))
 	}
-	return ShotEditor(ShotEditorProps{Save: save, Insert: w.form("/insert"), Values: values, Base: base, BlockingURL: blockingURL})
+	continuity := shotContinuityStrip(w.project, w.shot, w.href("canvas", shotText(w.shot, "id")), w.href("references", shotText(w.shot, "id")))
+	return ShotEditor(ShotEditorProps{Save: save, Insert: w.form("/insert"), Values: values, Base: base, BlockingURL: blockingURL, Continuity: continuity})
 }
 
 // ShotEditor renders a shot brief using explicit values and action state. It
@@ -82,5 +84,5 @@ func ShotEditor(props ShotEditorProps) gosx.Node {
 	if props.BlockingURL != "" {
 		blocking = link("Edit blocking", props.BlockingURL, "button secondary blocking-open")
 	}
-	return cls("aside", "paper shot-editor", attrs("id", "shot-editor"), update, blocking, el("form", children...), el("form", insert...))
+	return cls("aside", "paper shot-editor", attrs("id", "shot-editor"), update, props.Continuity, blocking, el("form", children...), el("form", insert...))
 }

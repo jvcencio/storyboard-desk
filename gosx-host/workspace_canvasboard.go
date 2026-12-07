@@ -711,6 +711,8 @@ func (w workspacePage) canvasBoardView() gosx.Node {
 	colorScript := extractProjectColorScript(w.store, w.project, w.shots)
 	boardProps, lanes, refs := buildBeatBoardProps(w.project, w.shots, selectedShotID, colorScript.ShotColors)
 
+	colorLock := readColorScriptLock(w.project)
+
 	// Accessible HTML card index fallback alongside the spatial CanvasBoard.
 	laneSections := make([]any, 0, len(lanes)+1)
 	for _, lane := range lanes {
@@ -723,9 +725,16 @@ func (w workspacePage) canvasBoardView() gosx.Node {
 			} else {
 				art = link("＋", w.href("sketch", shot.ID), "card-art")
 			}
+			var driftBadge gosx.Node
+			if colorLock != nil {
+				if dist, drifted := shotColorDrift(colorLock, shot.ColorHex); drifted {
+					driftBadge = cls("span", "continuity-pill is-drift", attrs("data-beat-color-drift", shot.ID, "title", fmt.Sprintf("Oklab ΔE %.3f from locked palette", dist)), txt("Color drift"))
+				}
+			}
 			cards = append(cards, cls("article", "shot-card",
 				cls("div", "card-top",
 					el("span", sketchSwatchChip(shot.ColorHex), txt(" "+shot.Number)),
+					driftBadge,
 					el("span", txt(fmt.Sprintf("%.1fs", shot.Duration))),
 				),
 				art,
@@ -766,6 +775,7 @@ func (w workspacePage) canvasBoardView() gosx.Node {
 	return el("section",
 		attrs("data-beat-board", "true", "data-project-id", projectID),
 		renderColorScriptStrip(colorScript, w.shots),
+		cls("section", "paper continuity-lock-card", w.colorScriptLockControls(colorScript)),
 		cls("section", "paper",
 			cls("p", "eyebrow", txt("SPATIAL BEAT & REFERENCE BOARD")),
 			el("h2", txt("Beat board · "+shotText(w.project, "title"))),

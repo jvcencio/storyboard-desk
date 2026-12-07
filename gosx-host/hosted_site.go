@@ -763,6 +763,7 @@ func hostedRouteRequiredRole(path string) (string, bool) {
 		"/cicada-save", "/cicada-sync", "/cicada-render",
 		"/draw", "/draw-cancel", "/draw-recover",
 		"/reference-note", "/references",
+		"/color-script-lock", "/color-script-clear",
 		"/export", "/claude", "/download":
 		return roleEditor, true
 	case "/create", "/project", "/plan",
