@@ -2,18 +2,21 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"strings"
 	"time"
 
 	"m31labs.dev/gosx"
+	"m31labs.dev/gosx/query"
 	"m31labs.dev/gosx/ratelimit"
+	gosxwebmcp "m31labs.dev/gosx/webmcp"
+	"m31labs.dev/gosx/webmcp/wire"
 )
 
 const (
@@ -21,34 +24,20 @@ const (
 	roleEditor = "editor"
 	roleViewer = "viewer"
 
-	mcpProtocolVersion = "2025-03-26"
-	mcpMaxBodyBytes    = 1 << 20
+	mcpProtocolVersion = wire.ProtocolVersion
 
-	jsonRPCParseError       = -32700
-	jsonRPCInvalidRequest   = -32600
-	jsonRPCMethodNotFound   = -32601
-	jsonRPCInvalidParams    = -32602
-	jsonRPCInternalError    = -32603
-	jsonRPCForbidden        = -32003
-	jsonRPCNotFound         = -32004
-	jsonRPCRevisionConflict = -32009
-	jsonRPCRateLimited      = -32029
+	jsonRPCParseError       = wire.CodeParseError
+	jsonRPCInvalidRequest   = wire.CodeInvalidRequest
+	jsonRPCMethodNotFound   = wire.CodeMethodNotFound
+	jsonRPCInvalidParams    = wire.CodeInvalidParams
+	jsonRPCInternalError    = wire.CodeInternalError
+	jsonRPCForbidden        = wire.CodeForbidden
+	jsonRPCNotFound         = wire.CodeNotFound
+	jsonRPCRevisionConflict = wire.CodeRevisionConflict
+	jsonRPCRateLimited      = wire.CodeRateLimited
 )
 
-type webmcpToolAnnotations struct {
-	ReadOnlyHint    bool `json:"readOnlyHint"`
-	DestructiveHint bool `json:"destructiveHint"`
-	IdempotentHint  bool `json:"idempotentHint"`
-	OpenWorldHint   bool `json:"openWorldHint"`
-}
-
-type webmcpTool struct {
-	Name         string                `json:"name"`
-	Description  string                `json:"description"`
-	InputSchema  map[string]any        `json:"inputSchema"`
-	Annotations  webmcpToolAnnotations `json:"annotations"`
-	RequiredRole string                `json:"-"`
-}
+type webmcpTool = wire.ManifestTool
 
 type webmcpCaller struct {
 	ID              string
@@ -108,22 +97,135 @@ func (c webmcpCaller) canCreateProject() bool {
 	return c.canAccessProject("*")
 }
 
-// webmcpFormAttrs emits declarative WebMCP HTML attributes so WebMCP-capable
-// browsers can discover forms alongside the imperative navigator.modelContext API.
+// webmcpFormAttrs delegates declarative W3C WebMCP form attributes to GoSX.
 func webmcpFormAttrs(toolName, description string) gosx.AttrList {
-	pairs := make([]string, 0, 4)
-	if name := strings.TrimSpace(toolName); name != "" {
-		pairs = append(pairs, "toolname", name)
-	}
-	if desc := strings.TrimSpace(description); desc != "" {
-		pairs = append(pairs, "tooldescription", desc)
-	}
-	return attrs(pairs...)
+	return gosxwebmcp.FormAttrs(toolName, description)
 }
 
-// webmcpTools returns the canonical Storyboard Desk WebMCP / MCP tool registry.
+type webmcpServer struct {
+	store    *ProjectStore
+	server   *gosxwebmcp.Server[webmcpCaller]
+	onMutate func(projectID string, revision int, caller webmcpCaller, shotID string)
+}
+
+func newWebMCPServer(store *ProjectStore, limiter *ratelimit.Keyed, rateLimit int, rateWindow time.Duration, onMutate func(string, int, webmcpCaller, string)) *webmcpServer {
+	if limiter == nil {
+		limiter = ratelimit.NewKeyed(1024, time.Now)
+	}
+	if rateLimit <= 0 {
+		rateLimit = 60
+	}
+	if rateWindow <= 0 {
+		rateWindow = time.Minute
+	}
+	s := &webmcpServer{
+		store:    store,
+		onMutate: onMutate,
+	}
+	s.server = gosxwebmcp.NewServer(gosxwebmcp.Config[webmcpCaller]{
+		ServerName:    "storyboard-desk",
+		ServerVersion: "0.12.0",
+		Instructions:  "Storyboard Desk MCP server exposes read-only inspection and revision-checked editorial/blocking tools. Paid cloud generation and billing endpoints are strictly disabled.",
+		EndpointPath:  "/mcp",
+		Limiter:       limiter,
+		RateLimit:     rateLimit,
+		RateWindow:    rateWindow,
+		LimiterKey: func(_ *http.Request, caller webmcpCaller) string {
+			if caller.RateKey != "" {
+				return "mcp:" + caller.RateKey
+			}
+			return "mcp:" + caller.Role + ":" + caller.ID
+		},
+		Tools: s.tools(),
+	})
+	return s
+}
+
+type webmcpManifestQuery struct {
+	Project string `query:"project"`
+	Shot    string `query:"shot"`
+}
+
+func (s *webmcpServer) serveManifest(w http.ResponseWriter, r *http.Request, caller webmcpCaller, mode string) {
+	var q webmcpManifestQuery
+	_ = query.Decode(r.URL.Query(), &q)
+	projectID := strings.TrimSpace(q.Project)
+	shotID := strings.TrimSpace(q.Shot)
+	if projectID != "" && !caller.canAccessProject(projectID) {
+		projectID = ""
+		shotID = ""
+	}
+	s.server.ServeManifest(w, r, caller, normalizeRole(caller.Role), map[string]any{
+		"mode":    mode,
+		"project": projectID,
+		"shot":    shotID,
+	})
+}
+
+func (s *webmcpServer) serveMCP(w http.ResponseWriter, r *http.Request, caller webmcpCaller) {
+	s.server.ServeRPC(&unknownToolErrorWriter{ResponseWriter: w}, r, caller)
+}
+
+// unknownToolErrorWriter preserves JSON-RPC -32602 (InvalidParams) when tools/call
+// names an unknown or disallowed tool, matching Storyboard Desk's fail-closed contract.
+type unknownToolErrorWriter struct {
+	http.ResponseWriter
+}
+
+func (u *unknownToolErrorWriter) Write(p []byte) (int, error) {
+	const from = `"code":-32601,"message":"Unknown tool: `
+	const to = `"code":-32602,"message":"Unknown tool: `
+	if bytes.Contains(p, []byte(from)) {
+		replaced := bytes.Replace(p, []byte(from), []byte(to), 1)
+		if _, err := u.ResponseWriter.Write(replaced); err != nil {
+			return 0, err
+		}
+		return len(p), nil
+	}
+	return u.ResponseWriter.Write(p)
+}
+
+func mapWebMCPError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var rpcErr *wire.Error
+	if errors.As(err, &rpcErr) {
+		return rpcErr
+	}
+	switch {
+	case errors.Is(err, ErrRevision):
+		return wire.NewError(wire.CodeRevisionConflict, err.Error())
+	case errors.Is(err, ErrNotFound):
+		return wire.NewError(wire.CodeNotFound, err.Error())
+	default:
+		return wire.NewError(wire.CodeInvalidParams, err.Error())
+	}
+}
+
+func checkWebMCPProjectAccess(caller webmcpCaller, projectID string) error {
+	if !projectIDPattern.MatchString(projectID) {
+		return wire.NewError(wire.CodeInvalidParams, "invalid project_id")
+	}
+	if !caller.canAccessProject(projectID) {
+		return wire.NewError(wire.CodeForbidden, "project access denied")
+	}
+	return nil
+}
+
+func allowViewer(c webmcpCaller) bool { return roleAllows(c.Role, roleViewer) }
+func allowEditor(c webmcpCaller) bool { return roleAllows(c.Role, roleEditor) }
+func allowCreate(c webmcpCaller) bool { return c.canCreateProject() }
+
+func (s *webmcpServer) notifyMutate(projectID string, revision int, caller webmcpCaller, shotID string) {
+	if s.onMutate != nil && projectID != "" {
+		s.onMutate(projectID, revision, caller, shotID)
+	}
+}
+
+// tools returns the canonical Storyboard Desk WebMCP / MCP tool definitions.
 // Paid cloud generation and billing endpoints are intentionally excluded.
-func webmcpTools() []webmcpTool {
+func (s *webmcpServer) tools() []gosxwebmcp.Tool[webmcpCaller] {
 	shotFieldProps := map[string]any{}
 	for _, name := range shotFields {
 		shotFieldProps[name] = map[string]any{"type": "string"}
@@ -139,7 +241,11 @@ func webmcpTools() []webmcpTool {
 		updateShotProps[name] = map[string]any{"type": "string"}
 	}
 
-	return []webmcpTool{
+	readOnlyAnn := wire.Annotations{ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true}
+	writeIdempotentAnn := wire.Annotations{ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: true}
+	writeNonIdempotentAnn := wire.Annotations{ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: false}
+
+	return []gosxwebmcp.Tool[webmcpCaller]{
 		{
 			Name:        "storyboard_list_projects",
 			Description: "List accessible Storyboard Desk projects with titles, aspect ratios, shot counts, and revisions.",
@@ -148,8 +254,23 @@ func webmcpTools() []webmcpTool {
 				"properties":           map[string]any{},
 				"additionalProperties": false,
 			},
-			Annotations:  webmcpToolAnnotations{ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true},
-			RequiredRole: roleViewer,
+			Annotations: readOnlyAnn,
+			Allow:       allowViewer,
+			Execute: func(_ context.Context, caller webmcpCaller, _ json.RawMessage) (any, error) {
+				projects, err := s.store.List()
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				rows := make([]map[string]any, 0, len(projects))
+				for _, p := range projects {
+					pid := shotText(p, "id")
+					if !caller.canAccessProject(pid) {
+						continue
+					}
+					rows = append(rows, projectSummaryMap(p))
+				}
+				return map[string]any{"projects": rows}, nil
+			},
 		},
 		{
 			Name:        "storyboard_get_project",
@@ -162,8 +283,24 @@ func webmcpTools() []webmcpTool {
 				"required":             []string{"project_id"},
 				"additionalProperties": false,
 			},
-			Annotations:  webmcpToolAnnotations{ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true},
-			RequiredRole: roleViewer,
+			Annotations: readOnlyAnn,
+			Allow:       allowViewer,
+			Execute: func(_ context.Context, caller webmcpCaller, rawArgs json.RawMessage) (any, error) {
+				var args struct {
+					ProjectID string `json:"project_id"`
+				}
+				if err := json.Unmarshal(rawArgs, &args); err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if err := checkWebMCPProjectAccess(caller, args.ProjectID); err != nil {
+					return nil, err
+				}
+				p, err := s.store.Load(args.ProjectID)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				return projectDetailMap(p), nil
+			},
 		},
 		{
 			Name:        "storyboard_list_shots",
@@ -177,8 +314,36 @@ func webmcpTools() []webmcpTool {
 				"required":             []string{"project_id"},
 				"additionalProperties": false,
 			},
-			Annotations:  webmcpToolAnnotations{ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true},
-			RequiredRole: roleViewer,
+			Annotations: readOnlyAnn,
+			Allow:       allowViewer,
+			Execute: func(_ context.Context, caller webmcpCaller, rawArgs json.RawMessage) (any, error) {
+				var args struct {
+					ProjectID string `json:"project_id"`
+					Scene     string `json:"scene"`
+				}
+				if err := json.Unmarshal(rawArgs, &args); err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if err := checkWebMCPProjectAccess(caller, args.ProjectID); err != nil {
+					return nil, err
+				}
+				snap, err := s.store.snapshot(args.ProjectID)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				rows := make([]map[string]any, 0, len(snap.shots))
+				for i, shot := range snap.shots {
+					if args.Scene != "" && shotText(shot, "scene") != args.Scene {
+						continue
+					}
+					rows = append(rows, shotSummaryMap(i, shot))
+				}
+				return map[string]any{
+					"project_id": args.ProjectID,
+					"revision":   documentRevision(snap.document),
+					"shots":      rows,
+				}, nil
+			},
 		},
 		{
 			Name:        "storyboard_get_shot",
@@ -192,8 +357,29 @@ func webmcpTools() []webmcpTool {
 				"required":             []string{"project_id", "shot_id"},
 				"additionalProperties": false,
 			},
-			Annotations:  webmcpToolAnnotations{ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true},
-			RequiredRole: roleViewer,
+			Annotations: readOnlyAnn,
+			Allow:       allowViewer,
+			Execute: func(_ context.Context, caller webmcpCaller, rawArgs json.RawMessage) (any, error) {
+				var args struct {
+					ProjectID string `json:"project_id"`
+					ShotID    string `json:"shot_id"`
+				}
+				if err := json.Unmarshal(rawArgs, &args); err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if err := checkWebMCPProjectAccess(caller, args.ProjectID); err != nil {
+					return nil, err
+				}
+				p, err := s.store.Load(args.ProjectID)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				shot, err := findShot(p, args.ShotID)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				return shotDetailMap(p, shot), nil
+			},
 		},
 		{
 			Name:        "storyboard_get_blocking",
@@ -207,8 +393,41 @@ func webmcpTools() []webmcpTool {
 				"required":             []string{"project_id", "shot_id"},
 				"additionalProperties": false,
 			},
-			Annotations:  webmcpToolAnnotations{ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true},
-			RequiredRole: roleViewer,
+			Annotations: readOnlyAnn,
+			Allow:       allowViewer,
+			Execute: func(_ context.Context, caller webmcpCaller, rawArgs json.RawMessage) (any, error) {
+				var args struct {
+					ProjectID string `json:"project_id"`
+					ShotID    string `json:"shot_id"`
+				}
+				if err := json.Unmarshal(rawArgs, &args); err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if err := checkWebMCPProjectAccess(caller, args.ProjectID); err != nil {
+					return nil, err
+				}
+				p, err := s.store.Load(args.ProjectID)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				shot, err := findShot(p, args.ShotID)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				spec, err := readBlockingScene(shot)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				aspect := shotText(p, "aspect")
+				return map[string]any{
+					"project_id":    args.ProjectID,
+					"shot_id":       args.ShotID,
+					"revision":      documentRevision(p),
+					"aspect":        aspect,
+					"blocking_base": blockingVersion(shot, aspect),
+					"scene":         spec,
+				}, nil
+			},
 		},
 		{
 			Name:        "storyboard_get_handoff",
@@ -224,8 +443,58 @@ func webmcpTools() []webmcpTool {
 				"required":             []string{"project_id"},
 				"additionalProperties": false,
 			},
-			Annotations:  webmcpToolAnnotations{ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true},
-			RequiredRole: roleViewer,
+			Annotations: readOnlyAnn,
+			Allow:       allowViewer,
+			Execute: func(_ context.Context, caller webmcpCaller, rawArgs json.RawMessage) (any, error) {
+				var args struct {
+					ProjectID string `json:"project_id"`
+					Scope     string `json:"scope"`
+					Scene     string `json:"scene"`
+					ShotID    string `json:"shot_id"`
+				}
+				if err := json.Unmarshal(rawArgs, &args); err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if err := checkWebMCPProjectAccess(caller, args.ProjectID); err != nil {
+					return nil, err
+				}
+				p, err := s.store.Load(args.ProjectID)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				scope := strings.TrimSpace(args.Scope)
+				if scope == "" {
+					scope = "episode"
+				}
+				scene, sid := "", ""
+				switch scope {
+				case "episode":
+				case "scene":
+					scene = strings.TrimSpace(args.Scene)
+					if scene == "" {
+						return nil, wire.NewError(wire.CodeInvalidParams, "scene is required when scope is scene")
+					}
+				case "shot":
+					sid = strings.TrimSpace(args.ShotID)
+					if sid == "" {
+						return nil, wire.NewError(wire.CodeInvalidParams, "shot_id is required when scope is shot")
+					}
+				default:
+					return nil, wire.NewError(wire.CodeInvalidParams, "scope must be episode, scene, or shot")
+				}
+				handoff, err := claudeHandoff(p, scene, sid)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				return map[string]any{
+					"project_id":      args.ProjectID,
+					"revision":        documentRevision(p),
+					"scope":           scope,
+					"claude_handoff":  handoff,
+					"planning_intake": planningHandoff(p, scene, sid),
+					"plan":            projectPlan(p),
+				}, nil
+			},
 		},
 		{
 			Name:        "storyboard_create_project",
@@ -241,8 +510,53 @@ func webmcpTools() []webmcpTool {
 				"required":             []string{"title"},
 				"additionalProperties": false,
 			},
-			Annotations:  webmcpToolAnnotations{ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: false},
-			RequiredRole: roleOwner,
+			Annotations: writeNonIdempotentAnn,
+			Allow:       allowCreate,
+			Execute: func(_ context.Context, caller webmcpCaller, rawArgs json.RawMessage) (any, error) {
+				var args struct {
+					Title      string `json:"title"`
+					Brief      string `json:"brief"`
+					Aspect     string `json:"aspect"`
+					MusicVideo bool   `json:"music_video"`
+				}
+				if err := json.Unmarshal(rawArgs, &args); err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if strings.TrimSpace(args.Title) == "" {
+					return nil, wire.NewError(wire.CodeInvalidParams, "title is required")
+				}
+				aspect := strings.TrimSpace(args.Aspect)
+				if aspect == "" {
+					aspect = "9:16"
+				}
+				raw := ProjectDocument{
+					"title":       rawValue(args.Title),
+					"brief":       rawValue(args.Brief),
+					"aspect":      rawValue(aspect),
+					"music_video": rawValue(args.MusicVideo),
+					"shots": rawValue([]ProjectDocument{
+						{"title": rawValue("The opening"), "purpose": rawValue("Establish the story.")},
+					}),
+				}
+				created, err := s.store.CreateTemplate(raw)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				pid := shotText(created, "id")
+				shots, _ := documentShots(created)
+				firstShotID := ""
+				if len(shots) > 0 {
+					firstShotID = shotText(shots[0], "id")
+				}
+				rev := documentRevision(created)
+				s.notifyMutate(pid, rev, caller, firstShotID)
+				return map[string]any{
+					"project":       projectDetailMap(created),
+					"project_id":    pid,
+					"first_shot_id": firstShotID,
+					"revision":      rev,
+				}, nil
+			},
 		},
 		{
 			Name:        "storyboard_update_shot",
@@ -253,8 +567,65 @@ func webmcpTools() []webmcpTool {
 				"required":             []string{"project_id", "shot_id", "revision"},
 				"additionalProperties": false,
 			},
-			Annotations:  webmcpToolAnnotations{ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: true},
-			RequiredRole: roleEditor,
+			Annotations: writeIdempotentAnn,
+			Allow:       allowEditor,
+			Execute: func(_ context.Context, caller webmcpCaller, rawArgs json.RawMessage) (any, error) {
+				var rawMap map[string]json.RawMessage
+				if err := json.Unmarshal(rawArgs, &rawMap); err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				var base struct {
+					ProjectID string            `json:"project_id"`
+					ShotID    string            `json:"shot_id"`
+					Revision  *int              `json:"revision"`
+					Duration  *float64          `json:"duration"`
+					Fields    map[string]string `json:"fields"`
+				}
+				if err := json.Unmarshal(rawArgs, &base); err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if err := checkWebMCPProjectAccess(caller, base.ProjectID); err != nil {
+					return nil, err
+				}
+				if base.Revision == nil {
+					return nil, wire.NewError(wire.CodeInvalidParams, "revision is required")
+				}
+				patch := ProjectDocument{}
+				for k, v := range base.Fields {
+					if !containsField(shotFields, k) {
+						return nil, wire.NewError(wire.CodeInvalidParams, fmt.Sprintf("unsupported shot field %q", k))
+					}
+					patch[k] = rawValue(v)
+				}
+				for _, k := range shotFields {
+					if raw, ok := rawMap[k]; ok {
+						var v string
+						if err := json.Unmarshal(raw, &v); err != nil {
+							return nil, wire.NewError(wire.CodeInvalidParams, fmt.Sprintf("field %q must be a string", k))
+						}
+						patch[k] = rawValue(v)
+					}
+				}
+				if base.Duration != nil {
+					patch["duration"] = rawValue(*base.Duration)
+				}
+				if len(patch) == 0 {
+					return nil, wire.NewError(wire.CodeInvalidParams, "provide at least one shot field or duration to update")
+				}
+				updated, err := s.store.UpdateShot(base.ProjectID, base.ShotID, *base.Revision, patch)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				shot, _ := findShot(updated, base.ShotID)
+				rev := documentRevision(updated)
+				s.notifyMutate(base.ProjectID, rev, caller, base.ShotID)
+				return map[string]any{
+					"project_id": base.ProjectID,
+					"shot_id":    base.ShotID,
+					"revision":   rev,
+					"shot":       shotDetailMap(updated, shot),
+				}, nil
+			},
 		},
 		{
 			Name:        "storyboard_insert_shot",
@@ -270,8 +641,54 @@ func webmcpTools() []webmcpTool {
 				"required":             []string{"project_id", "shot_id", "position", "revision"},
 				"additionalProperties": false,
 			},
-			Annotations:  webmcpToolAnnotations{ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: false},
-			RequiredRole: roleEditor,
+			Annotations: writeNonIdempotentAnn,
+			Allow:       allowEditor,
+			Execute: func(_ context.Context, caller webmcpCaller, rawArgs json.RawMessage) (any, error) {
+				var args struct {
+					ProjectID string `json:"project_id"`
+					ShotID    string `json:"shot_id"`
+					Position  string `json:"position"`
+					Revision  *int   `json:"revision"`
+				}
+				if err := json.Unmarshal(rawArgs, &args); err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if err := checkWebMCPProjectAccess(caller, args.ProjectID); err != nil {
+					return nil, err
+				}
+				if args.Revision == nil {
+					return nil, wire.NewError(wire.CodeInvalidParams, "revision is required")
+				}
+				beforeDoc, err := s.store.Load(args.ProjectID)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				beforeIDs := map[string]bool{}
+				for _, sh := range list(beforeDoc, "shots") {
+					beforeIDs[shotText(sh, "id")] = true
+				}
+				updated, err := s.store.Insert(args.ProjectID, args.ShotID, args.Position, *args.Revision)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				shots, _ := documentShots(updated)
+				insertedID := ""
+				for _, sh := range shots {
+					sid := shotText(sh, "id")
+					if !beforeIDs[sid] {
+						insertedID = sid
+						break
+					}
+				}
+				rev := documentRevision(updated)
+				s.notifyMutate(args.ProjectID, rev, caller, insertedID)
+				return map[string]any{
+					"project_id":       args.ProjectID,
+					"inserted_shot_id": insertedID,
+					"revision":         rev,
+					"shot_count":       len(shots),
+				}, nil
+			},
 		},
 		{
 			Name:        "storyboard_move_shot",
@@ -287,8 +704,47 @@ func webmcpTools() []webmcpTool {
 				"required":             []string{"project_id", "shot_id", "delta", "revision"},
 				"additionalProperties": false,
 			},
-			Annotations:  webmcpToolAnnotations{ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: false},
-			RequiredRole: roleEditor,
+			Annotations: writeNonIdempotentAnn,
+			Allow:       allowEditor,
+			Execute: func(_ context.Context, caller webmcpCaller, rawArgs json.RawMessage) (any, error) {
+				var args struct {
+					ProjectID string `json:"project_id"`
+					ShotID    string `json:"shot_id"`
+					Delta     int    `json:"delta"`
+					Revision  *int   `json:"revision"`
+				}
+				if err := json.Unmarshal(rawArgs, &args); err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if err := checkWebMCPProjectAccess(caller, args.ProjectID); err != nil {
+					return nil, err
+				}
+				if args.Revision == nil {
+					return nil, wire.NewError(wire.CodeInvalidParams, "revision is required")
+				}
+				updated, err := (MoveShotCommand{
+					ProjectID: args.ProjectID,
+					ShotID:    args.ShotID,
+					Revision:  *args.Revision,
+					Delta:     args.Delta,
+				}).apply(s.store)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				shots, _ := documentShots(updated)
+				order := make([]string, 0, len(shots))
+				for _, sh := range shots {
+					order = append(order, shotText(sh, "id"))
+				}
+				rev := documentRevision(updated)
+				s.notifyMutate(args.ProjectID, rev, caller, args.ShotID)
+				return map[string]any{
+					"project_id": args.ProjectID,
+					"shot_id":    args.ShotID,
+					"revision":   rev,
+					"order":      order,
+				}, nil
+			},
 		},
 		{
 			Name:        "storyboard_update_blocking",
@@ -336,8 +792,75 @@ func webmcpTools() []webmcpTool {
 				"required":             []string{"project_id", "shot_id", "revision"},
 				"additionalProperties": false,
 			},
-			Annotations:  webmcpToolAnnotations{ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: true},
-			RequiredRole: roleEditor,
+			Annotations: writeIdempotentAnn,
+			Allow:       allowEditor,
+			Execute: func(_ context.Context, caller webmcpCaller, rawArgs json.RawMessage) (any, error) {
+				var args struct {
+					ProjectID    string          `json:"project_id"`
+					ShotID       string          `json:"shot_id"`
+					Revision     *int            `json:"revision"`
+					BlockingBase string          `json:"blocking_base"`
+					Light        *string         `json:"light"`
+					Camera       *blockingCamera `json:"camera"`
+					Actors       []blockingActor `json:"actors"`
+				}
+				if err := json.Unmarshal(rawArgs, &args); err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if err := checkWebMCPProjectAccess(caller, args.ProjectID); err != nil {
+					return nil, err
+				}
+				if args.Revision == nil {
+					return nil, wire.NewError(wire.CodeInvalidParams, "revision is required")
+				}
+				p, err := s.store.Load(args.ProjectID)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if documentRevision(p) != *args.Revision {
+					return nil, mapWebMCPError(ErrRevision)
+				}
+				shot, err := findShot(p, args.ShotID)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				aspect := shotText(p, "aspect")
+				currentBase := blockingVersion(shot, aspect)
+				if args.BlockingBase != "" && args.BlockingBase != currentBase {
+					return nil, mapWebMCPError(ErrRevision)
+				}
+				spec, err := readBlockingScene(shot)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if args.Actors != nil {
+					spec.Actors = args.Actors
+				}
+				if args.Camera != nil {
+					spec.Camera = *args.Camera
+				}
+				if args.Light != nil {
+					spec.Light = *args.Light
+				}
+				validated, fields := decodeBlockingFields(blockingFields(spec))
+				if len(fields) > 0 {
+					return nil, wire.NewError(wire.CodeInvalidParams, "invalid blocking scene fields")
+				}
+				updated, err := s.store.saveBlocking(args.ProjectID, args.ShotID, *args.Revision, currentBase, &validated, nil, 0)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				updatedShot, _ := findShot(updated, args.ShotID)
+				rev := documentRevision(updated)
+				s.notifyMutate(args.ProjectID, rev, caller, args.ShotID)
+				return map[string]any{
+					"project_id":    args.ProjectID,
+					"shot_id":       args.ShotID,
+					"revision":      rev,
+					"blocking_base": blockingVersion(updatedShot, shotText(updated, "aspect")),
+					"scene":         validated,
+				}, nil
+			},
 		},
 		{
 			Name:        "storyboard_frame_actors",
@@ -353,880 +876,66 @@ func webmcpTools() []webmcpTool {
 				"required":             []string{"project_id", "shot_id", "revision"},
 				"additionalProperties": false,
 			},
-			Annotations:  webmcpToolAnnotations{ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: true},
-			RequiredRole: roleEditor,
-		},
-	}
-}
-
-func webmcpToolsForCaller(caller webmcpCaller) []webmcpTool {
-	all := webmcpTools()
-	filtered := make([]webmcpTool, 0, len(all))
-	for _, tool := range all {
-		if !roleAllows(caller.Role, tool.RequiredRole) {
-			continue
-		}
-		if tool.Name == "storyboard_create_project" && !caller.canCreateProject() {
-			continue
-		}
-		filtered = append(filtered, tool)
-	}
-	return filtered
-}
-
-func findWebMCPTool(name string) (webmcpTool, bool) {
-	for _, tool := range webmcpTools() {
-		if tool.Name == name {
-			return tool, true
-		}
-	}
-	return webmcpTool{}, false
-}
-
-type webmcpServer struct {
-	store      *ProjectStore
-	limiter    *ratelimit.Keyed
-	rateLimit  int
-	rateWindow time.Duration
-	onMutate   func(projectID string, revision int, caller webmcpCaller, shotID string)
-}
-
-func newWebMCPServer(store *ProjectStore, limiter *ratelimit.Keyed, onMutate func(string, int, webmcpCaller, string)) *webmcpServer {
-	if limiter == nil {
-		limiter = ratelimit.NewKeyed(1024, time.Now)
-	}
-	return &webmcpServer{
-		store:      store,
-		limiter:    limiter,
-		rateLimit:  60,
-		rateWindow: time.Minute,
-		onMutate:   onMutate,
-	}
-}
-
-type jsonRPCRequest struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id,omitempty"`
-	Method  string          `json:"method"`
-	Params  json.RawMessage `json:"params,omitempty"`
-}
-
-type jsonRPCError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
-	Data    any    `json:"data,omitempty"`
-}
-
-type jsonRPCResponse struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id"`
-	Result  any             `json:"result,omitempty"`
-	Error   *jsonRPCError   `json:"error,omitempty"`
-}
-
-func writeJSONRPC(w http.ResponseWriter, status int, id json.RawMessage, result any, rpcErr *jsonRPCError) {
-	if len(id) == 0 {
-		id = json.RawMessage("null")
-	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(jsonRPCResponse{
-		JSONRPC: "2.0",
-		ID:      id,
-		Result:  result,
-		Error:   rpcErr,
-	})
-}
-
-func (s *webmcpServer) serveManifest(w http.ResponseWriter, r *http.Request, caller webmcpCaller, mode string) {
-	q := r.URL.Query()
-	projectID := strings.TrimSpace(q.Get("project"))
-	shotID := strings.TrimSpace(q.Get("shot"))
-	if projectID != "" && !caller.canAccessProject(projectID) {
-		projectID = ""
-		shotID = ""
-	}
-	manifest := map[string]any{
-		"protocol":    "webmcp-v1",
-		"mcpEndpoint": "/mcp",
-		"role":        normalizeRole(caller.Role),
-		"context": map[string]any{
-			"mode":    mode,
-			"project": projectID,
-			"shot":    shotID,
-		},
-		"tools": webmcpToolsForCaller(caller),
-	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(manifest)
-}
-
-func (s *webmcpServer) serveMCP(w http.ResponseWriter, r *http.Request, caller webmcpCaller) {
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", http.MethodPost)
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, mcpMaxBodyBytes))
-	if err != nil {
-		writeJSONRPC(w, http.StatusRequestEntityTooLarge, nil, nil, &jsonRPCError{
-			Code:    jsonRPCInvalidRequest,
-			Message: "request body too large or unreadable",
-		})
-		return
-	}
-	var req jsonRPCRequest
-	if err := json.Unmarshal(bytes.TrimSpace(body), &req); err != nil {
-		writeJSONRPC(w, http.StatusBadRequest, nil, nil, &jsonRPCError{
-			Code:    jsonRPCParseError,
-			Message: "invalid JSON-RPC payload",
-		})
-		return
-	}
-	if req.JSONRPC != "2.0" || strings.TrimSpace(req.Method) == "" {
-		writeJSONRPC(w, http.StatusBadRequest, req.ID, nil, &jsonRPCError{
-			Code:    jsonRPCInvalidRequest,
-			Message: "invalid JSON-RPC 2.0 request",
-		})
-		return
-	}
-
-	isNotification := len(bytes.TrimSpace(req.ID)) == 0
-	if req.Method == "notifications/initialized" || strings.HasPrefix(req.Method, "notifications/") {
-		if isNotification {
-			w.WriteHeader(http.StatusAccepted)
-			return
-		}
-		writeJSONRPC(w, http.StatusOK, req.ID, map[string]any{}, nil)
-		return
-	}
-
-	switch req.Method {
-	case "initialize":
-		writeJSONRPC(w, http.StatusOK, req.ID, map[string]any{
-			"protocolVersion": mcpProtocolVersion,
-			"capabilities": map[string]any{
-				"tools":     map[string]any{"listChanged": false},
-				"resources": map[string]any{"subscribe": false, "listChanged": false},
-			},
-			"serverInfo": map[string]any{
-				"name":    "storyboard-desk",
-				"version": "0.12.0",
-			},
-			"instructions": "Storyboard Desk MCP server exposes read-only inspection and revision-checked editorial/blocking tools. Paid cloud generation and billing endpoints are strictly disabled.",
-		}, nil)
-	case "ping":
-		writeJSONRPC(w, http.StatusOK, req.ID, map[string]any{}, nil)
-	case "tools/list":
-		writeJSONRPC(w, http.StatusOK, req.ID, map[string]any{
-			"tools": webmcpToolsForCaller(caller),
-		}, nil)
-	case "tools/call":
-		s.handleToolsCall(w, req, caller)
-	case "resources/list":
-		s.handleResourcesList(w, req, caller)
-	case "resources/read":
-		s.handleResourcesRead(w, req, caller)
-	default:
-		writeJSONRPC(w, http.StatusOK, req.ID, nil, &jsonRPCError{
-			Code:    jsonRPCMethodNotFound,
-			Message: fmt.Sprintf("method %q not found", req.Method),
-		})
-	}
-}
-
-func (s *webmcpServer) handleToolsCall(w http.ResponseWriter, req jsonRPCRequest, caller webmcpCaller) {
-	rateKey := caller.RateKey
-	if rateKey == "" {
-		rateKey = "mcp:" + caller.Role + ":" + caller.ID
-	}
-	if !s.limiter.Allow("mcp:"+rateKey, s.rateLimit, s.rateWindow) {
-		w.Header().Set("Retry-After", "60")
-		writeJSONRPC(w, http.StatusTooManyRequests, req.ID, nil, &jsonRPCError{
-			Code:    jsonRPCRateLimited,
-			Message: "rate limit exceeded",
-			Data:    map[string]any{"code": "rate_limited"},
-		})
-		return
-	}
-	var params struct {
-		Name      string          `json:"name"`
-		Arguments json.RawMessage `json:"arguments"`
-	}
-	if err := json.Unmarshal(req.Params, &params); err != nil || strings.TrimSpace(params.Name) == "" {
-		writeJSONRPC(w, http.StatusOK, req.ID, nil, &jsonRPCError{
-			Code:    jsonRPCInvalidParams,
-			Message: "tools/call requires a tool name",
-		})
-		return
-	}
-	tool, ok := findWebMCPTool(params.Name)
-	if !ok {
-		writeJSONRPC(w, http.StatusOK, req.ID, nil, &jsonRPCError{
-			Code:    jsonRPCInvalidParams,
-			Message: fmt.Sprintf("unknown or disallowed tool %q", params.Name),
-			Data:    map[string]any{"code": "unknown_tool", "tool": params.Name},
-		})
-		return
-	}
-	if !roleAllows(caller.Role, tool.RequiredRole) {
-		msg := fmt.Sprintf("role %q cannot invoke %s", normalizeRole(caller.Role), tool.Name)
-		if normalizeRole(caller.Role) == roleViewer {
-			msg = "viewer role is read-only"
-		}
-		writeJSONRPC(w, http.StatusOK, req.ID, nil, &jsonRPCError{
-			Code:    jsonRPCForbidden,
-			Message: msg,
-			Data:    map[string]any{"code": "forbidden", "role": normalizeRole(caller.Role), "required_role": tool.RequiredRole},
-		})
-		return
-	}
-	if tool.Name == "storyboard_create_project" && !caller.canCreateProject() {
-		writeJSONRPC(w, http.StatusOK, req.ID, nil, &jsonRPCError{
-			Code:    jsonRPCForbidden,
-			Message: "owner role with site-wide project access is required to create projects",
-			Data:    map[string]any{"code": "forbidden", "role": normalizeRole(caller.Role)},
-		})
-		return
-	}
-	rawArgs := bytes.TrimSpace(params.Arguments)
-	if len(rawArgs) == 0 || bytes.Equal(rawArgs, []byte("null")) {
-		rawArgs = []byte("{}")
-	}
-
-	result, projectID, shotID, revision, rpcErr := s.executeTool(tool.Name, rawArgs, caller)
-	if rpcErr != nil {
-		writeJSONRPC(w, http.StatusOK, req.ID, nil, rpcErr)
-		return
-	}
-	if !tool.Annotations.ReadOnlyHint && s.onMutate != nil && projectID != "" {
-		s.onMutate(projectID, revision, caller, shotID)
-	}
-	textBytes, _ := json.Marshal(result)
-	writeJSONRPC(w, http.StatusOK, req.ID, map[string]any{
-		"content": []map[string]any{
-			{"type": "text", "text": string(textBytes)},
-		},
-		"structuredContent": result,
-		"isError":           false,
-	}, nil)
-}
-
-func (s *webmcpServer) executeTool(name string, rawArgs []byte, caller webmcpCaller) (any, string, string, int, *jsonRPCError) {
-	mapErr := func(err error) *jsonRPCError {
-		if err == nil {
-			return nil
-		}
-		switch {
-		case errors.Is(err, ErrRevision):
-			return &jsonRPCError{
-				Code:    jsonRPCRevisionConflict,
-				Message: err.Error(),
-				Data:    map[string]any{"code": "revision_conflict"},
-			}
-		case errors.Is(err, ErrNotFound):
-			return &jsonRPCError{
-				Code:    jsonRPCNotFound,
-				Message: err.Error(),
-				Data:    map[string]any{"code": "not_found"},
-			}
-		default:
-			return &jsonRPCError{
-				Code:    jsonRPCInvalidParams,
-				Message: err.Error(),
-				Data:    map[string]any{"code": "invalid_params"},
-			}
-		}
-	}
-
-	checkProjectAccess := func(projectID string) *jsonRPCError {
-		if !projectIDPattern.MatchString(projectID) {
-			return &jsonRPCError{
-				Code:    jsonRPCInvalidParams,
-				Message: "invalid project_id",
-				Data:    map[string]any{"code": "invalid_params"},
-			}
-		}
-		if !caller.canAccessProject(projectID) {
-			return &jsonRPCError{
-				Code:    jsonRPCForbidden,
-				Message: "project access denied",
-				Data:    map[string]any{"code": "forbidden", "project_id": projectID},
-			}
-		}
-		return nil
-	}
-
-	switch name {
-	case "storyboard_list_projects":
-		projects, err := s.store.List()
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		rows := make([]map[string]any, 0, len(projects))
-		for _, p := range projects {
-			pid := shotText(p, "id")
-			if !caller.canAccessProject(pid) {
-				continue
-			}
-			rows = append(rows, projectSummaryMap(p))
-		}
-		return map[string]any{"projects": rows}, "", "", 0, nil
-
-	case "storyboard_get_project":
-		var args struct {
-			ProjectID string `json:"project_id"`
-		}
-		if err := json.Unmarshal(rawArgs, &args); err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		if rpcErr := checkProjectAccess(args.ProjectID); rpcErr != nil {
-			return nil, "", "", 0, rpcErr
-		}
-		p, err := s.store.Load(args.ProjectID)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		return projectDetailMap(p), args.ProjectID, "", documentRevision(p), nil
-
-	case "storyboard_list_shots":
-		var args struct {
-			ProjectID string `json:"project_id"`
-			Scene     string `json:"scene"`
-		}
-		if err := json.Unmarshal(rawArgs, &args); err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		if rpcErr := checkProjectAccess(args.ProjectID); rpcErr != nil {
-			return nil, "", "", 0, rpcErr
-		}
-		snap, err := s.store.snapshot(args.ProjectID)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		rows := make([]map[string]any, 0, len(snap.shots))
-		for i, shot := range snap.shots {
-			if args.Scene != "" && shotText(shot, "scene") != args.Scene {
-				continue
-			}
-			rows = append(rows, shotSummaryMap(i, shot))
-		}
-		return map[string]any{
-			"project_id": args.ProjectID,
-			"revision":   documentRevision(snap.document),
-			"shots":      rows,
-		}, args.ProjectID, "", documentRevision(snap.document), nil
-
-	case "storyboard_get_shot":
-		var args struct {
-			ProjectID string `json:"project_id"`
-			ShotID    string `json:"shot_id"`
-		}
-		if err := json.Unmarshal(rawArgs, &args); err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		if rpcErr := checkProjectAccess(args.ProjectID); rpcErr != nil {
-			return nil, "", "", 0, rpcErr
-		}
-		p, err := s.store.Load(args.ProjectID)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		shot, err := findShot(p, args.ShotID)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		return shotDetailMap(p, shot), args.ProjectID, args.ShotID, documentRevision(p), nil
-
-	case "storyboard_get_blocking":
-		var args struct {
-			ProjectID string `json:"project_id"`
-			ShotID    string `json:"shot_id"`
-		}
-		if err := json.Unmarshal(rawArgs, &args); err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		if rpcErr := checkProjectAccess(args.ProjectID); rpcErr != nil {
-			return nil, "", "", 0, rpcErr
-		}
-		p, err := s.store.Load(args.ProjectID)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		shot, err := findShot(p, args.ShotID)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		spec, err := readBlockingScene(shot)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		aspect := shotText(p, "aspect")
-		return map[string]any{
-			"project_id":    args.ProjectID,
-			"shot_id":       args.ShotID,
-			"revision":      documentRevision(p),
-			"aspect":        aspect,
-			"blocking_base": blockingVersion(shot, aspect),
-			"scene":         spec,
-		}, args.ProjectID, args.ShotID, documentRevision(p), nil
-
-	case "storyboard_get_handoff":
-		var args struct {
-			ProjectID string `json:"project_id"`
-			Scope     string `json:"scope"`
-			Scene     string `json:"scene"`
-			ShotID    string `json:"shot_id"`
-		}
-		if err := json.Unmarshal(rawArgs, &args); err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		if rpcErr := checkProjectAccess(args.ProjectID); rpcErr != nil {
-			return nil, "", "", 0, rpcErr
-		}
-		p, err := s.store.Load(args.ProjectID)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		scope := strings.TrimSpace(args.Scope)
-		if scope == "" {
-			scope = "episode"
-		}
-		scene, sid := "", ""
-		switch scope {
-		case "episode":
-		case "scene":
-			scene = strings.TrimSpace(args.Scene)
-			if scene == "" {
-				return nil, "", "", 0, mapErr(fmt.Errorf("scene is required when scope is scene"))
-			}
-		case "shot":
-			sid = strings.TrimSpace(args.ShotID)
-			if sid == "" {
-				return nil, "", "", 0, mapErr(fmt.Errorf("shot_id is required when scope is shot"))
-			}
-		default:
-			return nil, "", "", 0, mapErr(fmt.Errorf("scope must be episode, scene, or shot"))
-		}
-		handoff, err := claudeHandoff(p, scene, sid)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		return map[string]any{
-			"project_id":      args.ProjectID,
-			"revision":        documentRevision(p),
-			"scope":           scope,
-			"claude_handoff":  handoff,
-			"planning_intake": planningHandoff(p, scene, sid),
-			"plan":            projectPlan(p),
-		}, args.ProjectID, sid, documentRevision(p), nil
-
-	case "storyboard_create_project":
-		var args struct {
-			Title      string `json:"title"`
-			Brief      string `json:"brief"`
-			Aspect     string `json:"aspect"`
-			MusicVideo bool   `json:"music_video"`
-		}
-		if err := json.Unmarshal(rawArgs, &args); err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		if strings.TrimSpace(args.Title) == "" {
-			return nil, "", "", 0, mapErr(fmt.Errorf("title is required"))
-		}
-		aspect := strings.TrimSpace(args.Aspect)
-		if aspect == "" {
-			aspect = "9:16"
-		}
-		raw := ProjectDocument{
-			"title":       rawValue(args.Title),
-			"brief":       rawValue(args.Brief),
-			"aspect":      rawValue(aspect),
-			"music_video": rawValue(args.MusicVideo),
-			"shots": rawValue([]ProjectDocument{
-				{"title": rawValue("The opening"), "purpose": rawValue("Establish the story.")},
-			}),
-		}
-		created, err := s.store.CreateTemplate(raw)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		pid := shotText(created, "id")
-		shots, _ := documentShots(created)
-		firstShotID := ""
-		if len(shots) > 0 {
-			firstShotID = shotText(shots[0], "id")
-		}
-		return map[string]any{
-			"project":       projectDetailMap(created),
-			"project_id":    pid,
-			"first_shot_id": firstShotID,
-			"revision":      documentRevision(created),
-		}, pid, firstShotID, documentRevision(created), nil
-
-	case "storyboard_update_shot":
-		var rawMap map[string]json.RawMessage
-		if err := json.Unmarshal(rawArgs, &rawMap); err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		var base struct {
-			ProjectID string            `json:"project_id"`
-			ShotID    string            `json:"shot_id"`
-			Revision  *int              `json:"revision"`
-			Duration  *float64          `json:"duration"`
-			Fields    map[string]string `json:"fields"`
-		}
-		if err := json.Unmarshal(rawArgs, &base); err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		if rpcErr := checkProjectAccess(base.ProjectID); rpcErr != nil {
-			return nil, "", "", 0, rpcErr
-		}
-		if base.Revision == nil {
-			return nil, "", "", 0, mapErr(fmt.Errorf("revision is required"))
-		}
-		patch := ProjectDocument{}
-		for k, v := range base.Fields {
-			if !containsField(shotFields, k) {
-				return nil, "", "", 0, mapErr(fmt.Errorf("unsupported shot field %q", k))
-			}
-			patch[k] = rawValue(v)
-		}
-		for _, k := range shotFields {
-			if raw, ok := rawMap[k]; ok {
-				var v string
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return nil, "", "", 0, mapErr(fmt.Errorf("field %q must be a string", k))
+			Annotations: writeIdempotentAnn,
+			Allow:       allowEditor,
+			Execute: func(_ context.Context, caller webmcpCaller, rawArgs json.RawMessage) (any, error) {
+				var args struct {
+					ProjectID    string `json:"project_id"`
+					ShotID       string `json:"shot_id"`
+					Revision     *int   `json:"revision"`
+					BlockingBase string `json:"blocking_base"`
 				}
-				patch[k] = rawValue(v)
-			}
-		}
-		if base.Duration != nil {
-			patch["duration"] = rawValue(*base.Duration)
-		}
-		if len(patch) == 0 {
-			return nil, "", "", 0, mapErr(fmt.Errorf("provide at least one shot field or duration to update"))
-		}
-		updated, err := s.store.UpdateShot(base.ProjectID, base.ShotID, *base.Revision, patch)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		shot, _ := findShot(updated, base.ShotID)
-		return map[string]any{
-			"project_id": base.ProjectID,
-			"shot_id":    base.ShotID,
-			"revision":   documentRevision(updated),
-			"shot":       shotDetailMap(updated, shot),
-		}, base.ProjectID, base.ShotID, documentRevision(updated), nil
-
-	case "storyboard_insert_shot":
-		var args struct {
-			ProjectID string `json:"project_id"`
-			ShotID    string `json:"shot_id"`
-			Position  string `json:"position"`
-			Revision  *int   `json:"revision"`
-		}
-		if err := json.Unmarshal(rawArgs, &args); err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		if rpcErr := checkProjectAccess(args.ProjectID); rpcErr != nil {
-			return nil, "", "", 0, rpcErr
-		}
-		if args.Revision == nil {
-			return nil, "", "", 0, mapErr(fmt.Errorf("revision is required"))
-		}
-		beforeDoc, err := s.store.Load(args.ProjectID)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		beforeIDs := map[string]bool{}
-		for _, sh := range list(beforeDoc, "shots") {
-			beforeIDs[shotText(sh, "id")] = true
-		}
-		updated, err := s.store.Insert(args.ProjectID, args.ShotID, args.Position, *args.Revision)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		shots, _ := documentShots(updated)
-		insertedID := ""
-		for _, sh := range shots {
-			sid := shotText(sh, "id")
-			if !beforeIDs[sid] {
-				insertedID = sid
-				break
-			}
-		}
-		return map[string]any{
-			"project_id":       args.ProjectID,
-			"inserted_shot_id": insertedID,
-			"revision":         documentRevision(updated),
-			"shot_count":       len(shots),
-		}, args.ProjectID, insertedID, documentRevision(updated), nil
-
-	case "storyboard_move_shot":
-		var args struct {
-			ProjectID string `json:"project_id"`
-			ShotID    string `json:"shot_id"`
-			Delta     int    `json:"delta"`
-			Revision  *int   `json:"revision"`
-		}
-		if err := json.Unmarshal(rawArgs, &args); err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		if rpcErr := checkProjectAccess(args.ProjectID); rpcErr != nil {
-			return nil, "", "", 0, rpcErr
-		}
-		if args.Revision == nil {
-			return nil, "", "", 0, mapErr(fmt.Errorf("revision is required"))
-		}
-		updated, err := (MoveShotCommand{
-			ProjectID: args.ProjectID,
-			ShotID:    args.ShotID,
-			Revision:  *args.Revision,
-			Delta:     args.Delta,
-		}).apply(s.store)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		shots, _ := documentShots(updated)
-		order := make([]string, 0, len(shots))
-		for _, sh := range shots {
-			order = append(order, shotText(sh, "id"))
-		}
-		return map[string]any{
-			"project_id": args.ProjectID,
-			"shot_id":    args.ShotID,
-			"revision":   documentRevision(updated),
-			"order":      order,
-		}, args.ProjectID, args.ShotID, documentRevision(updated), nil
-
-	case "storyboard_update_blocking":
-		var args struct {
-			ProjectID    string          `json:"project_id"`
-			ShotID       string          `json:"shot_id"`
-			Revision     *int            `json:"revision"`
-			BlockingBase string          `json:"blocking_base"`
-			Light        *string         `json:"light"`
-			Camera       *blockingCamera `json:"camera"`
-			Actors       []blockingActor `json:"actors"`
-		}
-		if err := json.Unmarshal(rawArgs, &args); err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		if rpcErr := checkProjectAccess(args.ProjectID); rpcErr != nil {
-			return nil, "", "", 0, rpcErr
-		}
-		if args.Revision == nil {
-			return nil, "", "", 0, mapErr(fmt.Errorf("revision is required"))
-		}
-		p, err := s.store.Load(args.ProjectID)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		if documentRevision(p) != *args.Revision {
-			return nil, "", "", 0, mapErr(ErrRevision)
-		}
-		shot, err := findShot(p, args.ShotID)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		aspect := shotText(p, "aspect")
-		currentBase := blockingVersion(shot, aspect)
-		if args.BlockingBase != "" && args.BlockingBase != currentBase {
-			return nil, "", "", 0, mapErr(ErrRevision)
-		}
-		spec, err := readBlockingScene(shot)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		if args.Actors != nil {
-			spec.Actors = args.Actors
-		}
-		if args.Camera != nil {
-			spec.Camera = *args.Camera
-		}
-		if args.Light != nil {
-			spec.Light = *args.Light
-		}
-		validated, fields := decodeBlockingFields(blockingFields(spec))
-		if len(fields) > 0 {
-			return nil, "", "", 0, &jsonRPCError{
-				Code:    jsonRPCInvalidParams,
-				Message: "invalid blocking scene fields",
-				Data:    map[string]any{"code": "validation_error", "fields": fields},
-			}
-		}
-		updated, err := s.store.saveBlocking(args.ProjectID, args.ShotID, *args.Revision, currentBase, &validated, nil, 0)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		updatedShot, _ := findShot(updated, args.ShotID)
-		return map[string]any{
-			"project_id":    args.ProjectID,
-			"shot_id":       args.ShotID,
-			"revision":      documentRevision(updated),
-			"blocking_base": blockingVersion(updatedShot, shotText(updated, "aspect")),
-			"scene":         validated,
-		}, args.ProjectID, args.ShotID, documentRevision(updated), nil
-
-	case "storyboard_frame_actors":
-		var args struct {
-			ProjectID    string `json:"project_id"`
-			ShotID       string `json:"shot_id"`
-			Revision     *int   `json:"revision"`
-			BlockingBase string `json:"blocking_base"`
-		}
-		if err := json.Unmarshal(rawArgs, &args); err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		if rpcErr := checkProjectAccess(args.ProjectID); rpcErr != nil {
-			return nil, "", "", 0, rpcErr
-		}
-		if args.Revision == nil {
-			return nil, "", "", 0, mapErr(fmt.Errorf("revision is required"))
-		}
-		p, err := s.store.Load(args.ProjectID)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		if documentRevision(p) != *args.Revision {
-			return nil, "", "", 0, mapErr(ErrRevision)
-		}
-		shot, err := findShot(p, args.ShotID)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		aspect := shotText(p, "aspect")
-		currentBase := blockingVersion(shot, aspect)
-		if args.BlockingBase != "" && args.BlockingBase != currentBase {
-			return nil, "", "", 0, mapErr(ErrRevision)
-		}
-		spec, err := readBlockingScene(shot)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		camera, err := frameBlockingActors(spec, aspect)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		spec.Camera = camera
-		updated, err := s.store.saveBlocking(args.ProjectID, args.ShotID, *args.Revision, currentBase, &spec, nil, 0)
-		if err != nil {
-			return nil, "", "", 0, mapErr(err)
-		}
-		updatedShot, _ := findShot(updated, args.ShotID)
-		return map[string]any{
-			"project_id":    args.ProjectID,
-			"shot_id":       args.ShotID,
-			"revision":      documentRevision(updated),
-			"blocking_base": blockingVersion(updatedShot, shotText(updated, "aspect")),
-			"camera":        camera,
-		}, args.ProjectID, args.ShotID, documentRevision(updated), nil
-	}
-
-	return nil, "", "", 0, &jsonRPCError{
-		Code:    jsonRPCInvalidParams,
-		Message: fmt.Sprintf("unknown or disallowed tool %q", name),
-	}
-}
-
-func (s *webmcpServer) handleResourcesList(w http.ResponseWriter, req jsonRPCRequest, caller webmcpCaller) {
-	projects, err := s.store.List()
-	if err != nil {
-		writeJSONRPC(w, http.StatusOK, req.ID, nil, &jsonRPCError{
-			Code:    jsonRPCInternalError,
-			Message: err.Error(),
-		})
-		return
-	}
-	resources := []map[string]any{
-		{
-			"uri":         "storyboard://projects",
-			"name":        "Storyboard Projects",
-			"description": "List of accessible Storyboard Desk projects.",
-			"mimeType":    "application/json",
+				if err := json.Unmarshal(rawArgs, &args); err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if err := checkWebMCPProjectAccess(caller, args.ProjectID); err != nil {
+					return nil, err
+				}
+				if args.Revision == nil {
+					return nil, wire.NewError(wire.CodeInvalidParams, "revision is required")
+				}
+				p, err := s.store.Load(args.ProjectID)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if documentRevision(p) != *args.Revision {
+					return nil, mapWebMCPError(ErrRevision)
+				}
+				shot, err := findShot(p, args.ShotID)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				aspect := shotText(p, "aspect")
+				currentBase := blockingVersion(shot, aspect)
+				if args.BlockingBase != "" && args.BlockingBase != currentBase {
+					return nil, mapWebMCPError(ErrRevision)
+				}
+				spec, err := readBlockingScene(shot)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				camera, err := frameBlockingActors(spec, aspect)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				spec.Camera = camera
+				updated, err := s.store.saveBlocking(args.ProjectID, args.ShotID, *args.Revision, currentBase, &spec, nil, 0)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				updatedShot, _ := findShot(updated, args.ShotID)
+				rev := documentRevision(updated)
+				s.notifyMutate(args.ProjectID, rev, caller, args.ShotID)
+				return map[string]any{
+					"project_id":    args.ProjectID,
+					"shot_id":       args.ShotID,
+					"revision":      rev,
+					"blocking_base": blockingVersion(updatedShot, shotText(updated, "aspect")),
+					"camera":        camera,
+				}, nil
+			},
 		},
 	}
-	for _, p := range projects {
-		pid := shotText(p, "id")
-		if !caller.canAccessProject(pid) {
-			continue
-		}
-		resources = append(resources, map[string]any{
-			"uri":         "storyboard://projects/" + pid,
-			"name":        shotText(p, "title"),
-			"description": shotText(p, "brief"),
-			"mimeType":    "application/json",
-		})
-	}
-	writeJSONRPC(w, http.StatusOK, req.ID, map[string]any{"resources": resources}, nil)
-}
-
-func (s *webmcpServer) handleResourcesRead(w http.ResponseWriter, req jsonRPCRequest, caller webmcpCaller) {
-	var params struct {
-		URI string `json:"uri"`
-	}
-	if err := json.Unmarshal(req.Params, &params); err != nil || strings.TrimSpace(params.URI) == "" {
-		writeJSONRPC(w, http.StatusOK, req.ID, nil, &jsonRPCError{
-			Code:    jsonRPCInvalidParams,
-			Message: "resources/read requires a uri",
-		})
-		return
-	}
-	uri := strings.TrimSpace(params.URI)
-	if uri == "storyboard://projects" {
-		projects, err := s.store.List()
-		if err != nil {
-			writeJSONRPC(w, http.StatusOK, req.ID, nil, &jsonRPCError{Code: jsonRPCInternalError, Message: err.Error()})
-			return
-		}
-		rows := make([]map[string]any, 0, len(projects))
-		for _, p := range projects {
-			pid := shotText(p, "id")
-			if caller.canAccessProject(pid) {
-				rows = append(rows, projectSummaryMap(p))
-			}
-		}
-		data, _ := json.MarshalIndent(map[string]any{"projects": rows}, "", "  ")
-		writeJSONRPC(w, http.StatusOK, req.ID, map[string]any{
-			"contents": []map[string]any{
-				{"uri": uri, "mimeType": "application/json", "text": string(data)},
-			},
-		}, nil)
-		return
-	}
-	if pid, ok := strings.CutPrefix(uri, "storyboard://projects/"); ok && projectIDPattern.MatchString(pid) {
-		if !caller.canAccessProject(pid) {
-			writeJSONRPC(w, http.StatusOK, req.ID, nil, &jsonRPCError{
-				Code:    jsonRPCForbidden,
-				Message: "project access denied",
-				Data:    map[string]any{"code": "forbidden", "project_id": pid},
-			})
-			return
-		}
-		p, err := s.store.Load(pid)
-		if err != nil {
-			writeJSONRPC(w, http.StatusOK, req.ID, nil, &jsonRPCError{
-				Code:    jsonRPCNotFound,
-				Message: err.Error(),
-				Data:    map[string]any{"code": "not_found"},
-			})
-			return
-		}
-		data, _ := json.MarshalIndent(projectDetailMap(p), "", "  ")
-		writeJSONRPC(w, http.StatusOK, req.ID, map[string]any{
-			"contents": []map[string]any{
-				{"uri": uri, "mimeType": "application/json", "text": string(data)},
-			},
-		}, nil)
-		return
-	}
-	writeJSONRPC(w, http.StatusOK, req.ID, nil, &jsonRPCError{
-		Code:    jsonRPCNotFound,
-		Message: fmt.Sprintf("unknown resource URI %q", uri),
-		Data:    map[string]any{"code": "not_found"},
-	})
 }
 
 func projectSummaryMap(p ProjectDocument) map[string]any {
@@ -1298,7 +1007,7 @@ func (h *workspaceHandler) mcpServer() *webmcpServer {
 	h.saveMu.Lock()
 	defer h.saveMu.Unlock()
 	if h.mcp == nil {
-		h.mcp = newWebMCPServer(h.store, nil, func(_ string, revision int, _ webmcpCaller, _ string) {
+		h.mcp = newWebMCPServer(h.store, nil, 60, time.Minute, func(_ string, revision int, _ webmcpCaller, _ string) {
 			if h.onSave != nil {
 				h.onSave(revision)
 			}

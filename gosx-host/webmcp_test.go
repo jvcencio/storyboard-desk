@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"m31labs.dev/gosx/ratelimit"
+	"m31labs.dev/gosx/webmcp/wire"
 )
 
 type rpcEnvelope struct {
@@ -75,7 +78,7 @@ func decodeStructuredToolResult(t *testing.T, env rpcEnvelope) map[string]any {
 	return out.StructuredContent
 }
 
-func TestWebMCPLifecycleToolsAndResources(t *testing.T) {
+func TestWebMCPLifecycleAndTools(t *testing.T) {
 	s := testStore(t)
 	p := createTestProject(t, s)
 	pid := shotText(p, "id")
@@ -93,20 +96,14 @@ func TestWebMCPLifecycleToolsAndResources(t *testing.T) {
 	origin := "http://127.0.0.1:4492"
 	mcpURL := origin + "/mcp"
 
-	// 1. GET /api/webmcp/tools manifest + declarative attributes on page.
+	// 1. GET /api/webmcp/tools manifest + declarative GoSX FormAttrs on page.
 	req := httptest.NewRequest(http.MethodGet, origin+"/api/webmcp/tools?project="+pid+"&shot="+sid, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/webmcp/tools = %d: %s", rec.Code, rec.Body.String())
 	}
-	var manifest struct {
-		Protocol    string            `json:"protocol"`
-		MCPEndpoint string            `json:"mcpEndpoint"`
-		Role        string            `json:"role"`
-		Context     map[string]string `json:"context"`
-		Tools       []webmcpTool      `json:"tools"`
-	}
+	var manifest wire.Manifest
 	if err := json.Unmarshal(rec.Body.Bytes(), &manifest); err != nil {
 		t.Fatal(err)
 	}
@@ -120,15 +117,21 @@ func TestWebMCPLifecycleToolsAndResources(t *testing.T) {
 		t.Fatalf("expected 12 local owner tools, got %d", len(manifest.Tools))
 	}
 
-	// Verify declarative WebMCP attributes on rendered create form.
+	// Verify declarative GoSX WebMCP attributes on rendered create form.
 	pageRec := httptest.NewRecorder()
 	h.ServeHTTP(pageRec, httptest.NewRequest(http.MethodGet, origin+"/?project="+pid, nil))
 	if pageRec.Code != http.StatusOK {
 		t.Fatalf("GET / = %d", pageRec.Code)
 	}
-	if !strings.Contains(pageRec.Body.String(), `toolname="storyboard_create_project"`) ||
-		!strings.Contains(pageRec.Body.String(), `tooldescription="`) {
-		t.Fatal("rendered create form missing declarative WebMCP toolname/tooldescription attributes")
+	pageHTML := pageRec.Body.String()
+	for _, want := range []string{
+		`toolname="storyboard_create_project"`,
+		`tooldescription="`,
+		`data-webmcp-tool="storyboard_create_project"`,
+	} {
+		if !strings.Contains(pageHTML, want) {
+			t.Fatalf("rendered create form missing declarative WebMCP attribute %s", want)
+		}
 	}
 
 	// 2. Local loopback security: reject missing/bad CSRF and foreign Origin.
@@ -189,7 +192,7 @@ func TestWebMCPLifecycleToolsAndResources(t *testing.T) {
 		t.Fatalf("expected 1 project, got %d", len(projects))
 	}
 
-	// storyboard_get_project & storyboard_list_shots & storyboard_get_shot
+	// storyboard_get_project & storyboard_get_shot (including missing project/shot -32004).
 	_, env = mcpCall(t, h, mcpURL, origin, "local-csrf-token", "", nil, map[string]any{
 		"jsonrpc": "2.0", "id": 5, "method": "tools/call",
 		"params": map[string]any{"name": "storyboard_get_project", "arguments": map[string]any{"project_id": pid}},
@@ -197,6 +200,14 @@ func TestWebMCPLifecycleToolsAndResources(t *testing.T) {
 	projRes := decodeStructuredToolResult(t, env)
 	if projRes["id"] != pid || int(projRes["revision"].(float64)) != 1 {
 		t.Fatalf("unexpected get_project result: %+v", projRes)
+	}
+
+	_, missingEnv := mcpCall(t, h, mcpURL, origin, "local-csrf-token", "", nil, map[string]any{
+		"jsonrpc": "2.0", "id": 51, "method": "tools/call",
+		"params": map[string]any{"name": "storyboard_get_shot", "arguments": map[string]any{"project_id": pid, "shot_id": "missing-shot"}},
+	})
+	if missingEnv.Error == nil || missingEnv.Error.Code != wire.CodeNotFound {
+		t.Fatalf("expected not-found error -32004, got %+v", missingEnv.Error)
 	}
 
 	_, env = mcpCall(t, h, mcpURL, origin, "local-csrf-token", "", nil, map[string]any{
@@ -237,7 +248,7 @@ func TestWebMCPLifecycleToolsAndResources(t *testing.T) {
 			"arguments": map[string]any{"project_id": pid, "shot_id": sid, "revision": 1, "title": "Stale write"},
 		},
 	})
-	if staleEnv.Error == nil || staleEnv.Error.Code != jsonRPCRevisionConflict || staleEnv.Error.Data["code"] != "revision_conflict" {
+	if staleEnv.Error == nil || staleEnv.Error.Code != wire.CodeRevisionConflict {
 		t.Fatalf("expected revision conflict error -32009, got %+v", staleEnv.Error)
 	}
 
@@ -343,34 +354,6 @@ func TestWebMCPLifecycleToolsAndResources(t *testing.T) {
 	if len(savedRevs) == 0 {
 		t.Fatal("expected onSave hook to fire on MCP mutations")
 	}
-
-	// 9. resources/list & resources/read
-	_, env = mcpCall(t, h, mcpURL, origin, "local-csrf-token", "", nil, map[string]any{
-		"jsonrpc": "2.0", "id": 17, "method": "resources/list",
-	})
-	if env.Error != nil {
-		t.Fatalf("resources/list failed: %+v", env.Error)
-	}
-	if !strings.Contains(string(env.Result), "storyboard://projects/"+pid) ||
-		!strings.Contains(string(env.Result), "storyboard://projects/"+pid2) {
-		t.Fatalf("resources/list missing expected project URIs: %s", string(env.Result))
-	}
-
-	_, env = mcpCall(t, h, mcpURL, origin, "local-csrf-token", "", nil, map[string]any{
-		"jsonrpc": "2.0", "id": 18, "method": "resources/read",
-		"params": map[string]any{"uri": "storyboard://projects/" + pid},
-	})
-	if env.Error != nil || !strings.Contains(string(env.Result), "Desert arrival") {
-		t.Fatalf("resources/read project failed: err=%+v result=%s", env.Error, string(env.Result))
-	}
-
-	_, env = mcpCall(t, h, mcpURL, origin, "local-csrf-token", "", nil, map[string]any{
-		"jsonrpc": "2.0", "id": 19, "method": "resources/read",
-		"params": map[string]any{"uri": "storyboard://projects"},
-	})
-	if env.Error != nil || !strings.Contains(string(env.Result), "Second Feature") {
-		t.Fatalf("resources/read collection failed: err=%+v result=%s", env.Error, string(env.Result))
-	}
 }
 
 func TestWebMCPMoneySafetyBlocksCloudAndUnknownTools(t *testing.T) {
@@ -379,9 +362,10 @@ func TestWebMCPMoneySafetyBlocksCloudAndUnknownTools(t *testing.T) {
 	h := &workspaceHandler{store: s, csrf: "csrf-safe"}
 	origin := "http://127.0.0.1:4492"
 
-	// Verify NO cloud/billing/generation tool exists in canonical registry or tools/list.
+	// Verify NO cloud/billing/generation tool exists in canonical server registry or tools/list.
 	forbiddenSubstrings := []string{"cloud", "billing", "submit", "openrouter", "allowance", "prepare", "connect", "quote", "pay"}
-	for _, tool := range webmcpTools() {
+	ownerCaller := webmcpCaller{ID: "owner", Role: roleOwner, AllowedProjects: []string{"*"}}
+	for _, tool := range h.mcpServer().server.ToolsFor(ownerCaller) {
 		lower := strings.ToLower(tool.Name + " " + tool.Description)
 		for _, bad := range forbiddenSubstrings {
 			if strings.Contains(lower, bad) {
@@ -419,9 +403,7 @@ func TestWebMCPRateLimitAdmissionControl(t *testing.T) {
 	_ = createTestProject(t, s)
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	limiter := ratelimit.NewKeyed(64, func() time.Time { return now })
-	srv := newWebMCPServer(s, limiter, nil)
-	srv.rateLimit = 2
-	srv.rateWindow = time.Minute
+	srv := newWebMCPServer(s, limiter, 2, time.Minute, nil)
 
 	h := &workspaceHandler{store: s, csrf: "csrf-rl", mcp: srv}
 	origin := "http://127.0.0.1:4492"
@@ -445,5 +427,22 @@ func TestWebMCPRateLimitAdmissionControl(t *testing.T) {
 	rec, env = mcpCall(t, h, origin+"/mcp", origin, "csrf-rl", "", nil, reqPayload)
 	if rec.Code != http.StatusOK || env.Error != nil {
 		t.Fatalf("post-window call failed: %d %+v", rec.Code, env.Error)
+	}
+}
+
+func TestLoadHostedEnvFromDotEnv(t *testing.T) {
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, ".env")
+	if err := os.WriteFile(envPath, []byte("STORYBOARD_TEST_ENV_LOAD=\"loaded-from-dotenv\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Unsetenv("STORYBOARD_TEST_ENV_LOAD")
+	t.Cleanup(func() { _ = os.Unsetenv("STORYBOARD_TEST_ENV_LOAD") })
+
+	if err := loadHostedEnv(dir); err != nil {
+		t.Fatalf("loadHostedEnv: %v", err)
+	}
+	if got := os.Getenv("STORYBOARD_TEST_ENV_LOAD"); got != "loaded-from-dotenv" {
+		t.Fatalf("STORYBOARD_TEST_ENV_LOAD = %q, want loaded-from-dotenv", got)
 	}
 }

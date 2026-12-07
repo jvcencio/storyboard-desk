@@ -29,13 +29,8 @@ func mountRoom(parent context.Context, root js.Value, forms *formState) func() {
 	status := query(root, "#room-presence")
 	shown, _ := strconv.Atoi(attr(root, "data-revision"))
 	board := &roomBoard{eventScope: scope, doc: forms.doc, root: root, forms: forms, shown: shown, latest: shown}
-	location := js.Global().Get("location")
-	scheme := "ws://"
-	if location.Get("protocol").String() == "https:" {
-		scheme = "wss://"
-	}
 	eventsPath := attr(root, "data-room-events")
-	address := scheme + location.Get("host").String() + eventsPath
+	address := browser.CurrentLocation().WebSocketURL(eventsPath)
 	var current *socket.Socket
 	var timer *time.Timer
 	var connect func(js.Value)

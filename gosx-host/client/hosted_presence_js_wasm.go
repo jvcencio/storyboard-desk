@@ -11,6 +11,8 @@ import (
 	"syscall/js"
 	"time"
 
+	"m31labs.dev/gosx/client/browser"
+	"m31labs.dev/gosx/client/toast"
 	"m31labs.dev/gosx/hub/socket"
 )
 
@@ -51,14 +53,9 @@ func mountHostedPresence(parent context.Context, doc js.Value) *hostedPresenceCl
 	if eventsPath == "" {
 		return hp
 	}
-	location := js.Global().Get("location")
-	scheme := "ws://"
-	if location.Get("protocol").String() == "https:" {
-		scheme = "wss://"
-	}
 	hp.bar = bar
 	hp.presenceEl = query(bar, "#hosted-presence")
-	hp.address = scheme + location.Get("host").String() + eventsPath
+	hp.address = browser.CurrentLocation().WebSocketURL(eventsPath)
 	hp.selfName = strings.TrimSpace(attr(bar, "data-collaborator-name"))
 	hp.knownRevision, _ = strconv.Atoi(attr(bar, "data-revision"))
 	hp.focusedShot = hp.detectSelectedShot(eventsPath)
@@ -81,7 +78,7 @@ func (hp *hostedPresenceClient) Dispose() {
 }
 
 func (hp *hostedPresenceClient) detectSelectedShot(fallbackURL string) string {
-	search := js.Global().Get("location").Get("search").String()
+	search := browser.CurrentLocation().Search
 	if q, err := url.ParseQuery(strings.TrimPrefix(search, "?")); err == nil {
 		if shot := strings.TrimSpace(q.Get("shot")); shot != "" {
 			return shot
@@ -342,7 +339,10 @@ func (hp *hostedPresenceClient) notifyBoardUpdate(actor string) {
 	if actor != "" {
 		msg = fmt.Sprintf("Board updated by %s", actor)
 	}
-	emitStudioToast(hp.doc, msg+" — Reload to see latest", "info")
+	toast.Emit("sbd:toast", toast.Item{
+		Message: msg + " — Reload to see latest",
+		Tone:    toast.ToneInfo,
+	})
 
 	banner := query(hp.bar, "#hosted-board-update")
 	if !banner.Truthy() {
@@ -357,8 +357,8 @@ func (hp *hostedPresenceClient) notifyBoardUpdate(actor string) {
 
 		reloadLink := hp.doc.Call("createElement", "a")
 		reloadLink.Set("className", "button secondary")
-		loc := js.Global().Get("location")
-		href := loc.Get("pathname").String() + loc.Get("search").String()
+		loc := browser.CurrentLocation()
+		href := loc.Path + loc.Search
 		if href == "" {
 			href = "/"
 		}

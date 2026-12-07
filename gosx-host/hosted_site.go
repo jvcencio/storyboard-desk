@@ -23,6 +23,8 @@ import (
 	"m31labs.dev/gosx/action"
 	"m31labs.dev/gosx/auth"
 	"m31labs.dev/gosx/hub"
+	"m31labs.dev/gosx/hub/presence"
+	"m31labs.dev/gosx/query"
 	"m31labs.dev/gosx/ratelimit"
 	"m31labs.dev/gosx/session"
 )
@@ -49,43 +51,32 @@ type hostedSiteOptions struct {
 }
 
 type hostedCollaborator struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Role string `json:"role"`
-	Shot string `json:"shot,omitempty"`
-}
-
-type hostedProjectHub struct {
-	projectID string
-	hub       *hub.Hub
-
-	mu       sync.Mutex
-	revision int
-	clients  map[string]hostedCollaborator // clientID -> collaborator presence
+	ID     string `json:"id"`
+	UserID string `json:"user_id,omitempty"`
+	Name   string `json:"name"`
+	Role   string `json:"role,omitempty"`
+	Shot   string `json:"shot,omitempty"`
 }
 
 type hostedHubs struct {
 	origin *url.URL
 
 	mu   sync.Mutex
-	hubs map[string]*hostedProjectHub
+	hubs map[string]*presence.Tracker
 }
 
 func newHostedHubs(origin *url.URL) *hostedHubs {
 	return &hostedHubs{
 		origin: origin,
-		hubs:   map[string]*hostedProjectHub{},
+		hubs:   map[string]*presence.Tracker{},
 	}
 }
 
-func (hh *hostedHubs) getOrCreate(projectID string, initialRevision int) *hostedProjectHub {
+func (hh *hostedHubs) getOrCreate(projectID string, initialRevision int) *presence.Tracker {
 	hh.mu.Lock()
 	defer hh.mu.Unlock()
-	if ph, ok := hh.hubs[projectID]; ok {
-		ph.mu.Lock()
-		ph.revision = max(ph.revision, initialRevision)
-		ph.mu.Unlock()
-		return ph
+	if tr, ok := hh.hubs[projectID]; ok {
+		return tr
 	}
 	h := hub.New("storyboard-" + projectID)
 	h.RequireOrigin = true
@@ -97,143 +88,44 @@ func (hh *hostedHubs) getOrCreate(projectID string, initialRevision int) *hosted
 			return r.Header.Get("Origin") == expected
 		}
 	}
-	ph := &hostedProjectHub{
-		projectID: projectID,
-		hub:       h,
-		revision:  initialRevision,
-		clients:   map[string]hostedCollaborator{},
-	}
-	h.On("join", func(ctx *hub.Context) {
-		if ctx != nil && ctx.Client != nil {
-			name, _ := ctx.Client.Metadata("name")
-			role, _ := ctx.Client.Metadata("role")
-			shot, _ := ctx.Client.Metadata("shot")
-			ph.mu.Lock()
-			ph.clients[ctx.Client.ID] = hostedCollaborator{
-				ID:   ctx.Client.ID,
-				Name: name,
-				Role: role,
-				Shot: shot,
-			}
-			ph.mu.Unlock()
-		}
-		ph.broadcast("presence", "", "")
+	tr := presence.New(h, presence.Config{
+		DocumentID:      projectID,
+		InitialRevision: initialRevision,
 	})
-	h.On("leave", func(ctx *hub.Context) {
-		if ctx != nil && ctx.Client != nil {
-			ph.mu.Lock()
-			delete(ph.clients, ctx.Client.ID)
-			ph.mu.Unlock()
-		}
-		ph.broadcast("presence", "", "")
-	})
-	h.On("focus", func(ctx *hub.Context) {
-		if ctx == nil || ctx.Client == nil {
-			return
-		}
-		var payload struct {
-			Shot string `json:"shot"`
-		}
-		if json.Unmarshal(ctx.Data, &payload) == nil {
-			shot := strings.TrimSpace(payload.Shot)
-			name, _ := ctx.Client.Metadata("name")
-			role, _ := ctx.Client.Metadata("role")
-			ph.mu.Lock()
-			entry := ph.clients[ctx.Client.ID]
-			entry.ID = ctx.Client.ID
-			if entry.Name == "" {
-				entry.Name = name
-			}
-			if entry.Role == "" {
-				entry.Role = role
-			}
-			entry.Shot = shot
-			ph.clients[ctx.Client.ID] = entry
-			ph.mu.Unlock()
-			ph.broadcast("presence", entry.Name, shot)
-		}
-	})
-	hh.hubs[projectID] = ph
-	return ph
-}
-
-func (ph *hostedProjectHub) snapshot(actor, shot string) map[string]any {
-	clients := ph.hub.Presence().List()
-	ph.mu.Lock()
-	rev := ph.revision
-	collaborators := make([]hostedCollaborator, 0, len(clients))
-	for _, info := range clients {
-		if known, ok := ph.clients[info.ID]; ok {
-			collaborators = append(collaborators, known)
-			continue
-		}
-		// Skip peers whose concurrent join handler has not yet populated
-		// identity metadata; their own join callback broadcasts immediately after.
-		if name := info.Meta["name"]; name != "" {
-			collaborators = append(collaborators, hostedCollaborator{
-				ID:   info.ID,
-				Name: name,
-				Role: info.Meta["role"],
-				Shot: info.Meta["shot"],
-			})
-		}
-	}
-	ph.mu.Unlock()
-
-	payload := map[string]any{
-		"project_id":    ph.projectID,
-		"revision":      rev,
-		"connected":     len(collaborators),
-		"collaborators": collaborators,
-	}
-	if actor != "" {
-		payload["actor"] = actor
-	}
-	if shot != "" {
-		payload["shot"] = shot
-	}
-	return payload
-}
-
-func (ph *hostedProjectHub) broadcast(event, actor, shot string) {
-	ph.hub.Broadcast(event, ph.snapshot(actor, shot))
+	hh.hubs[projectID] = tr
+	return tr
 }
 
 func (hh *hostedHubs) publish(projectID string, revision int, actor, shot string) {
 	hh.mu.Lock()
-	ph := hh.hubs[projectID]
+	tr := hh.hubs[projectID]
 	hh.mu.Unlock()
-	if ph == nil {
+	if tr == nil {
 		return
 	}
-	ph.mu.Lock()
-	ph.revision = max(ph.revision, revision)
-	ph.mu.Unlock()
-	ph.broadcast("board", actor, shot)
+	tr.PublishRevision(revision, actor, shot)
 }
 
-func (hh *hostedHubs) activeCollaborators(projectID string) []hostedCollaborator {
+func (hh *hostedHubs) activePeers(projectID string) []presence.Peer {
 	hh.mu.Lock()
-	ph := hh.hubs[projectID]
+	tr := hh.hubs[projectID]
 	hh.mu.Unlock()
-	if ph == nil {
+	if tr == nil {
 		return nil
 	}
-	snap := ph.snapshot("", "")
-	list, _ := snap["collaborators"].([]hostedCollaborator)
-	return list
+	return tr.ActivePeers()
 }
 
 func (hh *hostedHubs) Close(ctx context.Context) error {
 	hh.mu.Lock()
-	list := make([]*hostedProjectHub, 0, len(hh.hubs))
-	for _, ph := range hh.hubs {
-		list = append(list, ph)
+	list := make([]*presence.Tracker, 0, len(hh.hubs))
+	for _, tr := range hh.hubs {
+		list = append(list, tr)
 	}
 	hh.mu.Unlock()
 	var firstErr error
-	for _, ph := range list {
-		if err := ph.hub.Close(ctx); err != nil && firstErr == nil {
+	for _, tr := range list {
+		if err := tr.Close(ctx); err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
@@ -436,11 +328,9 @@ func newHostedSite(opts hostedSiteOptions) (*hostedSite, error) {
 		writeRateLimit:  writeLimit,
 		rateWindow:      rateWindow,
 	}
-	site.webmcp = newWebMCPServer(opts.Store, limiter, func(projectID string, revision int, caller webmcpCaller, shotID string) {
+	site.webmcp = newWebMCPServer(opts.Store, limiter, mcpLimit, rateWindow, func(projectID string, revision int, caller webmcpCaller, shotID string) {
 		site.hubs.publish(projectID, revision, caller.Name, shotID)
 	})
-	site.webmcp.rateLimit = mcpLimit
-	site.webmcp.rateWindow = rateWindow
 
 	protected := site.csrfBridge(sessions.Protect(http.HandlerFunc(site.serveProtected)))
 	core := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -783,8 +673,15 @@ func extractAllowedProjects(meta map[string]any) []string {
 	return []string{"*"}
 }
 
+type hostedEventsQuery struct {
+	Project string `query:"project"`
+	Shot    string `query:"shot"`
+}
+
 func (s *hostedSite) serveProjectHub(w http.ResponseWriter, r *http.Request, caller webmcpCaller) {
-	projectID := strings.TrimSpace(r.URL.Query().Get("project"))
+	var q hostedEventsQuery
+	_ = query.Decode(r.URL.Query(), &q)
+	projectID := strings.TrimSpace(q.Project)
 	if !projectIDPattern.MatchString(projectID) {
 		http.Error(w, "Choose a valid project ID", http.StatusBadRequest)
 		return
@@ -802,14 +699,14 @@ func (s *hostedSite) serveProjectHub(w http.ResponseWriter, r *http.Request, cal
 		http.NotFound(w, r)
 		return
 	}
-	ph := s.hubs.getOrCreate(projectID, documentRevision(p))
+	tr := s.hubs.getOrCreate(projectID, documentRevision(p))
 	meta := hub.ConnectionMetadata{
 		"user_id": caller.ID,
 		"name":    caller.Name,
 		"role":    caller.Role,
-		"shot":    strings.TrimSpace(r.URL.Query().Get("shot")),
+		"shot":    strings.TrimSpace(q.Shot),
 	}
-	ph.hub.ServeHTTPWithMetadata(w, r, meta)
+	tr.Hub().ServeHTTPWithMetadata(w, r, meta)
 }
 
 func (s *hostedSite) serveHostedGet(w http.ResponseWriter, r *http.Request, caller webmcpCaller) {
@@ -818,7 +715,11 @@ func (s *hostedSite) serveHostedGet(w http.ResponseWriter, r *http.Request, call
 		return
 	}
 	if r.URL.Path == "/download/script" || r.URL.Path == "/download/plan" || r.URL.Path == "/music/waveform" || r.URL.Path == "/blocking/headless-preview" {
-		projectID := strings.TrimSpace(r.URL.Query().Get("project"))
+		var q struct {
+			Project string `query:"project"`
+		}
+		_ = query.Decode(r.URL.Query(), &q)
+		projectID := strings.TrimSpace(q.Project)
 		if !caller.canAccessProject(projectID) {
 			http.Error(w, "Project access denied", http.StatusForbidden)
 			return
@@ -1007,21 +908,33 @@ func (s *hostedSite) renderJoinPage(w http.ResponseWriter, status int, message s
 	)))
 }
 
+type hostedWorkspaceQuery struct {
+	Project  string `query:"project"`
+	View     string `query:"view,default=board"`
+	Scene    string `query:"scene"`
+	Shot     string `query:"shot"`
+	Quote    string `query:"quote"`
+	Search   string `query:"q"`
+	Planner  string `query:"planner"`
+	Provider string `query:"provider,default=grok"`
+}
+
 func (s *hostedSite) renderWorkspace(rw http.ResponseWriter, r *http.Request, status int, submission action.View, caller webmcpCaller) {
 	runtime, err := editorRuntime()
 	if err != nil {
 		http.Error(rw, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	query := r.URL.Query()
-	id := query.Get("project")
+	var wq hostedWorkspaceQuery
+	_ = query.Decode(r.URL.Query(), &wq)
+	id := wq.Project
 	if id != "" && !caller.canAccessProject(id) {
 		http.Error(rw, "Project access denied", http.StatusForbidden)
 		return
 	}
 	ws := &workspaceHandler{store: s.store, skipLoopbackCheck: true}
 	var scoutUsage map[string][]scoutUse
-	if query.Get("view") == "scouting" {
+	if wq.View == "scouting" {
 		scoutUsage = map[string][]scoutUse{}
 	}
 	allProjects, _, err := ws.workspaceProjects(id, scoutUsage)
@@ -1057,30 +970,30 @@ func (s *hostedSite) renderWorkspace(rw http.ResponseWriter, r *http.Request, st
 	csrfToken := session.Token(r)
 	page := workspacePage{
 		store:      s.store,
-		quoteID:    query.Get("quote"),
+		quoteID:    wq.Quote,
 		projects:   allowedProjects,
 		project:    selected.document,
 		shots:      selected.shots,
 		csrf:       csrfToken,
-		view:       query.Get("view"),
-		scene:      query.Get("scene"),
+		view:       wq.View,
+		scene:      wq.Scene,
 		message:    submission.Message(),
 		submission: submission,
 	}
-	page.scoutSearch = query.Get("q")
+	page.scoutSearch = wq.Search
 	page.scoutUsage = scoutUsage
-	page.backend, _ = choosePlanner(query.Get("planner"))
+	page.backend, _ = choosePlanner(wq.Planner)
 	if page.backend.Name == "" {
 		page.backend = claudeSpec
 	}
-	page.promptProvider = query.Get("provider")
+	page.promptProvider = wq.Provider
 	if !containsField([]string{"grok", "flow", "gemini", "other"}, page.promptProvider) {
 		page.promptProvider = "grok"
 	}
 	if page.view == "" {
 		page.view = "board"
 	}
-	page.selectShot(query.Get("shot"))
+	page.selectShot(wq.Shot)
 	ws.loadPageFeatures(&page)
 
 	projectID := shotText(page.project, "id")
@@ -1111,20 +1024,18 @@ func (s *hostedSite) renderWorkspace(rw http.ResponseWriter, r *http.Request, st
 func (s *hostedSite) collaboratorBar(caller webmcpCaller, csrfToken, projectID, shotID string, revision int) gosx.Node {
 	eventsURL := ""
 	if projectID != "" {
-		q := url.Values{"project": {projectID}}
-		if shotID != "" {
-			q.Set("shot", shotID)
+		if vals, err := query.Encode(hostedEventsQuery{Project: projectID, Shot: shotID}); err == nil {
+			eventsURL = hostedEventsPath + "?" + vals.Encode()
 		}
-		eventsURL = hostedEventsPath + "?" + q.Encode()
 	}
-	peers := s.hubs.activeCollaborators(projectID)
+	peers := s.hubs.activePeers(projectID)
 	peerSummary := fmt.Sprintf("%d online", len(peers))
 	if len(peers) > 0 {
 		names := make([]string, 0, len(peers))
 		for _, peer := range peers {
 			label := peer.Name
-			if peer.Shot != "" {
-				label += " (" + peer.Shot + ")"
+			if peer.Focus != "" {
+				label += " (" + peer.Focus + ")"
 			}
 			names = append(names, label)
 		}

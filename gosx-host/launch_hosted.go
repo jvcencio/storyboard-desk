@@ -12,9 +12,26 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"m31labs.dev/gosx/env"
 )
 
+func loadHostedEnv(dirs ...string) error {
+	mode := env.Mode()
+	for _, dir := range dirs {
+		if trimmed := strings.TrimSpace(dir); trimmed != "" {
+			if err := env.LoadDir(trimmed, mode); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func startHostedSite(data string, initialize bool, hostAddr, publicOrigin, sessionSecret string) error {
+	if err := loadHostedEnv(".", data); err != nil {
+		return err
+	}
 	if _, err := editorManifest(); err != nil {
 		return err
 	}
