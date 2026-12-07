@@ -4,108 +4,104 @@ package main
 
 import (
 	"context"
+	"strconv"
+	"sync/atomic"
 	"syscall/js"
+
+	"m31labs.dev/gosx/client/browser"
+	"m31labs.dev/gosx/client/draftguard"
 )
 
+var elementRefSeq atomic.Uint64
+
 type formState struct {
-	*eventScope
 	doc   js.Value
-	dirty []js.Value
+	guard *draftguard.Guard
+	dirty []struct{}
+	syncL []*browser.Listener
 }
 
 func mountFormState(parent context.Context, doc js.Value) *formState {
-	forms := &formState{eventScope: newEventScope(parent), doc: doc}
-	each(doc, `form[data-rejected-draft="true"]`, forms.markDirty)
-	for _, event := range []string{"input", "change"} {
-		forms.on(doc, event, func(e js.Value) { forms.markDirty(closest(e.Get("target"), "form[data-dirty]")) })
-	}
-	forms.on(doc, "submit", forms.submit)
-	forms.on(doc, "click", forms.click)
-	forms.on(js.Global(), "beforeunload", func(e js.Value) {
-		if len(forms.dirty) > 0 {
-			e.Call("preventDefault")
-			e.Set("returnValue", "")
-		}
+	guard := draftguard.Mount(parent, draftguard.Config{
+		FormSelector:         "form[data-dirty]",
+		RejectedSelector:     `form[data-rejected-draft="true"]`,
+		DownloadAttr:         "data-download-form",
+		ReloadAttr:           "data-reload",
+		StatusID:             "save-status",
+		DirtyStatusText:      "Unsaved changes",
+		NewItemHash:          "#new-project",
+		NewItemFocusSelector: `input[name="title"]`,
 	})
+	forms := &formState{
+		doc:   doc,
+		guard: guard,
+	}
+	forms.syncDirty()
+	bdoc := browser.CurrentDocument()
+	onSync := func(browser.Event) { forms.syncDirty() }
+	forms.syncL = []*browser.Listener{
+		bdoc.On("input", onSync),
+		bdoc.On("change", onSync),
+		bdoc.On("submit", onSync),
+		bdoc.On("click", onSync),
+	}
 	return forms
 }
 
-func (forms *formState) markDirty(form js.Value) {
-	if !form.Truthy() {
-		return
+func (forms *formState) Dispose() {
+	for _, l := range forms.syncL {
+		l.Dispose()
 	}
-	for _, known := range forms.dirty {
-		if known.Equal(form) {
-			return
-		}
-	}
-	forms.dirty = append(forms.dirty, form)
-	setText(forms.doc.Call("getElementById", "save-status"), "Unsaved changes")
-}
-
-func (forms *formState) protects(root js.Value) bool {
-	for _, form := range forms.dirty {
-		if root.Call("contains", form).Bool() {
-			return true
-		}
-	}
-	return false
-}
-
-func (forms *formState) submit(e js.Value) {
-	form := e.Get("target")
-	if form.Call("hasAttribute", "data-download-form").Bool() {
-		return // Downloads are owned by the capability adapter and keep drafts.
-	}
-	for _, other := range forms.dirty {
-		if !other.Equal(form) && !js.Global().Call("confirm", "Other forms have unsaved changes. Continue and discard those edits?").Bool() {
-			e.Call("preventDefault")
-			return
-		}
-		if !other.Equal(form) {
-			break
-		}
+	forms.syncL = nil
+	if forms.guard != nil {
+		forms.guard.Dispose()
+		forms.guard = nil
 	}
 	forms.dirty = nil
 }
 
-func (forms *formState) click(e js.Value) {
-	anchor := closest(e.Get("target"), "a[href]")
-	// A click with a modifier key opens the link elsewhere or downloads it;
-	// this page and its drafts stay.
-	if !anchor.Truthy() || e.Get("ctrlKey").Bool() || e.Get("metaKey").Bool() || e.Get("shiftKey").Bool() || e.Get("altKey").Bool() ||
-		e.Get("button").Int() > 0 || anchor.Call("hasAttribute", "download").Bool() {
+func (forms *formState) dirtyCount() int {
+	if forms == nil || forms.guard == nil {
+		return 0
+	}
+	return forms.guard.DirtyCount()
+}
+
+func (forms *formState) syncDirty() {
+	n := forms.dirtyCount()
+	if cap(forms.dirty) < n {
+		forms.dirty = make([]struct{}, n)
+	} else {
+		forms.dirty = forms.dirty[:n]
+	}
+}
+
+func (forms *formState) markDirty(form js.Value) {
+	if forms == nil || forms.guard == nil || !form.Truthy() {
 		return
 	}
-	href := attr(anchor, "href")
-	if href == "#new-project" {
-		form := forms.doc.Call("getElementById", "new-project")
-		form.Set("open", true)
-		query(form, `input[name="title"]`).Call("focus")
-		return
+	forms.guard.MarkDirty(elementFromJS(form))
+	forms.syncDirty()
+}
+
+func (forms *formState) protects(root js.Value) bool {
+	if forms.dirtyCount() == 0 || !root.Truthy() {
+		return false
 	}
-	// A link to the page that is already open only scrolls: nothing is left
-	// behind, so there is nothing to confirm and no draft to release. A link
-	// marked data-reload asks for the saved version of that same page.
-	// The anchor element already holds its resolved address, so nothing here
-	// can throw on a malformed href.
-	location := js.Global().Get("location")
-	samePage := anchor.Get("origin").String() == location.Get("origin").String() &&
-		anchor.Get("pathname").String() == location.Get("pathname").String() && anchor.Get("search").String() == location.Get("search").String()
-	reload := samePage && anchor.Call("hasAttribute", "data-reload").Bool()
-	if samePage && !reload {
-		return
+	return forms.guard.Protects(elementFromJS(root))
+}
+
+func elementFromJS(v js.Value) browser.Element {
+	if !v.Truthy() || v.Get("setAttribute").Type() != js.TypeFunction {
+		return browser.Element{}
 	}
-	if len(forms.dirty) > 0 {
-		if !js.Global().Call("confirm", "Discard unsaved edits and leave this view?").Bool() {
-			e.Call("preventDefault")
-			return
-		}
-		forms.dirty = nil
+	if isConn := v.Get("isConnected"); isConn.Type() == js.TypeBoolean && !isConn.Bool() {
+		return browser.Element{}
 	}
-	if reload {
-		e.Call("preventDefault")
-		location.Set("hash", anchor.Get("hash"))
-		location.Call("reload")
-	}
+	const attrName = "data-sbd-el-ref"
+	token := strconv.FormatUint(elementRefSeq.Add(1), 36)
+	v.Call("setAttribute", attrName, token)
+	el := browser.CurrentDocument().Query(`[data-sbd-el-ref="` + token + `"]`)
+	v.Call("removeAttribute", attrName)
+	return el
 }

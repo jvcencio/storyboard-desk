@@ -97,12 +97,13 @@ func (board *roomBoard) reconcileCards(current, next, active js.Value) {
 		}
 	}
 	var focus js.Value
+	hasDirty := board.forms.dirtyCount() > 0
 	incoming := next.Call("querySelectorAll", ".shot-card")
 	for i := 0; i < incoming.Length(); i++ {
 		card := incoming.Index(i)
 		id := attr(card, "data-shot-id")
 		old, exists := cards[id]
-		if exists && (old.Call("isEqualNode", card).Bool() || board.forms.protects(old)) {
+		if exists && (old.Call("isEqualNode", card).Bool() || (hasDirty && board.forms.protects(old))) {
 			card = old
 		}
 		children := current.Get("children")
@@ -136,8 +137,9 @@ func (board *roomBoard) reconcileEditor(current, next, active js.Value, revision
 		return
 	}
 	if oldBase.Get("value").String() == newBase.Get("value").String() {
+		hasDirty := board.forms.dirtyCount() > 0
 		each(current, "form", func(form js.Value) {
-			if !board.forms.protects(form) {
+			if !hasDirty || !board.forms.protects(form) {
 				each(form, `input[name="revision"]`, func(input js.Value) { input.Call("setAttribute", "value", revision) })
 			}
 		})

@@ -23,6 +23,7 @@ require (
 	github.com/gobwas/ws v1.4.0 // indirect
 	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/odvcencio/gotreesitter v0.59.0 // indirect
+	github.com/odvcencio/mdpp v0.2.5 // indirect
 	github.com/orisano/pixelmatch v0.0.0-20220722002657-fb0b55479cde // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/tdewolff/minify/v2 v2.24.13 // indirect
@@ -31,6 +32,7 @@ require (
 	golang.org/x/mod v0.33.0 // indirect
 	golang.org/x/sync v0.20.0 // indirect
 	golang.org/x/tools v0.42.0 // indirect
+	gopkg.in/yaml.v3 v3.0.1 // indirect
 	m31labs.dev/elio v0.6.1-0.20261203104104-6e60fc0d34de // indirect
 	m31labs.dev/prism v0.1.3 // indirect
 	m31labs.dev/turboquant v0.3.0 // indirect

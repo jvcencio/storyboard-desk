@@ -11,6 +11,7 @@ import (
 	"syscall/js"
 
 	"m31labs.dev/gosx/client/browser"
+	"m31labs.dev/gosx/client/toast"
 )
 
 type boardUXClient struct {
@@ -149,7 +150,7 @@ func (b *boardUXClient) onKeyDown(e js.Value) {
 	}
 	e.Call("preventDefault")
 	if isReadOnlyViewer(b.doc) {
-		emitStudioToast(b.doc, "Viewers have read-only access", "info")
+		emitBoardToast("Viewers have read-only access", toast.ToneInfo)
 		return
 	}
 	shotID := attr(card, "data-shot-card-id")
@@ -239,7 +240,7 @@ func (b *boardUXClient) onDrop(e js.Value) {
 	}
 	e.Call("preventDefault")
 	if isReadOnlyViewer(b.doc) {
-		emitStudioToast(b.doc, "Viewers have read-only access", "info")
+		emitBoardToast("Viewers have read-only access", toast.ToneInfo)
 		return
 	}
 	targetID := attr(targetCard, "data-shot-card-id")
@@ -367,12 +368,12 @@ func (b *boardUXClient) moveShotSteps(shotID string, delta, steps int) {
 			}
 			if err != nil || resp.Status < 200 || resp.Status >= 300 {
 				if resp.Status == 409 {
-					emitStudioToast(b.doc, "Board changed while reordering — reloading", "warning")
+					emitBoardToast("Board changed while reordering — reloading", toast.ToneWarning)
 					browser.Reload()
 				} else if moved > 0 {
 					browser.Reload()
 				} else {
-					emitStudioToast(b.doc, "Could not move shot", "error")
+					emitBoardToast("Could not move shot", toast.ToneError)
 				}
 				return
 			}
@@ -393,7 +394,7 @@ func (b *boardUXClient) moveShotSteps(shotID string, delta, steps int) {
 		if revInput := query(form, `input[name="revision"]`); revInput.Truthy() {
 			revInput.Set("value", strconv.Itoa(rev))
 		}
-		emitStudioToast(b.doc, "Shot order updated", "success")
+		emitBoardToast("Shot order updated", toast.ToneSuccess)
 		if redirect != "" {
 			browser.Navigate(redirect)
 			return
@@ -442,21 +443,19 @@ func parseJSONValue(raw string) (val js.Value, ok bool) {
 	return parsed, true
 }
 
+func emitBoardToast(message string, tone toast.Tone) {
+	toast.Emit(studioToastEventName, toast.Item{
+		Message: message,
+		Tone:    tone,
+	})
+}
+
 func emitStudioToast(doc js.Value, message, tone string) {
-	if !doc.Truthy() || message == "" {
+	if !doc.Truthy() || strings.TrimSpace(message) == "" {
 		return
 	}
-	ctor := js.Global().Get("CustomEvent")
-	if ctor.Type() != js.TypeFunction {
-		return
-	}
-	detail := js.Global().Get("Object").New()
-	detail.Set("message", message)
-	if tone != "" {
-		detail.Set("tone", tone)
-	}
-	init := js.Global().Get("Object").New()
-	init.Set("detail", detail)
-	init.Set("bubbles", true)
-	doc.Call("dispatchEvent", ctor.New("sbd:toast", init))
+	toast.Emit(studioToastEventName, toast.Item{
+		Message: message,
+		Tone:    toast.NormalizeTone(tone),
+	})
 }
