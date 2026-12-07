@@ -25,21 +25,21 @@ var activeReviewPlayer *reviewPlayer
 
 type reviewPlayer struct {
 	*eventScope
-	shots                       []js.Value
-	markers                     []js.Value
-	speedButtons                []js.Value
-	shotStarts                  []float64
-	totalDuration               float64
-	audio, status, button       js.Value
-	scrub, timecode             js.Value
-	rate                        float64
-	index                       int
-	playing                     bool
-	version                     int
-	segmentStart, segmentBase   float64
-	elapsed                     float64
-	lastResyncAt                float64
-	stopFrames                  func()
+	shots                     []js.Value
+	markers                   []js.Value
+	speedButtons              []js.Value
+	shotStarts                []float64
+	totalDuration             float64
+	audio, status, button     js.Value
+	scrub, timecode           js.Value
+	rate                      float64
+	index                     int
+	playing                   bool
+	version                   int
+	segmentStart, segmentBase float64
+	elapsed                   float64
+	lastResyncAt              float64
+	stopFrames                func()
 }
 
 func dataNumber(node js.Value, name string) float64 {

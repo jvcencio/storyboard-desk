@@ -16,9 +16,9 @@ import (
 )
 
 const (
-	colorScriptMaxBytes  = 16 << 20
+	colorScriptMaxBytes    = 16 << 20
 	colorScriptMaxSwatches = 8
-	colorScriptGridSteps = 24
+	colorScriptGridSteps   = 24
 )
 
 type oklabSample struct {
@@ -397,18 +397,18 @@ func buildBeatBoardProps(project ProjectDocument, shots []ProjectDocument, selec
 
 	// World-space layout (OrthoCamera2D: +X right, +Y up).
 	const (
-		lanePadX     = 24.0
-		laneTopPad   = 44.0
-		laneBotPad   = 20.0
-		laneGapY     = 36.0
-		cardW        = 240.0
-		cardH        = 184.0
-		cardGapX     = 32.0
-		thumbPad     = 10.0
-		thumbH       = 112.0
-		accentBarH   = 6.0
-		laneHeight   = laneTopPad + cardH + laneBotPad
-		laneStrideY  = laneHeight + laneGapY
+		lanePadX    = 24.0
+		laneTopPad  = 44.0
+		laneBotPad  = 20.0
+		laneGapY    = 36.0
+		cardW       = 240.0
+		cardH       = 184.0
+		cardGapX    = 32.0
+		thumbPad    = 10.0
+		thumbH      = 112.0
+		accentBarH  = 6.0
+		laneHeight  = laneTopPad + cardH + laneBotPad
+		laneStrideY = laneHeight + laneGapY
 	)
 
 	nodes := make([]gosx.CanvasBoardNode, 0, len(shots)*5+len(lanes)*2+len(refs)*3)

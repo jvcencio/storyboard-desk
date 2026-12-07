@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"math"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -110,6 +113,7 @@ func prepareCoverage(p ProjectDocument) {
 	}
 	p["music_sections"] = rawValue(sections)
 }
+
 const maxSectionHistory = 20
 
 func sectionHistory(p ProjectDocument) {
@@ -533,5 +537,347 @@ func (s *ProjectStore) UndoSection(id string, rev int) (ProjectDocument, error) 
 		p["section_history"] = rawValue(history[:len(history)-1])
 		prepareCoverage(p)
 		return validateCoverageReservations(p)
+	})
+}
+
+func cicadaSummaryDoc(score *CicadaScore) ProjectDocument {
+	title := score.Title
+	if title == "" {
+		title = "Untitled Cicada score"
+	}
+	return ProjectDocument{
+		"title":            rawValue(title),
+		"edition":          rawValue(score.Edition),
+		"tempo_bpm":        rawValue(score.TempoBPM),
+		"meter":            rawValue(fmt.Sprintf("%d/%d", score.MeterBeats, score.MeterUnit)),
+		"key":              rawValue(strings.ToUpper(score.KeyRoot) + " " + score.KeyMode),
+		"arrangement_mode": rawValue(score.ArrangementMode),
+		"total_bars":       rawValue(score.TotalBars),
+		"duration_seconds": rawValue(score.DurationSeconds),
+		"section_count":    rawValue(len(score.Sections)),
+		"updated_at":       rawValue(stamp()),
+	}
+}
+
+func resolveCicadaSource(p ProjectDocument, explicit, starterID string) (string, error) {
+	if strings.TrimSpace(starterID) != "" {
+		st, ok := StarterCicadaScore(starterID)
+		if !ok {
+			return "", fmt.Errorf("unknown starter Cicada score %q", starterID)
+		}
+		return st.Source, nil
+	}
+	if strings.TrimSpace(explicit) != "" {
+		return explicit, nil
+	}
+	if saved := shotText(p, "cicada_score"); strings.TrimSpace(saved) != "" {
+		return saved, nil
+	}
+	return "", fmt.Errorf("enter or load a Cicada score first")
+}
+
+func (s *ProjectStore) SaveCicadaScore(id string, rev int, source, starterID string) (ProjectDocument, error) {
+	if strings.TrimSpace(starterID) != "" {
+		st, ok := StarterCicadaScore(starterID)
+		if !ok {
+			return nil, fmt.Errorf("unknown starter Cicada score %q", starterID)
+		}
+		source = st.Source
+	}
+	score, err := ParseCicadaScore(source)
+	if err != nil {
+		return nil, err
+	}
+	return s.mutate(id, rev, func(p ProjectDocument) error {
+		p["cicada_score"] = rawValue(source)
+		p["cicada_meta"] = rawValue(cicadaSummaryDoc(score))
+		return nil
+	})
+}
+
+func (s *ProjectStore) SyncCicadaScore(id string, rev int, optionalSource, fallbackStarter string) (ProjectDocument, error) {
+	return s.mutate(id, rev, func(p ProjectDocument) error {
+		source, err := resolveCicadaSource(p, optionalSource, "")
+		if err != nil && strings.TrimSpace(fallbackStarter) != "" {
+			source, err = resolveCicadaSource(p, "", fallbackStarter)
+		}
+		if err != nil {
+			return err
+		}
+		score, err := ParseCicadaScore(source)
+		if err != nil {
+			return err
+		}
+
+		prepareCoverage(p)
+		p["cicada_score"] = rawValue(source)
+		p["cicada_meta"] = rawValue(cicadaSummaryDoc(score))
+		if !boolean(p, "music_video") {
+			p["music_video"] = rawValue(true)
+		}
+
+		track := object(p, "soundtrack")
+		trackSHA := ""
+		maxDur := 0.0
+		if track != nil {
+			trackSHA = shotText(track, "sha256")
+			maxDur = number(track, "duration_seconds")
+		}
+
+		existingByLabel := map[string]ProjectDocument{}
+		for _, prev := range list(p, "music_sections") {
+			lbl := strings.ToLower(strings.TrimSpace(shotText(prev, "label")))
+			if lbl != "" {
+				existingByLabel[lbl] = prev
+			}
+		}
+
+		sectionHistory(p)
+
+		sections := make([]ProjectDocument, 0, len(score.Sections))
+		for _, sec := range score.Sections {
+			start := sec.StartSeconds
+			end := sec.EndSeconds
+			if maxDur > 0 {
+				if start >= maxDur {
+					continue
+				}
+				if end > maxDur {
+					end = maxDur
+				}
+			}
+			if end <= start {
+				continue
+			}
+
+			prev := existingByLabel[strings.ToLower(sec.Label)]
+			sid := shotText(prev, "id")
+			if sid == "" {
+				sid, err = newStorageID()
+				if err != nil {
+					return err
+				}
+			}
+			createdAt := shotText(prev, "created_at")
+			if createdAt == "" {
+				createdAt = stamp()
+			}
+			storyScene := shotText(prev, "story_scene")
+			if storyScene == "" {
+				storyScene = sec.Label
+			}
+			reelScope := shotText(prev, "reel_scope")
+			if !containsField([]string{"coverage", "preferred", "assembly"}, reelScope) {
+				reelScope = "preferred"
+			}
+			kind := sec.Kind
+			if !containsField(musicKinds, kind) {
+				kind = "other"
+			}
+
+			row := ProjectDocument{
+				"id":               rawValue(sid),
+				"label":            rawValue(sec.Label),
+				"kind":             rawValue(kind),
+				"start_seconds":    rawValue(start),
+				"end_seconds":      rawValue(end),
+				"track_sha256":     rawValue(trackSHA),
+				"clips":            rawOr(prev, "clips", []any{}),
+				"coverage":         rawOr(prev, "coverage", []any{}),
+				"story_scene":      rawValue(storyScene),
+				"reel_scope":       rawValue(reelScope),
+				"note":             rawValue(sec.Note),
+				"cicada_scene":     rawValue(sec.Scene),
+				"cicada_bar_start": rawValue(sec.BarStart),
+				"cicada_bar_count": rawValue(sec.BarCount),
+				"cicada_bpm":       rawValue(sec.BPM),
+				"created_at":       rawValue(createdAt),
+				"updated_at":       rawValue(stamp()),
+			}
+			sections = append(sections, row)
+		}
+		p["music_sections"] = rawValue(sections)
+
+		keptCues := []ProjectDocument{}
+		for _, c := range list(p, "music_cues") {
+			if shotText(c, "source") == "cicada-score" {
+				continue
+			}
+			keptCues = append(keptCues, c)
+		}
+		for _, c := range score.Cues {
+			start := roundSeconds(c.StartSeconds)
+			if maxDur > 0 && start > maxDur {
+				continue
+			}
+			uid, err := newStorageID()
+			if err != nil {
+				return err
+			}
+			lbl := strings.TrimSpace(c.Label)
+			if runes := []rune(lbl); len(runes) > 100 {
+				lbl = string(runes[:100])
+			}
+			cue := ProjectDocument{
+				"id":           rawValue(uid),
+				"label":        rawValue(lbl),
+				"seconds":      rawValue(start),
+				"track_sha256": rawValue(trackSHA),
+				"source":       rawValue("cicada-score"),
+				"at":           rawValue(stamp()),
+			}
+			if c.EndSeconds != nil {
+				end := roundSeconds(*c.EndSeconds)
+				if maxDur > 0 && end > maxDur {
+					end = roundSeconds(maxDur)
+				}
+				if end > start {
+					cue["end_seconds"] = rawValue(end)
+				}
+			}
+			keptCues = append(keptCues, cue)
+		}
+		sort.SliceStable(keptCues, func(i, j int) bool {
+			return number(keptCues[i], "seconds") < number(keptCues[j], "seconds")
+		})
+		p["music_cues"] = rawValue(keptCues)
+
+		prepareCoverage(p)
+		return validateCoverageReservations(p)
+	})
+}
+
+func cicadaFilenameSlug(title string) string {
+	var b strings.Builder
+	lastDash := false
+	for _, r := range strings.ToLower(strings.TrimSpace(title)) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			lastDash = false
+		} else if !lastDash && b.Len() > 0 {
+			b.WriteByte('-')
+			lastDash = true
+		}
+	}
+	slug := strings.Trim(b.String(), "-")
+	if slug == "" {
+		slug = "cicada-score"
+	}
+	return slug + ".wav"
+}
+
+func (s *ProjectStore) SynthesizeCicadaSoundtrack(ctx context.Context, id string, rev int, optionalSource, fallbackStarter string) (ProjectDocument, error) {
+	current, err := s.Load(id)
+	if err != nil {
+		return nil, err
+	}
+	if rev < 0 || documentRevision(current) != rev {
+		return nil, ErrRevision
+	}
+	source, err := resolveCicadaSource(current, optionalSource, "")
+	if err != nil && strings.TrimSpace(fallbackStarter) != "" {
+		source, err = resolveCicadaSource(current, "", fallbackStarter)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	wavBytes, score, engine, err := RenderCicadaWAV(ctx, source)
+	if err != nil {
+		return nil, err
+	}
+	length := int64(len(wavBytes))
+	if length <= 0 || length > maxUpload {
+		return nil, fmt.Errorf("synthesized WAV size is out of bounds")
+	}
+	filename := cicadaFilenameSlug(score.Title)
+
+	return s.mutate(id, rev, func(p ProjectDocument) error {
+		if free, e := storageFree(s.path); e != nil {
+			return e
+		} else if free < uint64(length)+(1<<30) {
+			return fmt.Errorf("keep at least 1 GiB free on the media drive")
+		}
+		aid, err := newStorageID()
+		if err != nil {
+			return err
+		}
+		rel := "media/soundtrack/" + aid + ".wav"
+		dir, err := projectDirectory(s.root, id)
+		if err != nil {
+			return err
+		}
+		defer dir.Close()
+
+		hash, err := copyImportedFile(dir, rel, bytes.NewReader(wavBytes), length)
+		if err != nil {
+			return err
+		}
+		info, err := probePCM(filepath.Join(dir.Name(), rel))
+		if err != nil {
+			dir.Remove(rel)
+			return err
+		}
+
+		record := ProjectDocument{
+			"id":            rawValue(aid),
+			"path":          rawValue(rel),
+			"sha256":        rawValue(hash),
+			"bytes":         rawValue(length),
+			"original_name": rawValue(filename),
+			"cicada_engine": rawValue(engine),
+			"at":            rawValue(stamp()),
+		}
+		for k, v := range info {
+			record[k] = v
+		}
+
+		history := list(p, "soundtrack_history")
+		if old := object(p, "soundtrack"); old != nil {
+			history = append(history, old)
+		}
+		p["cicada_score"] = rawValue(source)
+		p["cicada_meta"] = rawValue(cicadaSummaryDoc(score))
+		p["soundtrack_history"] = rawValue(history)
+		p["soundtrack"] = rawValue(record)
+		p["music_video"] = rawValue(true)
+
+		trackDur := number(record, "duration_seconds")
+		// Bind any Cicada-synced sections and cues to the newly rendered soundtrack SHA-256.
+		sections := list(p, "music_sections")
+		sectionsChanged := false
+		for _, sec := range sections {
+			if shotText(sec, "track_sha256") == "" || shotText(sec, "cicada_scene") != "" {
+				sec["track_sha256"] = rawValue(hash)
+				if trackDur > 0 && number(sec, "end_seconds") > trackDur && number(sec, "start_seconds") < trackDur {
+					sec["end_seconds"] = rawValue(trackDur)
+				}
+				sectionsChanged = true
+			}
+		}
+		if sectionsChanged {
+			p["music_sections"] = rawValue(sections)
+		}
+
+		cues := list(p, "music_cues")
+		cuesChanged := false
+		for _, c := range cues {
+			if shotText(c, "track_sha256") == "" || shotText(c, "source") == "cicada-score" {
+				c["track_sha256"] = rawValue(hash)
+				if trackDur > 0 {
+					if number(c, "seconds") > trackDur {
+						c["seconds"] = rawValue(roundSeconds(trackDur))
+					}
+					if _, hasEnd := c["end_seconds"]; hasEnd && number(c, "end_seconds") > trackDur {
+						c["end_seconds"] = rawValue(roundSeconds(trackDur))
+					}
+				}
+				cuesChanged = true
+			}
+		}
+		if cuesChanged {
+			p["music_cues"] = rawValue(cues)
+		}
+		return nil
 	})
 }

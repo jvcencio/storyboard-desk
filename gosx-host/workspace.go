@@ -16,6 +16,7 @@ import (
 	"m31labs.dev/gosx"
 	"m31labs.dev/gosx/action"
 	"m31labs.dev/gosx/desktop"
+	"m31labs.dev/gosx/game/audio/worklet"
 )
 
 //go:embed workspace.css blocking.css
@@ -151,6 +152,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 	if (r.Method == "GET" || r.Method == "HEAD") && strings.HasPrefix(r.URL.Path, "/client/assets/") {
 		h.clientAsset(rw, r)
+		return
+	}
+	if (r.Method == "GET" || r.Method == "HEAD") && strings.HasPrefix(r.URL.Path, "/audio/worklet/") {
+		http.StripPrefix("/audio/worklet/", worklet.Handler()).ServeHTTP(rw, r)
 		return
 	}
 	if r.Method == "GET" && (r.URL.Path == "/workspace.css" || r.URL.Path == "/blocking.css") {
@@ -406,7 +411,7 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 				}
 			case "/fal-connect", "/fal-bill", "/cloud-connect", "/cloud-allowance", "/cloud-brief", "/cloud-approve-brief", "/cloud-submit", "/cloud-resume", "/cloud-reconcile":
 				updated, err = h.cloudCommand(rw, r, id, rev, values)
-			case "/music-cue", "/section-save", "/section-split", "/coverage-add", "/coverage-edit", "/section-edit", "/section-undo", "/section-reel", "/section-export":
+			case "/music-cue", "/section-save", "/section-split", "/coverage-add", "/coverage-edit", "/section-edit", "/section-undo", "/section-reel", "/section-export", "/cicada-save", "/cicada-sync", "/cicada-render":
 				var rel string
 				updated, rel, err = h.musicCommand(r.URL.Path, id, rev, values)
 				if err == nil && rel != "" {

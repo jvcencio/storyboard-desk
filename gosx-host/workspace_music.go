@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -74,6 +75,15 @@ func (h *workspaceHandler) musicCommand(path, id string, rev int, values url.Val
 	case "/section-export":
 		rel, err := h.store.ExportSection(id, sid, rev, values.Get("include_coverage") == "true")
 		return nil, rel, err
+	case "/cicada-save":
+		p, err := h.store.SaveCicadaScore(id, rev, values.Get("cicada_score"), values.Get("starter"))
+		return p, "", err
+	case "/cicada-sync":
+		p, err := h.store.SyncCicadaScore(id, rev, values.Get("cicada_score"), values.Get("starter_fallback"))
+		return p, "", err
+	case "/cicada-render":
+		p, err := h.store.SynthesizeCicadaSoundtrack(context.Background(), id, rev, values.Get("cicada_score"), values.Get("starter_fallback"))
+		return p, "", err
 	}
 	return nil, "", fmt.Errorf("unknown music operation")
 }
@@ -104,7 +114,7 @@ func (w workspacePage) music() gosx.Node {
 	}
 	f := w.controls("/project")
 	f = append(f, hidden("music_video", "true"), w.field("/project", "Exact original lyrics", "lyrics", shotText(w.project, "lyrics"), "textarea"), button("Save lyrics"))
-	content = append(content, el("form", f...))
+	content = append(content, w.cicadaPanel(), el("form", f...))
 	return cls("section", "paper", content...)
 }
 func (w workspacePage) sections() gosx.Node {
@@ -172,7 +182,7 @@ func (w workspacePage) sectionCard(s ProjectDocument) gosx.Node {
 				remove = w.controls("/section-edit")
 			}
 			remove = append(remove, hidden("section", sid), hidden("coverage", shotText(e, "id")), hidden("entry", shotText(e, "id")), hidden("operation", "remove"), button("Remove range"))
-			cardChildren := []any{el("h3", txt(shotText(ss, "title") + " · " + shotText(e, "angle")))}
+			cardChildren := []any{el("h3", txt(shotText(ss, "title")+" · "+shotText(e, "angle")))}
 			if rowLabel, binned := sectionRowLabel(w.project, e); binned {
 				cardChildren = append(cardChildren, cls("p", "error", attrs("role", "alert", "data-binned-warning", "true"),
 					txt(fmt.Sprintf("Section %q references binned clip %q. Restore it in Media Library or remove this row before exporting.", shotText(s, "label"), rowLabel))))

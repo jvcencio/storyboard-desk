@@ -813,25 +813,25 @@ func decodeWireCanvasBoard(raw string) wireCanvasBoardPayload {
 
 type canvasBoardClient struct {
 	*eventScope
-	root        js.Value
-	canvas      js.Value
-	drawCtx     js.Value
-	status      js.Value
-	payload     wireCanvasBoardPayload
-	panX, panY  float64
-	zoom        float64
-	initPanX    float64
-	initPanY    float64
-	initZoom    float64
-	dragging    bool
-	moved       bool
-	lastX       float64
-	lastY       float64
-	selectedID  string
-	projectID   string
-	images      map[string]js.Value
-	imgReady    map[string]bool
-	imgFuncs    []js.Func
+	root       js.Value
+	canvas     js.Value
+	drawCtx    js.Value
+	status     js.Value
+	payload    wireCanvasBoardPayload
+	panX, panY float64
+	zoom       float64
+	initPanX   float64
+	initPanY   float64
+	initZoom   float64
+	dragging   bool
+	moved      bool
+	lastX      float64
+	lastY      float64
+	selectedID string
+	projectID  string
+	images     map[string]js.Value
+	imgReady   map[string]bool
+	imgFuncs   []js.Func
 }
 
 func mountCanvasBoard(parent context.Context, root js.Value) *canvasBoardClient {

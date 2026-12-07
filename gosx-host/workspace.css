@@ -1735,3 +1735,250 @@ body[data-theme="screening"] {
 [data-record-clock] {font-variant-numeric:tabular-nums}
 [data-record-result] audio,[data-performance] audio {display:block;margin:10px 0}
 [data-audition-cue] {max-width:9rem}
+
+/* ============================================================================
+ * Cicada Score & Section Bridge (Warm Paper + Dark Screening-Room Themes)
+ * ========================================================================== */
+.cicada-card {
+  margin: 22px 0;
+  padding: 20px 22px;
+  border-top: 3px solid var(--accent);
+}
+.cicada-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.cicada-header h3 {
+  margin: 2px 0 0;
+  font-size: 20px;
+}
+.cicada-engine-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--ok-border);
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+.cicada-starters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 14px 0 16px;
+}
+.cicada-starters form {
+  margin: 0;
+}
+.cicada-starter-btn {
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 4px;
+  padding: 10px 12px;
+}
+.cicada-starter-btn.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.cicada-starter-title {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.cicada-starter-badge {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.cicada-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 18px;
+  align-items: start;
+  margin-top: 10px;
+}
+@media (max-width: 980px) {
+  .cicada-workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cicada-editor-col,
+.cicada-preview-col {
+  min-width: 0;
+}
+.cicada-textarea {
+  width: 100%;
+  min-height: 250px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  tab-size: 2;
+  resize: vertical;
+}
+.cicada-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.cicada-cta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.cicada-inline-form {
+  margin: 0;
+}
+.cicada-preview {
+  margin: 6px 0 0;
+  padding: 12px 14px;
+  max-height: 332px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--white);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.cicada-code-line {
+  display: grid;
+  grid-template-columns: 2.4rem minmax(0, 1fr);
+  gap: 10px;
+}
+.cicada-lineno {
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+.cicada-line-tokens {
+  white-space: pre;
+}
+.cicada-kw {
+  color: #355e3b;
+  font-weight: 700;
+}
+.cicada-str {
+  color: #964928;
+}
+.cicada-num {
+  color: #1f5c8b;
+  font-variant-numeric: tabular-nums;
+}
+.cicada-pos {
+  color: #6f428e;
+  font-weight: 600;
+}
+.cicada-comment {
+  color: #6b766c;
+  font-style: italic;
+}
+.cicada-diagnostics {
+  margin: 12px 0;
+  padding: 12px 14px;
+}
+.cicada-diagnostics ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.cicada-diag-code {
+  font-family: var(--mono);
+  font-weight: 700;
+}
+.cicada-schedule {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.cicada-schedule-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.cicada-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--white);
+}
+.cicada-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.cicada-table th,
+.cicada-table td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.cicada-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+  background: var(--surface-subtle);
+}
+.cicada-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.cicada-col-num,
+.cicada-col-mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cicada-tag-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+[data-theme="screening"] .cicada-preview,
+[data-theme="screening"] .cicada-table-wrap {
+  background: #131816;
+  border-color: var(--line);
+}
+[data-theme="screening"] .cicada-kw {
+  color: #8fd69f;
+}
+[data-theme="screening"] .cicada-str {
+  color: #f0b27a;
+}
+[data-theme="screening"] .cicada-num {
+  color: #82c4f8;
+}
+[data-theme="screening"] .cicada-pos {
+  color: #d6a6ff;
+}
+[data-theme="screening"] .cicada-comment {
+  color: #8d9a90;
+}
+[data-theme="screening"] .cicada-starter-btn.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}

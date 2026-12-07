@@ -174,9 +174,9 @@ func TestHostedSiteSessionRolesBearerAndRateLimit(t *testing.T) {
 			t.Fatalf("%s expected %d tools, got %d", name, want, len(m.Tools))
 		}
 	}
-	checkToolCount("owner", ownerCookie, 12)
-	checkToolCount("editor", editorCookie, 11)
-	checkToolCount("viewer", viewerCookie, 6)
+	checkToolCount("owner", ownerCookie, 14)
+	checkToolCount("editor", editorCookie, 13)
+	checkToolCount("viewer", viewerCookie, 7)
 
 	// 4. Viewer is strictly read-only on HTTP forms and /mcp.
 	postForm := func(path string, values url.Values, cookie *http.Cookie) *httptest.ResponseRecorder {

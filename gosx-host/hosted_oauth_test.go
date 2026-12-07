@@ -168,7 +168,7 @@ func TestHostedGoogleOAuthFullPKCEFlowAndRoles(t *testing.T) {
 	if err := json.Unmarshal(toolsRec.Body.Bytes(), &manifest); err != nil {
 		t.Fatal(err)
 	}
-	if manifest.Role != roleOwner || len(manifest.Tools) != 12 {
+	if manifest.Role != roleOwner || len(manifest.Tools) != 14 {
 		t.Fatalf("owner manifest: role=%q tools=%d", manifest.Role, len(manifest.Tools))
 	}
 
@@ -210,7 +210,7 @@ func TestHostedGoogleOAuthFullPKCEFlowAndRoles(t *testing.T) {
 		Tools []any  `json:"tools"`
 	}{}
 	_ = json.Unmarshal(vToolsRec.Body.Bytes(), &manifest)
-	if manifest.Role != roleViewer || len(manifest.Tools) != 6 {
+	if manifest.Role != roleViewer || len(manifest.Tools) != 7 {
 		t.Fatalf("viewer manifest: role=%q tools=%d", manifest.Role, len(manifest.Tools))
 	}
 

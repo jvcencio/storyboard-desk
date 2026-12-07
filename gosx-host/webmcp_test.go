@@ -113,8 +113,8 @@ func TestWebMCPLifecycleAndTools(t *testing.T) {
 	if manifest.Context["project"] != pid || manifest.Context["shot"] != sid || manifest.Context["mode"] != "local" {
 		t.Fatalf("unexpected manifest context: %+v", manifest.Context)
 	}
-	if len(manifest.Tools) != 12 {
-		t.Fatalf("expected 12 local owner tools, got %d", len(manifest.Tools))
+	if len(manifest.Tools) != 14 {
+		t.Fatalf("expected 14 local owner tools, got %d", len(manifest.Tools))
 	}
 
 	// Verify declarative GoSX WebMCP attributes on rendered create form.
@@ -177,7 +177,7 @@ func TestWebMCPLifecycleAndTools(t *testing.T) {
 	var listed struct {
 		Tools []webmcpTool `json:"tools"`
 	}
-	if err := json.Unmarshal(env.Result, &listed); err != nil || len(listed.Tools) != 12 {
+	if err := json.Unmarshal(env.Result, &listed); err != nil || len(listed.Tools) != 14 {
 		t.Fatalf("unexpected tools/list: err=%v count=%d", err, len(listed.Tools))
 	}
 
@@ -353,6 +353,39 @@ func TestWebMCPLifecycleAndTools(t *testing.T) {
 	}
 	if len(savedRevs) == 0 {
 		t.Fatal("expected onSave hook to fire on MCP mutations")
+	}
+
+	// 9. storyboard_sync_cicada_score + storyboard_get_cicada_score.
+	p2Doc, err := s.Load(pid2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, env = mcpCall(t, h, mcpURL, origin, "local-csrf-token", "", nil, map[string]any{
+		"jsonrpc": "2.0", "id": 25, "method": "tools/call",
+		"params": map[string]any{
+			"name": "storyboard_sync_cicada_score",
+			"arguments": map[string]any{
+				"project_id":     pid2,
+				"revision":       documentRevision(p2Doc),
+				"starter_id":     CicadaStarters()[0].ID,
+				"synthesize_wav": true,
+			},
+		},
+	})
+	cicadaSyncRes := decodeStructuredToolResult(t, env)
+	if int(cicadaSyncRes["section_count"].(float64)) == 0 || cicadaSyncRes["synthesized_wav"] != true {
+		t.Fatalf("unexpected cicada sync result: %+v", cicadaSyncRes)
+	}
+	_, env = mcpCall(t, h, mcpURL, origin, "local-csrf-token", "", nil, map[string]any{
+		"jsonrpc": "2.0", "id": 26, "method": "tools/call",
+		"params": map[string]any{
+			"name":      "storyboard_get_cicada_score",
+			"arguments": map[string]any{"project_id": pid2},
+		},
+	})
+	cicadaGetRes := decodeStructuredToolResult(t, env)
+	if cicadaGetRes["has_score"] != true || cicadaGetRes["parsed"] == nil {
+		t.Fatalf("unexpected cicada get result: %+v", cicadaGetRes)
 	}
 }
 

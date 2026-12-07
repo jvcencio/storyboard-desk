@@ -714,6 +714,11 @@ func (s *hostedSite) serveHostedGet(w http.ResponseWriter, r *http.Request, call
 		s.renderWorkspace(w, r, http.StatusOK, action.View{}, caller)
 		return
 	}
+	if strings.HasPrefix(r.URL.Path, "/audio/worklet/") {
+		ws := &workspaceHandler{store: s.store, skipLoopbackCheck: true}
+		ws.ServeHTTP(w, r)
+		return
+	}
 	if r.URL.Path == "/download/script" || r.URL.Path == "/download/plan" || r.URL.Path == "/music/waveform" || r.URL.Path == "/blocking/headless-preview" {
 		var q struct {
 			Project string `query:"project"`
@@ -749,6 +754,7 @@ func hostedRouteRequiredRole(path string) (string, bool) {
 		"/upload", "/select", "/bin", "/clip-range", "/place", "/undo-placement", "/review-clip",
 		"/music-cue", "/section-save", "/section-split", "/coverage-add", "/coverage-edit",
 		"/section-edit", "/section-undo", "/section-reel", "/section-export",
+		"/cicada-save", "/cicada-sync", "/cicada-render",
 		"/draw", "/draw-cancel", "/draw-recover",
 		"/reference-note", "/references",
 		"/export", "/claude", "/download":

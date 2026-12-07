@@ -935,6 +935,123 @@ func (s *webmcpServer) tools() []gosxwebmcp.Tool[webmcpCaller] {
 				}, nil
 			},
 		},
+		{
+			Name:        "storyboard_get_cicada_score",
+			Description: "Read a storyboard project's Cicada score source, starter presets, parsed arrangement sections, bar cues, and line diagnostics.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"project_id": map[string]any{"type": "string", "description": "Storyboard project ID."},
+				},
+				"required":             []string{"project_id"},
+				"additionalProperties": false,
+			},
+			Annotations: readOnlyAnn,
+			Allow:       allowViewer,
+			Execute: func(_ context.Context, caller webmcpCaller, rawArgs json.RawMessage) (any, error) {
+				var args struct {
+					ProjectID string `json:"project_id"`
+				}
+				if err := json.Unmarshal(rawArgs, &args); err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if err := checkWebMCPProjectAccess(caller, args.ProjectID); err != nil {
+					return nil, err
+				}
+				p, err := s.store.Load(args.ProjectID)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				saved := shotText(p, "cicada_score")
+				starterList := CicadaStarters()
+				starters := make([]map[string]any, 0, len(starterList))
+				for _, st := range starterList {
+					starters = append(starters, map[string]any{
+						"id":          st.ID,
+						"name":        st.Name,
+						"badge":       st.Badge,
+						"description": st.Description,
+					})
+				}
+				out := map[string]any{
+					"project_id":   args.ProjectID,
+					"revision":     documentRevision(p),
+					"has_score":    strings.TrimSpace(saved) != "",
+					"cicada_score": saved,
+					"starters":     starters,
+				}
+				if strings.TrimSpace(saved) != "" {
+					parsed, parseErr := ParseCicadaScore(saved)
+					if parseErr != nil {
+						var ce *CicadaParseError
+						if errors.As(parseErr, &ce) {
+							out["diagnostics"] = ce.Diagnostics
+						} else {
+							out["diagnostics"] = []CicadaDiagnostic{{Line: 1, Code: "CICADA-ERROR", Message: parseErr.Error()}}
+						}
+					} else if parsed != nil {
+						out["parsed"] = parsed
+					}
+				}
+				return out, nil
+			},
+		},
+		{
+			Name:        "storyboard_sync_cicada_score",
+			Description: "Parse a Cicada score and sync exact bar-timed song sections and cues onto the storyboard, optionally synthesizing a stereo PCM16 WAV guide soundtrack.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"project_id":     map[string]any{"type": "string", "description": "Storyboard project ID."},
+					"revision":       map[string]any{"type": "integer", "minimum": 1, "description": "Expected current project revision."},
+					"cicada_score":   map[string]any{"type": "string", "description": "Optional Cicada score source (.cicada Edition 1 or 2) to save before syncing."},
+					"starter_id":     map[string]any{"type": "string", "description": "Optional built-in starter preset ID when cicada_score is omitted."},
+					"synthesize_wav": map[string]any{"type": "boolean", "description": "When true, also render a beat-locked 44.1 kHz stereo PCM16 WAV soundtrack and bind section/cue SHA-256 hashes."},
+				},
+				"required":             []string{"project_id", "revision"},
+				"additionalProperties": false,
+			},
+			Annotations: writeIdempotentAnn,
+			Allow:       allowEditor,
+			Execute: func(ctx context.Context, caller webmcpCaller, rawArgs json.RawMessage) (any, error) {
+				var args struct {
+					ProjectID     string `json:"project_id"`
+					Revision      *int   `json:"revision"`
+					CicadaScore   string `json:"cicada_score"`
+					StarterID     string `json:"starter_id"`
+					SynthesizeWAV bool   `json:"synthesize_wav"`
+				}
+				if err := json.Unmarshal(rawArgs, &args); err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if err := checkWebMCPProjectAccess(caller, args.ProjectID); err != nil {
+					return nil, err
+				}
+				if args.Revision == nil {
+					return nil, wire.NewError(wire.CodeInvalidParams, "revision is required")
+				}
+				updated, err := s.store.SyncCicadaScore(args.ProjectID, *args.Revision, args.CicadaScore, args.StarterID)
+				if err != nil {
+					return nil, mapWebMCPError(err)
+				}
+				if args.SynthesizeWAV {
+					updated, err = s.store.SynthesizeCicadaSoundtrack(ctx, args.ProjectID, documentRevision(updated), "", "")
+					if err != nil {
+						return nil, mapWebMCPError(err)
+					}
+				}
+				rev := documentRevision(updated)
+				s.notifyMutate(args.ProjectID, rev, caller, "")
+				return map[string]any{
+					"project_id":      args.ProjectID,
+					"revision":        rev,
+					"section_count":   len(list(updated, "music_sections")),
+					"cue_count":       len(list(updated, "music_cues")),
+					"synthesized_wav": args.SynthesizeWAV,
+					"cicada_meta":     object(updated, "cicada_meta"),
+				}, nil
+			},
+		},
 	}
 }
 
