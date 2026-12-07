@@ -301,13 +301,27 @@ func (w workspacePage) renderWaveformPanel(a *WaveformAnalysis) gosx.Node {
 			"font-family", "Inter, Segoe UI, system-ui, sans-serif",
 		), txt(formatAxisTime(t))))
 	}
-	svgNodes = append(svgNodes, el("g", attrs("data-waveform-axis", "true"), fragment(axisNodes...)))
+	svgNodes = append(svgNodes,
+		el("g", attrs("data-waveform-axis", "true"), fragment(axisNodes...)),
+		el("line", attrs(
+			"x1", fmt.Sprintf("%.2f", plotX),
+			"y1", "24",
+			"x2", fmt.Sprintf("%.2f", plotX),
+			"y2", "168",
+			"stroke", "#f7f4e8",
+			"stroke-width", "2",
+			"opacity", "0.95",
+			"data-waveform-playhead", "true",
+		)),
+	)
 
 	svg := el("svg", attrs(
 		"viewBox", fmt.Sprintf("0 0 %.0f %.0f", svgW, svgH),
 		"width", "100%",
+		"class", "waveform-interactive-svg",
 		"role", "img",
 		"data-waveform-svg", "true",
+		"data-duration-seconds", fmt.Sprintf("%.6f", dur),
 		"aria-label", fmt.Sprintf("Soundtrack waveform timeline (%s)", a.Loudness.Badge),
 	), fragment(svgNodes...))
 
@@ -327,6 +341,7 @@ func (w workspacePage) renderWaveformPanel(a *WaveformAnalysis) gosx.Node {
 			cls("span", "fine", txt(metaText)),
 		),
 		svg,
+		cls("p", "fine waveform-transport-readout", attrs("role", "status", "data-waveform-readout", "true"), txt("Click anywhere on the waveform or any Cicada section row to audition.")),
 		cls("p", "fine", txt("Bars: RMS & peak envelope · Bands: song sections · Amber ticks: detected beats · Dashed coral lines: cues · Bottom ribbon: low/mid/high spectrum energy.")),
 		el("div", attrs("class", "button-row"),
 			link("Waveform & spectrum JSON ↗", "/music/waveform?project="+url.QueryEscape(shotText(w.project, "id")), "button secondary"),

@@ -153,7 +153,8 @@ func (w workspacePage) cicadaPanel() gosx.Node {
 	)
 
 	if parsed != nil {
-		children = append(children, renderCicadaArrangementTable(parsed))
+		hasSoundtrack := object(w.project, "soundtrack") != nil && shotText(object(w.project, "soundtrack"), "path") != ""
+		children = append(children, renderCicadaArrangementTable(parsed, hasSoundtrack))
 	}
 
 	return cls("section", "paper cicada-card", children...)
@@ -195,7 +196,7 @@ func renderCicadaHighlightedCode(source string) gosx.Node {
 	)
 }
 
-func renderCicadaArrangementTable(score *CicadaScore) gosx.Node {
+func renderCicadaArrangementTable(score *CicadaScore, hasSoundtrack bool) gosx.Node {
 	title := score.Title
 	if title == "" {
 		title = "Untitled Score"
@@ -223,6 +224,19 @@ func renderCicadaArrangementTable(score *CicadaScore) gosx.Node {
 		if sec.EndBPM > 0 && math.Abs(sec.EndBPM-sec.BPM) >= 0.001 {
 			tempoText = fmt.Sprintf("%.3g→%.3g BPM", sec.BPM, sec.EndBPM)
 		}
+		auditionAttrs := attrs(
+			"type", "button",
+			"class", "button secondary cicada-audition-btn",
+			"data-audition-start", fmt.Sprintf("%.3f", sec.StartSeconds),
+			"data-audition-end", fmt.Sprintf("%.3f", sec.EndSeconds),
+			"data-audition-label", sec.Label,
+			"aria-pressed", "false",
+		)
+		if !hasSoundtrack {
+			auditionAttrs = append(auditionAttrs, attrs("disabled", "disabled", "title", "Synthesize or upload a soundtrack WAV first")...)
+		} else {
+			auditionAttrs = append(auditionAttrs, attrs("title", fmt.Sprintf("Audition %s (%.2f–%.2fs)", sec.Label, sec.StartSeconds, sec.EndSeconds))...)
+		}
 		bodyRows = append(bodyRows, el("tr", attrs("data-cicada-section-row", strconv.Itoa(sec.Index)),
 			el("td", attrs("class", "cicada-col-num"), txt(strconv.Itoa(sec.Index))),
 			el("td",
@@ -234,6 +248,7 @@ func renderCicadaArrangementTable(score *CicadaScore) gosx.Node {
 			el("td", attrs("class", "cicada-col-mono"), txt(tempoText)),
 			el("td", attrs("class", "cicada-col-mono"), txt(fmt.Sprintf("%.3f–%.3fs", sec.StartSeconds, sec.EndSeconds))),
 			el("td", attrs("class", "cicada-col-mono"), txt(fmt.Sprintf("%.3fs", sec.Duration))),
+			el("td", el("button", auditionAttrs, txt("▶ Play"))),
 		))
 	}
 
@@ -252,6 +267,7 @@ func renderCicadaArrangementTable(score *CicadaScore) gosx.Node {
 						el("th", attrs("scope", "col"), txt("Tempo")),
 						el("th", attrs("scope", "col"), txt("Start – End")),
 						el("th", attrs("scope", "col"), txt("Duration")),
+						el("th", attrs("scope", "col"), txt("Audition")),
 					),
 				),
 				el("tbody", fragment(bodyRows...)),

@@ -2046,3 +2046,19 @@ body[data-theme="screening"] {
   color: #ffb099;
   background: rgba(199, 91, 57, 0.24);
 }
+.waveform-interactive-svg {
+  cursor: pointer;
+}
+.waveform-transport-readout {
+  margin: 6px 0 4px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.cicada-audition-btn {
+  padding: 4px 10px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.cicada-table tr.is-playing {
+  background: var(--accent-soft);
+}

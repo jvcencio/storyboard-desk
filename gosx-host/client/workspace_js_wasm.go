@@ -62,6 +62,9 @@ func (ui *workspaceClient) mount() {
 	each(ui.doc, "[data-scene-performances]", func(root js.Value) {
 		ui.disposers = append(ui.disposers, mountSceneAudio(ctx, root))
 	})
+	if musicCtrl := mountMusicAudition(ctx, ui.doc); musicCtrl != nil {
+		ui.disposers = append(ui.disposers, musicCtrl.Dispose)
+	}
 	ui.doc.Get("body").Call("setAttribute", "data-editor-ready", "true")
 }
 

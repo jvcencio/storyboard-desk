@@ -555,6 +555,11 @@ arrange {
 				`class="cicada-str"`,
 				`class="cicada-num"`,
 				`data-waveform-svg="true"`,
+				`data-waveform-playhead="true"`,
+				`data-waveform-readout="true"`,
+				`data-soundtrack-player="true"`,
+				`data-audition-start=`,
+				`data-audition-end=`,
 			} {
 				if !strings.Contains(html, needle) {
 					t.Fatalf("view=music missing expected markup %q", needle)
