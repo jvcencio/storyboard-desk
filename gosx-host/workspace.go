@@ -154,6 +154,12 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		h.clientAsset(rw, r)
 		return
 	}
+	if (r.Method == "GET" || r.Method == "HEAD") && strings.HasPrefix(r.URL.Path, "/gosx/assets/runtime/") {
+		if !serveRuntimeHostAsset(rw, r) {
+			http.NotFound(rw, r)
+		}
+		return
+	}
 	if (r.Method == "GET" || r.Method == "HEAD") && strings.HasPrefix(r.URL.Path, "/audio/worklet/") {
 		http.StripPrefix("/audio/worklet/", worklet.Handler()).ServeHTTP(rw, r)
 		return

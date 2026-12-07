@@ -3,6 +3,8 @@
 *.command text eol=lf
 *.swift text eol=lf
 *.go text eol=lf
+*.gsx text eol=lf
+*.sel text eol=lf
 *.bat text eol=crlf
 *.png binary
 *.wav binary

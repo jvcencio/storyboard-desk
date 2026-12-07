@@ -48,7 +48,6 @@ func Build(module string) error {
 		return fmt.Errorf("the editor requires a versioned GoSX dependency")
 	}
 	root := filepath.Join(module, "clientassets", "generated")
-	old, _ := buildmanifest.Load(filepath.Join(root, "build.json"))
 
 	// Stage Go-WASM and cached GoSX runtime chunks directly through gosx build.
 	command := exec.Command(
@@ -130,15 +129,20 @@ func Build(module string) error {
 			current[filepath.Join(bucket, asset.File)] = true
 		}
 	}
-	if old != nil {
-		for bucket, assets := range assetGroups(old) {
-			for _, asset := range assets {
-				rel := filepath.Join(bucket, asset.File)
-				if !current[rel] && filepath.IsLocal(rel) && !strings.ContainsAny(asset.File, `/\`) {
-					for _, suffix := range []string{"", ".gz", ".br"} {
-						_ = os.Remove(filepath.Join(root, "assets", rel) + suffix)
-					}
-				}
+	for _, bucket := range []string{"runtime", "go-wasm"} {
+		entries, err := os.ReadDir(filepath.Join(root, "assets", bucket))
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				continue
+			}
+			base := entry.Name()
+			base = strings.TrimSuffix(base, ".br")
+			base = strings.TrimSuffix(base, ".gz")
+			if !current[filepath.Join(bucket, base)] {
+				_ = os.Remove(filepath.Join(root, "assets", bucket, entry.Name()))
 			}
 		}
 	}

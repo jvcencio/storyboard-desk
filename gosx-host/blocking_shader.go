@@ -32,6 +32,12 @@ var storyboardShader string
 //go:embed shaders/audio_reactive.sel
 var audioReactiveShader string
 
+func init() {
+	sunsetShader = strings.ReplaceAll(sunsetShader, "\r\n", "\n")
+	storyboardShader = strings.ReplaceAll(storyboardShader, "\r\n", "\n")
+	audioReactiveShader = strings.ReplaceAll(audioReactiveShader, "\r\n", "\n")
+}
+
 func (s *blockingShader) active() bool { return s != nil && s.Source != "" }
 
 func (s *blockingShader) compile(images storyboardImages) (scene.CustomMaterial, error) {

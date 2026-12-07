@@ -14,6 +14,7 @@ import (
 
 	"m31labs.dev/gosx"
 	"m31labs.dev/gosx/buildmanifest"
+	runtimehost "m31labs.dev/gosx/client/runtime/host"
 	"m31labs.dev/gosx/engine"
 	"m31labs.dev/gosx/island"
 	"m31labs.dev/gosx/server"
@@ -155,4 +156,41 @@ func (h *workspaceHandler) clientAsset(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodHead {
 		_, _ = io.Copy(w, asset)
 	}
+}
+
+func serveRuntimeHostAsset(w http.ResponseWriter, r *http.Request) bool {
+	asset, ok := runtimehost.LookupRuntimeAsset(r.URL.Path)
+	if !ok {
+		return false
+	}
+	payload := asset.Source
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("Vary", "Accept-Encoding")
+	for _, encoding := range []string{"br", "gzip"} {
+		accepted := false
+		for value := range strings.SplitSeq(r.Header.Get("Accept-Encoding"), ",") {
+			if strings.TrimSpace(value) == encoding {
+				accepted = true
+			}
+		}
+		if !accepted {
+			continue
+		}
+		if encoding == "br" && len(asset.Brotli) > 0 {
+			payload = asset.Brotli
+			w.Header().Set("Content-Encoding", "br")
+			break
+		}
+		if encoding == "gzip" && len(asset.Gzip) > 0 {
+			payload = asset.Gzip
+			w.Header().Set("Content-Encoding", "gzip")
+			break
+		}
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(payload)
+	}
+	return true
 }

@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"image"
 	"image/color"
@@ -9,11 +11,13 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	runtimehost "m31labs.dev/gosx/client/runtime/host"
 	"m31labs.dev/gosx/scene/preview"
 )
 
@@ -666,5 +670,76 @@ func TestStudioContractHeadlessBlockingBudget(t *testing.T) {
 	}
 	if bytes.Equal(pngBytes, rec.Body.Bytes()) {
 		t.Error("expected mid-move headless preview (t=2.5s) to differ from start frame (t=0s)")
+	}
+}
+
+func TestStudioContractAllAdvertisedRuntimeScriptsServe200(t *testing.T) {
+	f := newStudioContractFixture(t)
+	scriptTagRe := regexp.MustCompile(`<script\b[^>]*\bsrc="([^"]+)"[^>]*>`)
+	integrityRe := regexp.MustCompile(`\s+integrity="([^"]+)"`)
+
+	origin, err := parseHostedOrigin("https://studio.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := newHostedSite(hostedSiteOptions{
+		Store:         f.store,
+		Origin:        origin,
+		SessionSecret: "0123456789abcdef0123456789abcdef",
+		MCPToken:      "contract-mcp-bearer-token",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, view := range []string{"board", "blocking"} {
+		u := "http://127.0.0.1:4492" + pageURL(f.projectID, view, f.shotID, "")
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, u, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET view=%s status = %d", view, rec.Code)
+		}
+		htmlBody := rec.Body.String()
+		if !strings.Contains(htmlBody, runtimehost.HostCompatibilityAsset.Path) {
+			t.Fatalf("view=%s missing GoSX host-compat script %q", view, runtimehost.HostCompatibilityAsset.Path)
+		}
+		if compatIdx, bootIdx := strings.Index(htmlBody, runtimehost.HostCompatibilityAsset.Path), strings.Index(htmlBody, `data-gosx-script="bootstrap"`); compatIdx < 0 || bootIdx < compatIdx {
+			t.Fatalf("view=%s host-compat script must appear before bootstrap script", view)
+		}
+		matches := scriptTagRe.FindAllStringSubmatch(htmlBody, -1)
+		if len(matches) < 3 {
+			t.Fatalf("view=%s expected at least 3 runtime scripts, got %d", view, len(matches))
+		}
+		for _, m := range matches {
+			tag, src := m[0], m[1]
+			// 1. Local workspace serves 200 OK with valid JS and matching SRI hash.
+			sRec := httptest.NewRecorder()
+			f.handler.ServeHTTP(sRec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:4492"+src, nil))
+			if sRec.Code != http.StatusOK {
+				t.Fatalf("local GET %s (from view=%s) = %d, want 200", src, view, sRec.Code)
+			}
+			if ct := sRec.Header().Get("Content-Type"); !strings.Contains(ct, "text/javascript") {
+				t.Fatalf("local GET %s Content-Type = %q, want text/javascript", src, ct)
+			}
+			if im := integrityRe.FindStringSubmatch(tag); len(im) == 2 && strings.HasPrefix(im[1], "sha256-") {
+				sum := sha256.Sum256(sRec.Body.Bytes())
+				gotSRI := "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
+				if gotSRI != im[1] {
+					t.Fatalf("SRI mismatch for %s: served %s, advertised %s", src, gotSRI, im[1])
+				}
+			}
+
+			// 2. Hosted site serves the same immutable runtime scripts cleanly (including brotli).
+			hReq := httptest.NewRequest(http.MethodGet, origin.String()+src, nil)
+			hReq.Header.Set("Accept-Encoding", "br")
+			hRec := httptest.NewRecorder()
+			site.ServeHTTP(hRec, hReq)
+			if hRec.Code != http.StatusOK {
+				t.Fatalf("hosted GET %s (from view=%s) = %d, want 200", src, view, hRec.Code)
+			}
+			if hRec.Header().Get("Content-Encoding") != "br" {
+				t.Fatalf("hosted GET %s Content-Encoding = %q, want br", src, hRec.Header().Get("Content-Encoding"))
+			}
+		}
 	}
 }

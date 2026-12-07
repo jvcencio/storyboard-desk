@@ -226,6 +226,12 @@ func (room *storyboardRoom) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		room.workspace.clientAsset(w, r)
 		return
 	}
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && strings.HasPrefix(r.URL.Path, "/gosx/assets/runtime/") {
+		if !serveRuntimeHostAsset(w, r) {
+			http.NotFound(w, r)
+		}
+		return
+	}
 	if r.Method == http.MethodGet && r.URL.Path == "/workspace.css" {
 		data, _ := workspaceAssets.ReadFile("workspace.css")
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")

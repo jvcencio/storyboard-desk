@@ -360,6 +360,12 @@ func (s *hostedSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		(&workspaceHandler{store: s.store}).clientAsset(w, r)
 		return
 	}
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && strings.HasPrefix(r.URL.Path, "/gosx/assets/runtime/") {
+		if !serveRuntimeHostAsset(w, r) {
+			http.NotFound(w, r)
+		}
+		return
+	}
 	if r.Method == http.MethodGet && (r.URL.Path == "/workspace.css" || r.URL.Path == "/blocking.css") {
 		data, err := workspaceAssets.ReadFile(strings.TrimPrefix(r.URL.Path, "/"))
 		if err != nil {
