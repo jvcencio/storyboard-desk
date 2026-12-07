@@ -9,7 +9,7 @@ require (
 	github.com/go-json-experiment/json v0.0.0-20260214004413-d219187c3433
 	golang.org/x/net v0.52.0
 	golang.org/x/sys v0.43.0
-	m31labs.dev/gosx v0.62.1-0.20261205221839-0a5957016f2e
+	m31labs.dev/gosx v0.62.1-0.20261207000252-5889fd3d6090
 	m31labs.dev/selena v0.7.1
 )
 
@@ -33,7 +33,7 @@ require (
 	golang.org/x/tools v0.42.0 // indirect
 	m31labs.dev/elio v0.6.1-0.20261203104104-6e60fc0d34de // indirect
 	m31labs.dev/prism v0.1.3 // indirect
-	m31labs.dev/turboquant v0.2.1 // indirect
+	m31labs.dev/turboquant v0.3.0 // indirect
 )
 
 tool m31labs.dev/gosx/cmd/gosx

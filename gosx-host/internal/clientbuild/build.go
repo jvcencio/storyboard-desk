@@ -1,10 +1,9 @@
-// Package clientbuild packages Go-WASM application code and upstream GoSX loaders.
+// Package clientbuild packages Go-WASM application code and upstream GoSX loaders
+// through `gosx build --go-wasm-only --runtime-chunks=...`.
 package clientbuild
 
 import (
 	"compress/gzip"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -15,6 +14,23 @@ import (
 	"github.com/andybalholm/brotli"
 	"m31labs.dev/gosx/buildmanifest"
 )
+
+var studioRuntimeChunks = []string{
+	"bootstrap-runtime",
+	"patch",
+	"bootstrap-feature-engines",
+	"bootstrap-feature-controllers",
+	"bootstrap-controller-input",
+	"bootstrap-feature-workbench",
+	"bootstrap-feature-motion-transport",
+	"bootstrap-feature-scene3d",
+	"bootstrap-feature-scene3d-command",
+	"bootstrap-feature-scene3d-hydrate",
+	"bootstrap-feature-scene3d-webgl",
+	"bootstrap-feature-scene3d-webgpu",
+	"bootstrap-feature-scene3d-selena-lighting",
+	"bootstrap-feature-scene3d-data-texture",
+}
 
 func Build(module string) error {
 	metadata := exec.Command("go", "list", "-m", "-json", "m31labs.dev/gosx")
@@ -32,9 +48,16 @@ func Build(module string) error {
 	}
 	root := filepath.Join(module, "clientassets", "generated")
 	old, _ := buildmanifest.Load(filepath.Join(root, "build.json"))
-	// The Go tool directive shares the pinned SDK and verified go.sum with the
-	// runtime assets, including when the SDK uses an untagged revision.
-	command := exec.Command("go", "tool", "gosx", "build", "--go-wasm-only", "--prod", "--output", root, ".")
+
+	// Stage Go-WASM and cached GoSX runtime chunks directly through gosx build.
+	command := exec.Command(
+		"go", "tool", "gosx", "build",
+		"--go-wasm-only",
+		"--runtime-chunks="+strings.Join(studioRuntimeChunks, ","),
+		"--prod",
+		"--output", root,
+		".",
+	)
 	command.Dir, command.Stdout, command.Stderr = module, os.Stdout, os.Stderr
 	if err = command.Run(); err != nil {
 		return fmt.Errorf("build Go editor runtime: %w", err)
@@ -43,114 +66,48 @@ func Build(module string) error {
 	if err != nil {
 		return err
 	}
-	// These are shipped by the pinned Go module. No application JavaScript is
-	// authored or transpiled, and no JavaScript package manager is involved.
-	var transport buildmanifest.HashedAsset
-	var workbench buildmanifest.HashedAsset
-	for name, destination := range map[string]*buildmanifest.HashedAsset{
-		"bootstrap-feature-motion-transport":        &transport,
-		"bootstrap-feature-workbench":               &workbench,
-		"bootstrap-feature-controllers":             &manifest.Runtime.BootstrapFeatureControllers,
-		"bootstrap-controller-input":                &manifest.Runtime.BootstrapControllerInput,
-		"bootstrap-runtime":                         &manifest.Runtime.BootstrapRuntime,
-		"bootstrap-feature-engines":                 &manifest.Runtime.BootstrapFeatureEngines,
-		"patch":                                     &manifest.Runtime.Patch,
-		"bootstrap-feature-scene3d":                 &manifest.Runtime.BootstrapFeatureScene3D,
-		"bootstrap-feature-scene3d-command":         &manifest.Runtime.BootstrapFeatureScene3DCommand,
-		"bootstrap-feature-scene3d-hydrate":         &manifest.Runtime.BootstrapFeatureScene3DHydrate,
-		"bootstrap-feature-scene3d-webgl":           &manifest.Runtime.BootstrapFeatureScene3DWebGL,
-		"bootstrap-feature-scene3d-selena-lighting": &manifest.Runtime.BootstrapFeatureScene3DSelenaLighting,
-		"bootstrap-feature-scene3d-data-texture":    &manifest.Runtime.BootstrapFeatureScene3DDataTexture,
-		"bootstrap-feature-scene3d-webgpu":          &manifest.Runtime.BootstrapFeatureScene3DWebGPU,
-	} {
-		data, err := os.ReadFile(filepath.Join(sdk.Dir, "client", "js", name+".js"))
-		if err != nil {
-			return err
-		}
-		hash := sha256.Sum256(data)
-		*destination = buildmanifest.HashedAsset{File: name + "." + hex.EncodeToString(hash[:8]) + ".js", Hash: hex.EncodeToString(hash[:8]), Size: int64(len(data))}
-		if err = os.WriteFile(filepath.Join(root, "assets", "runtime", destination.File), data, 0644); err != nil {
-			return err
-		}
-	}
-	if manifest.Runtime.Features == nil {
-		manifest.Runtime.Features = make(map[string]buildmanifest.HashedAsset)
-	}
-	manifest.Runtime.Features["motion-transport"] = transport
-	manifest.Runtime.Features["workbench"] = workbench
-	manifest.Runtime.Bootstrap = manifest.Runtime.BootstrapRuntime
 	manifest.SourceRoot = ""
+
+	// Ensure BestCompression brotli/gzip sidecars on Go-WASM and any runtime shim
+	// without prebuilt sidecars.
 	for bucket, assets := range assetGroups(manifest) {
 		brotliQuality := 9
 		if bucket == "go-wasm" {
-			// Spend more build time on the largest cold-start download.
 			brotliQuality = brotli.BestCompression
 		}
 		for _, asset := range assets {
 			path := filepath.Join(root, "assets", bucket, asset.File)
-			data, err := os.ReadFile(path)
-			if err != nil {
-				return err
+			if bucket != "go-wasm" && asset.BrotliSize > 0 && asset.GzipSize > 0 {
+				if _, err := os.Stat(path + ".br"); err == nil {
+					if _, err := os.Stat(path + ".gz"); err == nil {
+						continue
+					}
+				}
 			}
-			out, err := os.Create(path + ".br")
-			if err != nil {
-				return err
-			}
-			br := brotli.NewWriterLevel(out, brotliQuality)
-			_, err = br.Write(data)
-			if e := br.Close(); err == nil {
-				err = e
-			}
-			if e := out.Close(); err == nil {
-				err = e
-			}
-			if err != nil {
-				return err
-			}
-			out, err = os.Create(path + ".gz")
-			if err != nil {
-				return err
-			}
-			z, _ := gzip.NewWriterLevel(out, gzip.BestCompression)
-			_, err = z.Write(data)
-			if e := z.Close(); err == nil {
-				err = e
-			}
-			if e := out.Close(); err == nil {
-				err = e
-			}
-			if err != nil {
-				return err
-			}
-			gzInfo, err := os.Stat(path + ".gz")
-			if err != nil {
-				return err
-			}
-			brInfo, err := os.Stat(path + ".br")
+			gzSize, brSize, err := writeCompressedSidecars(path, brotliQuality)
 			if err != nil {
 				return err
 			}
 			for name, candidate := range manifest.GoWASM {
 				if candidate.File == asset.File {
-					candidate.GzipSize, candidate.BrotliSize = gzInfo.Size(), brInfo.Size()
+					candidate.GzipSize, candidate.BrotliSize = gzSize, brSize
 					manifest.GoWASM[name] = candidate
 				}
 			}
 			for _, candidate := range editorRuntimeAssets(manifest) {
 				if candidate.File == asset.File {
-					candidate.GzipSize, candidate.BrotliSize = gzInfo.Size(), brInfo.Size()
+					candidate.GzipSize, candidate.BrotliSize = gzSize, brSize
 				}
 			}
 			for name, candidate := range manifest.Runtime.Features {
 				if candidate.File == asset.File {
-					candidate.GzipSize, candidate.BrotliSize = gzInfo.Size(), brInfo.Size()
+					candidate.GzipSize, candidate.BrotliSize = gzSize, brSize
 					manifest.Runtime.Features[name] = candidate
 				}
 			}
 		}
 	}
-	manifest.Runtime.Features["scene3d-data-texture"] = manifest.Runtime.BootstrapFeatureScene3DDataTexture
-	manifest.Runtime.Bootstrap = manifest.Runtime.BootstrapRuntime
+
 	license, err := os.ReadFile(filepath.Join(sdk.Dir, "LICENSE"))
 	if err != nil {
 		return err
@@ -165,8 +122,7 @@ func Build(module string) error {
 	if err = os.WriteFile(filepath.Join(root, "build.json"), append(encoded, '\n'), 0644); err != nil {
 		return err
 	}
-	// Remove only files named by our previous generated manifest. Stale WASM
-	// modules must not accumulate in subsequent embedded executable builds.
+
 	current := map[string]bool{}
 	for bucket, assets := range assetGroups(manifest) {
 		for _, asset := range assets {
@@ -188,6 +144,52 @@ func Build(module string) error {
 	return nil
 }
 
+func writeCompressedSidecars(path string, brotliQuality int) (gzSize, brSize int64, err error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, 0, err
+	}
+	out, err := os.Create(path + ".br")
+	if err != nil {
+		return 0, 0, err
+	}
+	br := brotli.NewWriterLevel(out, brotliQuality)
+	_, err = br.Write(data)
+	if e := br.Close(); err == nil {
+		err = e
+	}
+	if e := out.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	out, err = os.Create(path + ".gz")
+	if err != nil {
+		return 0, 0, err
+	}
+	z, _ := gzip.NewWriterLevel(out, gzip.BestCompression)
+	_, err = z.Write(data)
+	if e := z.Close(); err == nil {
+		err = e
+	}
+	if e := out.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	gzInfo, err := os.Stat(path + ".gz")
+	if err != nil {
+		return 0, 0, err
+	}
+	brInfo, err := os.Stat(path + ".br")
+	if err != nil {
+		return 0, 0, err
+	}
+	return gzInfo.Size(), brInfo.Size(), nil
+}
+
 func assetGroups(m *buildmanifest.Manifest) map[string][]buildmanifest.HashedAsset {
 	groups := map[string][]buildmanifest.HashedAsset{"runtime": {}}
 	for _, asset := range editorRuntimeAssets(m) {
@@ -205,10 +207,19 @@ func assetGroups(m *buildmanifest.Manifest) map[string][]buildmanifest.HashedAss
 }
 
 func editorRuntimeAssets(m *buildmanifest.Manifest) []*buildmanifest.HashedAsset {
-	return []*buildmanifest.HashedAsset{&m.Runtime.StandardGoWASMExec, &m.Runtime.BootstrapRuntime,
-		&m.Runtime.BootstrapFeatureEngines, &m.Runtime.BootstrapFeatureControllers, &m.Runtime.BootstrapControllerInput,
-		&m.Runtime.Patch, &m.Runtime.BootstrapFeatureScene3D,
-		&m.Runtime.BootstrapFeatureScene3DCommand, &m.Runtime.BootstrapFeatureScene3DHydrate,
-		&m.Runtime.BootstrapFeatureScene3DWebGL, &m.Runtime.BootstrapFeatureScene3DWebGPU, &m.Runtime.BootstrapFeatureScene3DSelenaLighting,
-		&m.Runtime.BootstrapFeatureScene3DDataTexture}
+	return []*buildmanifest.HashedAsset{
+		&m.Runtime.StandardGoWASMExec,
+		&m.Runtime.BootstrapRuntime,
+		&m.Runtime.BootstrapFeatureEngines,
+		&m.Runtime.BootstrapFeatureControllers,
+		&m.Runtime.BootstrapControllerInput,
+		&m.Runtime.Patch,
+		&m.Runtime.BootstrapFeatureScene3D,
+		&m.Runtime.BootstrapFeatureScene3DCommand,
+		&m.Runtime.BootstrapFeatureScene3DHydrate,
+		&m.Runtime.BootstrapFeatureScene3DWebGL,
+		&m.Runtime.BootstrapFeatureScene3DWebGPU,
+		&m.Runtime.BootstrapFeatureScene3DSelenaLighting,
+		&m.Runtime.BootstrapFeatureScene3DDataTexture,
+	}
 }
