@@ -102,7 +102,9 @@ func run() error {
 		if *compareLive == "" || *dataDir == "" || !explicit["data-dir"] || flag.NFlag() != 2 || flag.NArg() != 0 {
 			return fmt.Errorf("use -compare-workspace with a checkpoint ZIP and -data-dir with an existing workspace")
 		}
-		return reportWorkspace(os.Stdout, *compareLive, *dataDir)
+		ctx, stop := terminalTransfer(os.Stdout)
+		defer stop()
+		return reportWorkspace(ctx, os.Stdout, *compareLive, *dataDir)
 	}
 	if explicit["verify-release"] {
 		if *verifyRelease == "" || flag.NFlag() != 1 || flag.NArg() != 0 {
@@ -154,17 +156,19 @@ func run() error {
 		return startLab(!*noOpen, *labCheckpoint)
 	}
 	if backupMode {
+		ctx, stop := terminalTransfer(os.Stdout)
+		defer stop()
 		var c checkpoint
 		var err error
 		switch {
 		case *createBackup != "" && *dataDir != "" && flag.NFlag() == 2 && flag.NArg() == 0:
-			c, err = createCheckpoint(*dataDir, *createBackup)
+			c, err = createCheckpointContext(ctx, *dataDir, *createBackup)
 		case *restoreBackup != "" && *dataDir != "" && flag.NFlag() == 2 && flag.NArg() == 0:
-			c, err = checkArchive(*restoreBackup, *dataDir)
+			c, err = checkArchiveContext(ctx, *restoreBackup, *dataDir)
 		case *verifyBackup != "" && flag.NFlag() == 1 && flag.NArg() == 0:
-			c, err = checkArchive(*verifyBackup, "")
+			c, err = checkArchiveContext(ctx, *verifyBackup, "")
 		case *compareBackup != "" && flag.NFlag() == 1 && flag.NArg() == 1 && flag.Arg(0) != "":
-			return reportCheckpoints(os.Stdout, *compareBackup, flag.Arg(0))
+			return reportCheckpoints(ctx, os.Stdout, *compareBackup, flag.Arg(0))
 		default:
 			return fmt.Errorf("choose one checkpoint operation and supply -data-dir only for creation or restore")
 		}

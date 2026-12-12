@@ -212,12 +212,12 @@ func (inv checkpointInventory) compare(now checkpointInventory) error {
 	return nil
 }
 
-func writeCheckpointMember(z *zip.Writer, s *ProjectStore, src workspaceFile, item *checkpointFile) error {
+func writeCheckpointMember(progress *transferProgress, z *zip.Writer, s *ProjectStore, src workspaceFile, item *checkpointFile) error {
 	out, e := z.CreateHeader(&zip.FileHeader{Name: "data/" + src.name, Method: zip.Store})
 	if e != nil {
 		return e
 	}
-	return digestWorkspaceFile(s, src, item, out)
+	return digestWorkspaceFile(s, src, item, io.MultiWriter(out, progress))
 }
 
 func digestWorkspaceFile(s *ProjectStore, src workspaceFile, item *checkpointFile, out io.Writer) error {

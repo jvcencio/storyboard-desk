@@ -159,6 +159,10 @@ two ZIPs of the same project or two full workspace checkpoints.
 a new folder. Check available space and inspect the restored folder before
 using it. Keep any older backups until you have checked the media.
 
+Large transfers show progress by stage in Terminal. Press Control-C to
+cancel. Wait for the final result before using any output. If 5 stops
+mid-restore, ignore the partial folder and try again with a new name.
+
 Checkpoints are unencrypted. Full backups include records, media, exports,
 scouting data and generation receipts. Keep them private. The verification
 report separates archive integrity from issues already present in a project.

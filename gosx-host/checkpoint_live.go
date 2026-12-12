@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -12,13 +13,13 @@ import (
 // A comparison reads exactly the files an offline checkpoint would include.
 // Do not take the writer lock or create a temporary archive. Only publish
 // results after checking that the saved workspace stayed stable throughout.
-func reportWorkspace(out io.Writer, archive, dir string) error {
+func reportWorkspace(ctx context.Context, out io.Writer, archive, dir string) error {
 	z, err := zip.OpenReader(archive)
 	if err != nil {
 		return err
 	}
 	defer z.Close()
-	previous, err := archiveSource(z, "Checkpoint")
+	previous, err := archiveSource(ctx, z, "Checkpoint")
 	if err != nil {
 		return err
 	}
@@ -31,10 +32,10 @@ func reportWorkspace(out io.Writer, archive, dir string) error {
 	if err != nil {
 		return err
 	}
-	return compareInventory(out, previous, reader, inv)
+	return compareInventory(ctx, out, previous, reader, inv)
 }
 
-func compareInventory(out io.Writer, previous comparisonSource, s *ProjectStore, inv checkpointInventory) error {
+func compareInventory(ctx context.Context, out io.Writer, previous comparisonSource, s *ProjectStore, inv checkpointInventory) error {
 	if !s.inspect {
 		return fmt.Errorf("use a read-only workspace for comparison")
 	}
@@ -57,8 +58,15 @@ func compareInventory(out io.Writer, previous comparisonSource, s *ProjectStore,
 		}
 	}
 	files := make(map[string]checkpointFile, len(c.Files))
+	progress := beginTransfer(ctx, "Check saved workspace", float64(inv.bytes))
 	for i, src := range inv.files {
-		if err := digestWorkspaceFile(s, src, &c.Files[i], io.Discard); err != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := digestWorkspaceFile(s, src, &c.Files[i], progress); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			return fmt.Errorf("could not read stable contents for %q. Try again after saving. %w", src.name, err)
 		}
 		files[src.name] = c.Files[i]
@@ -67,6 +75,9 @@ func compareInventory(out io.Writer, previous comparisonSource, s *ProjectStore,
 		return s.root.Open(filepath.FromSlash(name))
 	}}
 	for _, i := range docs {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		item := c.Files[i]
 		id := strings.TrimSuffix(item.Name, "/project.json")
 		if item.Size > maxProjectBytes {
@@ -90,7 +101,10 @@ func compareInventory(out io.Writer, previous comparisonSource, s *ProjectStore,
 	heading := fmt.Sprintf("Verified checkpoint %q compared with the saved workspace", previous.manifest.Created)
 	// A save while re-reading a changed document can also look like a
 	// checksum error. Check the inventory first to distinguish the two.
-	reportErr := reportComparison(&report, heading, [2]comparisonSource{previous, current})
+	reportErr := reportComparison(ctx, &report, heading, [2]comparisonSource{previous, current})
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	now, e := comparisonInventory(s, inv.project)
 	if e != nil {
 		return e
@@ -103,6 +117,9 @@ func compareInventory(out io.Writer, previous comparisonSource, s *ProjectStore,
 	}
 	if reportErr != nil {
 		return reportErr
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	_, e = report.WriteTo(out)
 	return e

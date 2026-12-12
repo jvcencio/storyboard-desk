@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,14 +19,14 @@ type comparisonSource struct {
 	open     func(string) (io.ReadCloser, error)
 }
 
-func archiveSource(z *zip.ReadCloser, label string) (comparisonSource, error) {
-	c, entries, err := verifiedCheckpoint(z)
+func archiveSource(ctx context.Context, z *zip.ReadCloser, label string) (comparisonSource, error) {
+	c, entries, err := verifyCheckpointContext(ctx, z)
 	return comparisonSource{c, label, func(name string) (io.ReadCloser, error) { return entries[name].Open() }}, err
 }
 
 // Open both archives once, verify all bytes, then read only changed project
 // documents for the editorial summary. No extraction or file edits are needed.
-func reportCheckpoints(out io.Writer, first, second string) error {
+func reportCheckpoints(ctx context.Context, out io.Writer, first, second string) error {
 	var sources [2]comparisonSource
 	for i, filename := range []string{first, second} {
 		z, err := zip.OpenReader(filename)
@@ -33,15 +34,15 @@ func reportCheckpoints(out io.Writer, first, second string) error {
 			return err
 		}
 		defer z.Close()
-		sources[i], err = archiveSource(z, fmt.Sprintf("Checkpoint %d", i+1))
+		sources[i], err = archiveSource(ctx, z, fmt.Sprintf("Checkpoint %d", i+1))
 		if err != nil {
 			return err
 		}
 	}
-	return reportComparison(out, "Verified both checkpoints", sources)
+	return reportComparison(ctx, out, "Verified both checkpoints", sources)
 }
 
-func reportComparison(out io.Writer, heading string, sources [2]comparisonSource) error {
+func reportComparison(ctx context.Context, out io.Writer, heading string, sources [2]comparisonSource) error {
 	if sources[0].manifest.Project != sources[1].manifest.Project {
 		return fmt.Errorf("choose two checkpoints of the same project or two full workspace checkpoints")
 	}
@@ -75,6 +76,9 @@ func reportComparison(out io.Writer, heading string, sources [2]comparisonSource
 		}
 	}
 	for _, id := range ids {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		var snapshots [2]projectSnapshot
 		for i, item := range projects[id] {
 			if item.Name == "" {

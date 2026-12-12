@@ -69,7 +69,7 @@ func TestCheckpointSingleProject(t *testing.T) {
 		t.Fatal(e)
 	}
 	out.Reset()
-	if e = reportWorkspace(&out, dest, s.path); e != nil || !strings.Contains(out.String(), "0 file changes") || !strings.Contains(out.String(), id+" only") || strings.Contains(out.String(), otherID) {
+	if e = reportWorkspace(t.Context(), &out, dest, s.path); e != nil || !strings.Contains(out.String(), "0 file changes") || !strings.Contains(out.String(), id+" only") || strings.Contains(out.String(), otherID) {
 		t.Fatal(e, out.String())
 	}
 	if _, e = s.UpdateProject(id, documentRevision(p), ProjectDocument{"title": rawValue("Saved version 2")}); e != nil {
@@ -80,8 +80,8 @@ func TestCheckpointSingleProject(t *testing.T) {
 		t.Fatal(e)
 	}
 	for _, compare := range []func() error{
-		func() error { return reportWorkspace(&out, dest, s.path) },
-		func() error { return reportCheckpoints(&out, dest, second) },
+		func() error { return reportWorkspace(t.Context(), &out, dest, s.path) },
+		func() error { return reportCheckpoints(t.Context(), &out, dest, second) },
 	} {
 		out.Reset()
 		if e = compare(); e != nil || !strings.Contains(out.String(), "1 file change") || !strings.Contains(out.String(), "Saved version 2") || strings.Contains(out.String(), otherID) {
@@ -93,7 +93,7 @@ func TestCheckpointSingleProject(t *testing.T) {
 		t.Fatal(e)
 	}
 	out.Reset()
-	if e = reportCheckpoints(&out, dest, different); e == nil || out.Len() != 0 {
+	if e = reportCheckpoints(t.Context(), &out, dest, different); e == nil || out.Len() != 0 {
 		t.Fatal("compared unrelated scopes")
 	}
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -26,7 +27,9 @@ func startProjectLab(open bool, root, id, recoverMedia string) error {
 			return err
 		}
 	}
-	trial, err := copyProjectTrial(source, id, os.TempDir(), os.Stdout, recoverMedia)
+	ctx, stop := terminalTransfer(os.Stdout)
+	trial, err := copyTrialContext(ctx, source, id, os.TempDir(), os.Stdout, recoverMedia)
+	stop()
 	source.Close()
 	if err != nil {
 		return err
@@ -106,6 +109,10 @@ func projectLab(source *ProjectStore, id, temp string, out io.Writer) (*ProjectS
 }
 
 func copyProjectTrial(source *ProjectStore, id, temp string, out io.Writer, recoverMedia string) (*ProjectStore, error) {
+	return copyTrialContext(context.Background(), source, id, temp, out, recoverMedia)
+}
+
+func copyTrialContext(ctx context.Context, source *ProjectStore, id, temp string, out io.Writer, recoverMedia string) (_ *ProjectStore, failure error) {
 	base, err := trialParent(source, temp)
 	if err != nil {
 		return nil, err
@@ -137,6 +144,9 @@ func copyProjectTrial(source *ProjectStore, id, temp string, out io.Writer, reco
 	if err = checkpointSpace(base, inv.bytes); err != nil {
 		return nil, err
 	}
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
 	title, rev := shotText(p.document, "title"), documentRevision(p.document)
 	fmt.Fprintf(out, "Copying %q · revision %d · %d files · %.1f MiB\n", title, rev, len(inv.files), float64(inv.bytes)/(1<<20))
 	parent, err := os.MkdirTemp(base, "storyboard-lab-")
@@ -150,7 +160,7 @@ func copyProjectTrial(source *ProjectStore, id, temp string, out io.Writer, reco
 	complete := false
 	defer func() {
 		if current, e := os.Lstat(parent); !complete && e == nil && os.SameFile(created, current) {
-			os.RemoveAll(parent)
+			failure = errors.Join(failure, os.RemoveAll(parent))
 		}
 	}()
 	dir := filepath.Join(parent, "workspace")
@@ -158,7 +168,7 @@ func copyProjectTrial(source *ProjectStore, id, temp string, out io.Writer, reco
 	if err = os.MkdirAll(dest, 0700); err != nil {
 		return nil, err
 	}
-	files, err := copyTrialFiles(src, dest, id, inv)
+	files, err := copyTrialFiles(beginTransfer(ctx, "Copy and check project", float64(inv.bytes)), src, dest, id, inv)
 	if err != nil {
 		return nil, err
 	}
@@ -194,7 +204,7 @@ func copyProjectTrial(source *ProjectStore, id, temp string, out io.Writer, reco
 	var recovered []recoveredFile
 	recoveryNote := ""
 	if recoverMedia != "" {
-		recovered, err = recoverTrialMedia(parent, id, copied, files, recoverMedia, out)
+		recovered, err = recoverTrialMedia(ctx, parent, id, copied, files, recoverMedia, out)
 		if err != nil {
 			return nil, err
 		}
@@ -204,6 +214,9 @@ func copyProjectTrial(source *ProjectStore, id, temp string, out io.Writer, reco
 	var health checkpointHealth
 	health.inspectSnapshot(id, copied, files)
 	health.print(out)
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
 	lab, err := openLabStore(dir, false)
 	if err != nil {
 		return nil, err
@@ -218,20 +231,26 @@ func copyProjectTrial(source *ProjectStore, id, temp string, out io.Writer, reco
 	return lab, nil
 }
 
-func copyTrialFiles(src *os.Root, dest, id string, inv checkpointInventory) (map[string]checkpointFile, error) {
+func copyTrialFiles(progress *transferProgress, src *os.Root, dest, id string, inv checkpointInventory) (map[string]checkpointFile, error) {
 	dst, err := os.OpenRoot(dest)
 	if err != nil {
 		return nil, err
 	}
 	defer dst.Close()
 	for _, name := range inv.folders {
+		if err = progress.ctx.Err(); err != nil {
+			return nil, err
+		}
 		if err = dst.Mkdir(filepath.FromSlash(name), 0700); err != nil {
 			return nil, err
 		}
 	}
 	files := make(map[string]checkpointFile, len(inv.files))
 	for _, entry := range inv.files {
-		item, err := copyTrialFile(src, dst, entry)
+		if err = progress.ctx.Err(); err != nil {
+			return nil, err
+		}
+		item, err := copyTrialFile(progress, src, dst, entry)
 		if err != nil {
 			return nil, err
 		}
@@ -242,7 +261,7 @@ func copyTrialFiles(src *os.Root, dest, id string, inv checkpointInventory) (map
 
 // Never hard-link a source file, even on the same volume. Verify the new
 // bytes independently and limit the stream if the writer grows a file.
-func copyTrialFile(src, dst *os.Root, entry workspaceFile) (checkpointFile, error) {
+func copyTrialFile(progress *transferProgress, src, dst *os.Root, entry workspaceFile) (checkpointFile, error) {
 	item := checkpointFile{Name: entry.name, Size: entry.info.Size()}
 	name := filepath.FromSlash(entry.name)
 	in, err := src.Open(name)
@@ -259,13 +278,13 @@ func copyTrialFile(src, dst *os.Root, entry workspaceFile) (checkpointFile, erro
 		return item, err
 	}
 	hash := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, hash), io.LimitReader(in, item.Size))
+	n, err := io.Copy(io.MultiWriter(f, hash), progress.reader(io.LimitReader(in, item.Size), 2))
 	if err == nil && n != item.Size {
 		err = fmt.Errorf("file changed during copy · %q", entry.name)
 	}
 	if err == nil {
 		item.Hash = hex.EncodeToString(hash.Sum(nil))
-		err = verifyStream(io.NewSectionReader(f, 0, n), io.Discard, item)
+		err = verifyStream(progress.reader(io.NewSectionReader(f, 0, n), 2), io.Discard, item)
 	}
 	return item, errors.Join(err, f.Close())
 }

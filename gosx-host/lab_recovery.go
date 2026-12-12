@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -81,7 +82,7 @@ func mediaRecoveryPlan(id string, p projectSnapshot, files map[string]checkpoint
 // The caller has already isolated and checked the entire source snapshot.
 // All reads of current media and all writes below use that fresh copy. There
 // is no handle to the original workspace and no write access to a checkpoint.
-func recoverTrialMedia(parent, id string, p projectSnapshot, files map[string]checkpointFile, archive string, out io.Writer) ([]recoveredFile, error) {
+func recoverTrialMedia(ctx context.Context, parent, id string, p projectSnapshot, files map[string]checkpointFile, archive string, out io.Writer) ([]recoveredFile, error) {
 	var c checkpoint
 	var entries map[string]*zip.File
 	if archive != ":local" {
@@ -91,7 +92,7 @@ func recoverTrialMedia(parent, id string, p projectSnapshot, files map[string]ch
 			return nil, e
 		}
 		defer z.Close()
-		c, entries, e = verifiedCheckpoint(z)
+		c, entries, e = verifyCheckpointContext(ctx, z)
 		if e != nil {
 			return nil, e
 		}
@@ -121,10 +122,14 @@ func recoverTrialMedia(parent, id string, p projectSnapshot, files map[string]ch
 	// Keep damaged copies outside the trial workspace. Move all of them
 	// first, since swapped files can be each other's recovery source.
 	held := map[string]string{}
+	progress := beginTransfer(ctx, "Recover and check media", float64(size))
 	if e = root.Mkdir("held", 0700); e != nil {
 		return nil, e
 	}
 	for i, m := range plan {
+		if e = ctx.Err(); e != nil {
+			return nil, e
+		}
 		if _, exists := files[m.name]; !exists {
 			continue
 		}
@@ -155,7 +160,7 @@ func recoverTrialMedia(parent, id string, p projectSnapshot, files map[string]ch
 		}
 		item := m.source
 		item.Name = "workspace/" + m.name
-		e = restoreVerifiedFile(root, item, in)
+		e = restoreVerifiedFile(progress, root, item, in)
 		in.Close()
 		if e != nil {
 			return nil, e

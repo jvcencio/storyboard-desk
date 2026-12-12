@@ -102,6 +102,10 @@ func checkpointSource(dir string) (*ProjectStore, error) {
 }
 
 func createCheckpoint(dir, dest string) (checkpoint, error) {
+	return createCheckpointContext(context.Background(), dir, dest)
+}
+
+func createCheckpointContext(ctx context.Context, dir, dest string) (checkpoint, error) {
 	var result checkpoint
 	s, e := checkpointSource(dir)
 	if e != nil {
@@ -112,7 +116,7 @@ func createCheckpoint(dir, dest string) (checkpoint, error) {
 	if e != nil {
 		return result, e
 	}
-	return saveCheckpoint(s, inventory, dest)
+	return saveCheckpointContext(ctx, s, inventory, dest)
 }
 
 func saveCheckpoint(s *ProjectStore, inventory checkpointInventory, dest string) (checkpoint, error) {
@@ -132,8 +136,10 @@ func (w checkpointWriter) Write(p []byte) (int, error) {
 	return w.Writer.Write(p)
 }
 
-func saveCheckpointContext(ctx context.Context, s *ProjectStore, inventory checkpointInventory, dest string) (checkpoint, error) {
-	var result checkpoint
+func saveCheckpointContext(ctx context.Context, s *ProjectStore, inventory checkpointInventory, dest string) (result checkpoint, failure error) {
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
 	parent, e := checkpointOutputParent(dest)
 	if e != nil {
 		return result, e
@@ -169,12 +175,16 @@ func saveCheckpointContext(ctx context.Context, s *ProjectStore, inventory check
 	defer func() {
 		file.Close()
 		if info, err := os.Lstat(dest); !complete && err == nil && os.SameFile(created, info) {
-			os.Remove(dest)
+			failure = errors.Join(failure, os.Remove(dest))
 		}
 	}()
 	z := zip.NewWriter(checkpointWriter{ctx, file})
+	progress := beginTransfer(ctx, "Write checkpoint", float64(inventory.bytes))
 	for i, src := range inventory.files {
-		if e = writeCheckpointMember(z, s, src, &result.Files[i]); e != nil {
+		if e = ctx.Err(); e != nil {
+			return result, e
+		}
+		if e = writeCheckpointMember(progress, z, s, src, &result.Files[i]); e != nil {
 			return result, e
 		}
 	}
@@ -201,10 +211,16 @@ func saveCheckpointContext(ctx context.Context, s *ProjectStore, inventory check
 	if e != nil {
 		return result, e
 	}
+	if e = ctx.Err(); e != nil {
+		return result, e
+	}
 	if saved, err := os.Lstat(dest); err != nil || !os.SameFile(created, saved) {
 		return result, fmt.Errorf("checkpoint destination changed during verification")
 	}
 	if e = inventory.unchanged(s); e != nil {
+		return result, e
+	}
+	if e = ctx.Err(); e != nil {
 		return result, e
 	}
 	complete = true
@@ -274,26 +290,34 @@ func parseCheckpoint(z *zip.ReadCloser) (checkpoint, map[string]*zip.File, error
 func verifyStream(r io.Reader, w io.Writer, expected checkpointFile) error {
 	hash := sha256.New()
 	n, e := io.Copy(io.MultiWriter(w, hash), r)
+	if errors.Is(e, context.Canceled) || errors.Is(e, context.DeadlineExceeded) {
+		return e
+	}
 	if e != nil || n != expected.Size || hex.EncodeToString(hash.Sum(nil)) != expected.Hash {
 		return fmt.Errorf("checkpoint verification failed for %q", expected.Name)
 	}
 	return nil
 }
 
-func verifiedCheckpoint(z *zip.ReadCloser) (checkpoint, map[string]*zip.File, error) {
-	return verifyCheckpointContext(context.Background(), z)
-}
-
 func verifyCheckpointContext(ctx context.Context, z *zip.ReadCloser) (checkpoint, map[string]*zip.File, error) {
+	if err := ctx.Err(); err != nil {
+		return checkpoint{}, nil, err
+	}
 	c, entries, e := parseCheckpoint(z)
 	if e != nil {
 		return c, nil, e
 	}
 	files := make(map[string]checkpointFile, len(c.Files))
+	var size float64
 	for _, item := range c.Files {
 		files[item.Name] = item
+		size += float64(item.Size)
 	}
+	progress := beginTransfer(ctx, "Verify checkpoint", size)
 	for _, item := range c.Files {
+		if e = ctx.Err(); e != nil {
+			return c, nil, e
+		}
 		f, e := entries[item.Name].Open()
 		if e != nil {
 			return c, nil, e
@@ -305,7 +329,7 @@ func verifyCheckpointContext(ctx context.Context, z *zip.ReadCloser) (checkpoint
 		if project && item.Size <= maxProjectBytes {
 			output = &doc
 		}
-		e = verifyStream(f, checkpointWriter{ctx, output}, item)
+		e = verifyStream(progress.reader(f, 1), output, item)
 		f.Close()
 		if e != nil {
 			return c, nil, e
@@ -318,7 +342,7 @@ func verifyCheckpointContext(ctx context.Context, z *zip.ReadCloser) (checkpoint
 			}
 		}
 	}
-	return c, entries, nil
+	return c, entries, ctx.Err()
 }
 
 // Verify every byte before creating the destination. Read the files back
@@ -358,6 +382,9 @@ func checkArchiveContext(ctx context.Context, archive, destination string) (chec
 	if e = checkpointSpace(parent, total); e != nil {
 		return c, e
 	}
+	if e = ctx.Err(); e != nil {
+		return c, e
+	}
 	dest = filepath.Join(parent, filepath.Base(dest))
 	if e = os.Mkdir(dest, 0700); e != nil {
 		return c, fmt.Errorf("restore needs a new folder: %w", e)
@@ -384,28 +411,35 @@ func checkArchiveContext(ctx context.Context, archive, destination string) (chec
 		return c, e
 	}
 	for _, folder := range c.Folders {
+		if e = ctx.Err(); e != nil {
+			return c, fmt.Errorf("incomplete restore in %s: %w", dest, e)
+		}
 		if err := root.MkdirAll(filepath.FromSlash(folder), 0700); err != nil {
 			return c, fmt.Errorf("incomplete restore in %s: %w", dest, err)
 		}
 	}
+	progress := beginTransfer(ctx, "Restore and check files", float64(total))
 	for _, item := range c.Files {
-		if err := restoreCheckpointFile(root, item, entries[item.Name]); err != nil {
+		if err := restoreCheckpointFile(progress, root, item, entries[item.Name]); err != nil {
 			return c, fmt.Errorf("incomplete restore in %s: %w", dest, err)
 		}
 	}
 	return c, syncStorageDirectory(root)
 }
 
-func restoreCheckpointFile(root *os.Root, item checkpointFile, f *zip.File) error {
+func restoreCheckpointFile(progress *transferProgress, root *os.Root, item checkpointFile, f *zip.File) error {
 	src, e := f.Open()
 	if e != nil {
 		return e
 	}
 	defer src.Close()
-	return restoreVerifiedFile(root, item, src)
+	return restoreVerifiedFile(progress, root, item, src)
 }
 
-func restoreVerifiedFile(root *os.Root, item checkpointFile, src io.Reader) error {
+func restoreVerifiedFile(progress *transferProgress, root *os.Root, item checkpointFile, src io.Reader) error {
+	if err := progress.ctx.Err(); err != nil {
+		return err
+	}
 	name := filepath.FromSlash(item.Name)
 	if err := root.MkdirAll(filepath.FromSlash(path.Dir(item.Name)), 0700); err != nil {
 		return err
@@ -414,7 +448,7 @@ func restoreVerifiedFile(root *os.Root, item checkpointFile, src io.Reader) erro
 	if e != nil {
 		return e
 	}
-	e = verifyStream(src, out, item)
+	e = verifyStream(progress.reader(src, 2), out, item)
 	if e == nil {
 		e = out.Sync()
 	}
@@ -426,7 +460,7 @@ func restoreVerifiedFile(root *os.Root, item checkpointFile, src io.Reader) erro
 		return e
 	}
 	defer restored.Close()
-	return verifyStream(restored, io.Discard, item)
+	return verifyStream(progress.reader(restored, 2), io.Discard, item)
 }
 
 func compareCheckpoints(a, b checkpoint) []string {

@@ -81,7 +81,7 @@ func TestCheckpointRoundTripAndCompare(t *testing.T) {
 		t.Fatalf("diff: %v", diff)
 	}
 	var summary bytes.Buffer
-	if e = reportCheckpoints(&summary, archive, filepath.Join(target, "second.zip")); e != nil || !strings.Contains(summary.String(), "→ \"Alternate cut\"") || !strings.Contains(summary.String(), "1 file change") {
+	if e = reportCheckpoints(t.Context(), &summary, archive, filepath.Join(target, "second.zip")); e != nil || !strings.Contains(summary.String(), "→ \"Alternate cut\"") || !strings.Contains(summary.String(), "1 file change") {
 		t.Fatalf("report: %v %s", e, summary.String())
 	}
 	if !reflect.DeepEqual(before, storeHashes(t, root)) {
@@ -126,7 +126,7 @@ func TestCheckpointRoundTripAndCompare(t *testing.T) {
 		t.Fatal("created destination before verification")
 	}
 	summary.Reset()
-	if e = reportCheckpoints(&summary, archive, broken); e == nil || summary.Len() != 0 {
+	if e = reportCheckpoints(t.Context(), &summary, archive, broken); e == nil || summary.Len() != 0 {
 		t.Fatal("showed an unverified report")
 	}
 }
@@ -179,7 +179,7 @@ func TestCheckpointLiveComparison(t *testing.T) {
 	}
 	defer writer.Close()
 	var out bytes.Buffer
-	if e = reportWorkspace(&out, archive, s.path); e != nil || !strings.Contains(out.String(), "0 file changes") {
+	if e = reportWorkspace(t.Context(), &out, archive, s.path); e != nil || !strings.Contains(out.String(), "0 file changes") {
 		t.Fatalf("clean workspace: %v %s", e, out.String())
 	}
 	p, e = writer.UpdateShot(id, shotText(shot, "id"), documentRevision(p), ProjectDocument{"duration": rawValue(5), "composition": rawValue("Wind on the river")})
@@ -200,7 +200,7 @@ func TestCheckpointLiveComparison(t *testing.T) {
 	}
 	before := storeHashes(t, s.path)
 	out.Reset()
-	if e = reportWorkspace(&out, archive, s.path); e != nil {
+	if e = reportWorkspace(t.Context(), &out, archive, s.path); e != nil {
 		t.Fatal(e)
 	}
 	for _, want := range []string{"1 changed project document", "3.00 → 5.00 s", "starter approval lost", "2 file changes", "Changed " + path, "1 folder change", "Added folder", "Saved workspace", "1 issue"} {
@@ -216,7 +216,7 @@ func TestCheckpointLiveComparison(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer z.Close()
-	previous, e := archiveSource(z, "Checkpoint")
+	previous, e := archiveSource(t.Context(), z, "Checkpoint")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -241,7 +241,7 @@ func TestCheckpointLiveComparison(t *testing.T) {
 		return original(name)
 	}
 	out.Reset()
-	if e = compareInventory(&out, previous, reader, inv); e == nil || !saved || out.Len() != 0 || !strings.Contains(e.Error(), "changed during comparison") {
+	if e = compareInventory(t.Context(), &out, previous, reader, inv); e == nil || !saved || out.Len() != 0 || !strings.Contains(e.Error(), "changed during comparison") {
 		t.Fatalf("concurrent save: %v %t %s", e, saved, out.String())
 	}
 	if reader.owner != nil || reader.cloud != nil || reader.planner != nil {
@@ -285,7 +285,7 @@ func TestCheckpointShotReport(t *testing.T) {
 		t.Fatal(e)
 	}
 	var out bytes.Buffer
-	if e = reportCheckpoints(&out, one, two); e != nil {
+	if e = reportCheckpoints(t.Context(), &out, one, two); e != nil {
 		t.Fatal(e)
 	}
 	for _, part := range []string{"2 changed project documents", "Added project \"Another project\"", "3.00 → 6.00 s", "keyframe take 1", "take 2", "starter approval lost", "Runtime change · +3.00 s", "composition"} {
@@ -294,7 +294,7 @@ func TestCheckpointShotReport(t *testing.T) {
 		}
 	}
 	out.Reset()
-	if e = reportCheckpoints(&out, two, one); e != nil || !strings.Contains(out.String(), "Removed project") || !strings.Contains(out.String(), "-3.00 s") {
+	if e = reportCheckpoints(t.Context(), &out, two, one); e != nil || !strings.Contains(out.String(), "Removed project") || !strings.Contains(out.String(), "-3.00 s") {
 		t.Fatalf("reverse report %s %v", out.String(), e)
 	}
 }

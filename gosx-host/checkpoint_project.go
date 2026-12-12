@@ -90,7 +90,9 @@ func saveProjectCheckpoint(dir, id, dest string, in io.Reader, out io.Writer) er
 		return e
 	}
 	fmt.Fprintf(out, "Saving %q · revision %d · %d files · %.1f MiB\n", shotText(p, "title"), documentRevision(p), len(inv.files), float64(inv.bytes)/(1<<20))
-	c, e := saveCheckpoint(reader, inv, dest)
+	ctx, stop := terminalTransfer(out)
+	defer stop()
+	c, e := saveCheckpointContext(ctx, reader, inv, dest)
 	if e != nil {
 		return fmt.Errorf("could not finish project checkpoint. If a save interrupted the copy, try again after saving. %w", e)
 	}

@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -44,8 +46,17 @@ func startLab(open bool, archive string) error {
 	if err != nil {
 		return err
 	}
-	s, err := prepareLab(dir, archive)
+	created, err := os.Lstat(dir)
 	if err != nil {
+		return err
+	}
+	ctx, stop := terminalTransfer(os.Stdout)
+	s, err := prepareLabContext(ctx, dir, archive)
+	stop()
+	if err != nil {
+		if current, e := os.Lstat(dir); e == nil && os.SameFile(created, current) {
+			err = errors.Join(err, os.RemoveAll(dir))
+		}
 		return err
 	}
 	return serveLab(s, open)
@@ -60,15 +71,26 @@ func serveLab(s *ProjectStore, open bool) error {
 // The destination is created exclusively beneath a new private temporary root.
 // The writable lab never accepts the original directory as its data argument.
 func prepareLab(parent, archive string) (*ProjectStore, error) {
+	return prepareLabContext(context.Background(), parent, archive)
+}
+func prepareLabContext(ctx context.Context, parent, archive string) (*ProjectStore, error) {
 	dir := filepath.Join(parent, "workspace")
 	if archive != "" {
-		if _, e := checkArchive(archive, dir); e != nil {
+		if _, e := checkArchiveContext(ctx, archive, dir); e != nil {
 			return nil, e
 		}
 	} else if e := os.Mkdir(dir, 0700); e != nil {
 		return nil, e
 	}
-	return openLabStore(dir, archive == "")
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s, err := openLabStore(dir, archive == "")
+	if err == nil && ctx.Err() != nil {
+		s.Close()
+		return nil, ctx.Err()
+	}
+	return s, err
 }
 
 func openLabStore(dir string, sample bool) (*ProjectStore, error) {

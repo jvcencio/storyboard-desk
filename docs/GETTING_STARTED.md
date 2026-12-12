@@ -179,6 +179,8 @@ To try the updated editor on your own material, choose **Try edits on a temporar
 
 Close the workspace before choosing **Create a checkpoint**. Choose a new ZIP outside the data directory. Leave enough space for a full copy of the files. Use **Verify** to check the ZIP later. **Compare** verifies both ZIPs and shows changes in project settings, shot order, duration, take selection and starter approvals, followed by a list of changed files. Choose the older ZIP first. A project with unreadable JSON still appears in the file list. **Restore** requires a new folder outside an existing workspace. If restoration is interrupted, keep the original ZIP and use another new folder. Inspect the restored copy before choosing it as a working location.
 
+Terminal shows the size and progress of each stage for transfers of 16 MiB or more. Press **Control-C** to cancel. Wait for confirmation after verification before using a new ZIP. If **5** stops during extraction, the new folder can contain incomplete files. Leave it aside and restore into another new folder.
+
 The tool checks available space for the file contents before copying. Leave room for ZIP and filesystem overhead too. Checkpoints preserve empty project folders. If you see a warning about the original workspace, the ZIP may be intact even though a board or source file needs attention. Keep previous backups. Use **Check source files** on a read-only inspection of the restored folder to locate the affected takes.
 
 ## Plan a song on Mac
