@@ -66,7 +66,7 @@ func TestSectionsSelectedOnlyAndDraftRecovery(t *testing.T) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	if strings.Count(html, "<video") != 18 || strings.Count(html, `preload="none"`) != 18 || strings.Contains(html, `id="section-s11"`) {
+	if strings.Count(html, "<video") != 13 || strings.Count(html, `preload="none"`) != 13 || strings.Count(html, `data-review-video=`) != 1 || strings.Contains(html, `id="section-s11"`) {
 		t.Fatal("rendered other sections")
 	}
 	p, e := h.store.Load(id)
@@ -142,5 +142,32 @@ func TestSongTrackIsolation(t *testing.T) {
 	}
 	if html := gosx.RenderHTML(w.sectionProgress()); !strings.Contains(html, "Need 0.003 s") || !strings.Contains(html, "0.003 s gap") || !strings.Contains(html, "Review soundtrack") {
 		t.Fatal("missing timing warning or gap smaller than 10 ms")
+	}
+}
+
+func TestReviewLoadsOneSourceForLargeBoard(t *testing.T) {
+	s, id := workspaceBoardFixture(t)
+	s.settings = &AppSettings{DataDir: s.path}
+	p, err := s.Load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shot := shotText(list(p, "shots")[120], "id")
+	h := &workspaceHandler{store: s, csrf: "test"}
+	path := pageURL(id, "review", shot, "")
+	before := storeHashes(t, s.path)
+	html := labPage(t, h, path+"&start=here", 200)
+	for what, want := range map[string]int{"<video": 1, "data-review-shot=": 240, "data-review-src=": 120, "data-review-poster=": 120, ` src="/media/`: 0, ` poster="/media/`: 0, `value="120" selected="selected"`: 1} {
+		if got := strings.Count(html, what); got != want {
+			t.Errorf("%s got %d, want %d", what, got, want)
+		}
+	}
+	for _, u := range []string{path, pageURL(id, "review", "removed", "") + "&start=here"} {
+		if !strings.Contains(labPage(t, h, u, 200), `value="0" selected="selected"`) {
+			t.Fatal("default or stale link did not start at first shot")
+		}
+	}
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("review changed project files")
 	}
 }

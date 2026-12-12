@@ -165,6 +165,7 @@ func (w workspacePage) readiness() gosx.Node {
 				shotLinks = append(shotLinks, el("div", link("Direction review outdated", pageURL(shotText(w.project, "id"), "handoff", sid, ""), "ready-link needs-work")))
 			}
 		}
+		shotLinks = append(shotLinks, el("a", attrs("class", "ready-link review-from", "href", pageURL(id, "review", sid, w.scene)+"&start=here#sequence", "aria-label", "Review from "+name), txt("Review from here")))
 		table = append(table, cls("div", "readiness-shot",
 			el("div", shotLinks...),
 			link(r.starter, destination("keyframe"), "ready-link"), link(r.clip, destination("clip"), clipClass), el("span", txt(fmt.Sprintf("%.2f s", number(r.shot, "duration"))))))

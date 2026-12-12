@@ -106,6 +106,34 @@ func TestWorkspaceGoClientLab(t *testing.T) {
 		if !strings.HasPrefix(clock, "2.00 / 2.00") {
 			t.Fatalf("wrong common range %q", clock)
 		}
+		run(nav("readiness", "#readiness"), browserReady(),
+			chromedp.Click(".review-from[href*='shot="+shotText(shots[1], "id")+"']", chromedp.ByQuery),
+			chromedp.WaitVisible("[data-review-video]", chromedp.ByQuery), browserReady(), browserText("[data-review-status]", "Shot 2 of 6"),
+			chromedp.Poll("document.querySelector('[data-review-video]').readyState >= 2", nil))
+		var requested []string
+		run(chromedp.Evaluate("performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname).filter(p=>p.startsWith('/media/'))", &requested))
+		want := selectedAsset(shots[1], "clip")
+		for _, path := range requested {
+			if path != mediaURL(id, shotText(want, "path")) && path != mediaURL(id, shotText(want, "poster_path")) {
+				t.Fatalf("hidden shot fetched %s", path)
+			}
+		}
+		if len(requested) == 0 {
+			t.Fatal("no media request in review")
+		}
+		run(chromedp.Evaluate("(()=>{let s=document.querySelector('[data-review-slider]');s.value='1.25';s.dispatchEvent(new Event('input'))})()", nil),
+			chromedp.Poll("!document.querySelector('video').seeking && Math.abs(document.querySelector('video').currentTime-1.25)<.03", nil),
+			browserText("[data-review-clock]", "1.25 / 3.00 s"))
+		snap("review-shot")
+		run(chromedp.Click("[data-review-play]", chromedp.ByQuery),
+			chromedp.Poll("document.querySelector('[data-review-video]').currentTime>1.35", nil),
+			chromedp.Evaluate("(()=>{let s=document.querySelector('[data-review-select]');s.selectedIndex=2;s.dispatchEvent(new Event('change'))})()", nil),
+			browserText("[data-review-status]", "Shot 3 of 6"),
+			chromedp.Poll("document.querySelector('[data-review-image]').naturalWidth>0 && document.querySelector('video').paused && !document.querySelector('video').hasAttribute('src')", nil),
+			chromedp.EmulateViewport(390, 844), chromedp.ScrollIntoView("#sequence", chromedp.ByQuery))
+		snap("review-mobile")
+		run(chromedp.Click("[data-review-next]", chromedp.ByQuery), browserText("[data-review-status]", "Shot 4 of 6"),
+			chromedp.Click("[data-review-next]", chromedp.ByQuery), chromedp.WaitVisible(".review-gap", chromedp.ByQuery), browserText("[data-review-status]", "Shot 5 of 6"))
 	} else if os.Getenv("STORYBOARD_REQUIRE_FFMPEG") == "1" {
 		t.Fatal("lab comparison requires two generated clips")
 	}
@@ -198,14 +226,28 @@ func TestWorkspaceGoClientSongSectionsLab(t *testing.T) {
 	snap("music-coverage")
 	run(chromedp.Click(".coverage-line a[href*='section="+second+"']", chromedp.ByQuery), chromedp.WaitVisible("#section-"+second+":target", chromedp.ByQuery), browserReady())
 	snap("section-detail")
+	var unopened bool
+	run(chromedp.Evaluate("document.querySelectorAll('[data-review] [src]').length===0", &unopened))
+	if !unopened {
+		t.Fatal("closed preview loaded media")
+	}
 	run(chromedp.Click("details:has([data-review])>summary", chromedp.ByQuery), chromedp.WaitVisible("[data-review-play]", chromedp.ByQuery),
-		chromedp.Click("[data-review-play]", chromedp.ByQuery), chromedp.Poll("document.querySelector('[data-review-audio]').currentTime>4.1 && !document.querySelector('[data-review-shot] video').paused", nil),
+		chromedp.Click("[data-review-play]", chromedp.ByQuery), chromedp.Poll("document.querySelector('[data-review-audio]').currentTime>4.1 && !document.querySelector('[data-review-video]').paused", nil),
 		chromedp.Poll("!document.querySelector('[data-kind=gap]').hidden && document.querySelector('[data-review-audio]').paused", nil))
 	var stop float64
 	run(chromedp.Evaluate("document.querySelector('[data-review-audio]').currentTime", &stop))
 	if stop < 5.95 || stop > 6.05 {
 		t.Fatalf("song stopped at %v", stop)
 	}
+	run(browserText("[data-review-status]", "Playback stopped at a gap in the assembly."),
+		chromedp.Click("[data-review-prev]", chromedp.ByQuery),
+		chromedp.Evaluate("(()=>{let s=document.querySelector('[data-review-slider]');s.value='1.2';s.dispatchEvent(new Event('input'))})()", nil),
+		chromedp.Poll("Math.abs(document.querySelector('[data-review-video]').currentTime-1.2)<.03 && Math.abs(document.querySelector('[data-review-audio]').currentTime-5.2)<.03", nil),
+		browserText("[data-review-clock]", "1.20 / 2.00 s"), chromedp.ScrollIntoView("[data-review]", chromedp.ByQuery))
+	snap("section-scrub")
+	run(chromedp.Click("[data-review-play]", chromedp.ByQuery), chromedp.Poll("document.querySelector('[data-review-audio]').currentTime>5.3", nil),
+		chromedp.Click("details:has([data-review])>summary", chromedp.ByQuery),
+		chromedp.Poll("document.querySelector('[data-review-audio]').paused && document.querySelector('[data-review-video]').paused", nil))
 	run(chromedp.Click(".section-picker a:first-child", chromedp.ByQuery), chromedp.WaitVisible("#section-"+first+":target", chromedp.ByQuery), browserReady(),
 		chromedp.EmulateViewport(390, 844), chromedp.Click(".section-picker a:nth-child(2)", chromedp.ByQuery), chromedp.WaitVisible("#section-"+second+":target", chromedp.ByQuery), browserReady())
 	snap("section-mobile")

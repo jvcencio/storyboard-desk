@@ -44,7 +44,7 @@ type workspacePage struct {
 	library                                             libraryQuery
 	showDrawing                                         bool
 	readinessFilter                                     string
-	sectionID                                           string
+	sectionID, reviewFrom                               string
 	files                                               *fileReport
 	submission                                          action.View
 	nativeSave                                          bool
@@ -574,6 +574,9 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	w.scoutSearch = query.Get("q")
 	w.readinessFilter = query.Get("show")
 	w.sectionID = query.Get("section")
+	if query.Get("start") == "here" {
+		w.reviewFrom = query.Get("shot")
+	}
 	if w.view == "library" {
 		w.library = readLibraryQuery(query)
 		w.showDrawing = query.Get("drawing") == "1" || submission.Name == "/draw"

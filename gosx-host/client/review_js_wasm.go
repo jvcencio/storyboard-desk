@@ -16,13 +16,18 @@ import (
 
 type reviewPlayer struct {
 	*eventScope
-	shots                 []js.Value
-	audio, status, button js.Value
-	index                 int
-	playing               bool
-	version               int
-	started, elapsed      float64
-	stopFrames            func()
+	slider, clock                 js.Value
+	span                          float64
+	shots                         []js.Value
+	audio, status, button         js.Value
+	video, image, picker, current js.Value
+	unit                          string
+	finished                      bool
+	index                         int
+	playing                       bool
+	version                       int
+	started, elapsed              float64
+	stopFrames                    func()
 }
 
 func dataNumber(node js.Value, name string) float64 {
@@ -34,39 +39,97 @@ func dataNumber(node js.Value, name string) float64 {
 }
 
 func mountReview(parent context.Context, root js.Value) *reviewPlayer {
-	p := &reviewPlayer{eventScope: newEventScope(parent), audio: query(root, "[data-review-audio]"), status: query(root, "[data-review-status]"), button: query(root, "[data-review-play]")}
+	p := &reviewPlayer{eventScope: newEventScope(parent),
+		audio: query(root, "[data-review-audio]"), status: query(root, "[data-review-status]"), button: query(root, "[data-review-play]"),
+		video: query(root, "[data-review-video]"), image: query(root, "[data-review-image]"), picker: query(root, "[data-review-select]"), unit: "Shot"}
+	if attr(root, "data-unit") == "range" {
+		p.unit = "Range"
+	}
 	each(root, "[data-review-shot]", func(shot js.Value) {
 		p.shots = append(p.shots, shot)
-		video := query(shot, "video")
-		if !video.Truthy() {
+	})
+	if len(p.shots) == 0 {
+		return p
+	}
+	p.slider, p.clock = query(root, "[data-review-slider]"), query(root, "[data-review-clock]")
+	p.on(p.slider, "input", func(js.Value) {
+		if !p.current.Truthy() || p.slider.Get("disabled").Bool() {
 			return
 		}
-		video.Set("muted", true)
-		metadata := func(js.Value) {
-			duration := video.Get("duration").Float()
-			if dataNumber(shot, "available") <= 0 && finite(duration) {
-				shot.Call("setAttribute", "data-available", fmt.Sprint(math.Max(0, duration-dataNumber(shot, "start"))))
-			}
-			if len(p.shots) > p.index && p.shots[p.index].Equal(shot) && !p.playing {
-				seek(video, dataNumber(shot, "start"))
+		p.pause()
+		p.finished = false
+		p.elapsed = min(p.span, max(0, p.slider.Get("valueAsNumber").Float()))
+		if attr(p.current, "data-kind") == "clip" {
+			seek(p.video, dataNumber(p.current, "start")+p.elapsed)
+		}
+		if attr(p.audio, "src") != "" {
+			seek(p.audio, dataNumber(p.current, "song-start")+p.elapsed)
+		}
+		p.position()
+		p.showStatus()
+	})
+	p.video.Set("muted", true)
+	p.on(p.video, "loadedmetadata", func(js.Value) {
+		shot := p.current
+		if !shot.Truthy() || attr(shot, "data-kind") != "clip" || attr(p.video, "src") != attr(shot, "data-review-src") {
+			return
+		}
+		duration := p.video.Get("duration").Float()
+		if finite(duration) {
+			remaining := math.Max(0, duration-dataNumber(shot, "start"))
+			if n := dataNumber(shot, "available"); n <= 0 || n > remaining {
+				shot.Call("setAttribute", "data-available", fmt.Sprint(remaining))
+				p.setSpan()
 			}
 		}
-		p.on(video, "loadedmetadata", metadata)
-		if video.Get("readyState").Int() > 0 {
-			metadata(js.Undefined())
+		seek(p.video, dataNumber(shot, "start")+p.elapsed)
+	})
+	p.on(p.audio, "loadedmetadata", func(js.Value) {
+		if p.current.Truthy() {
+			seek(p.audio, dataNumber(p.current, "song-start")+p.elapsed)
 		}
 	})
+	p.on(p.picker, "change", func(js.Value) {
+		i := p.picker.Get("selectedIndex").Int()
+		if i >= 0 && i < len(p.shots) {
+			p.index = i
+			p.show()
+		}
+	})
+	p.index = max(0, min(p.picker.Get("selectedIndex").Int(), len(p.shots)-1))
 	p.on(p.button, "click", func(js.Value) {
 		if p.playing {
 			p.pause()
 		} else {
+			if p.finished {
+				p.index = 0
+				p.show()
+			}
 			p.play()
 		}
 	})
 	p.on(query(root, "[data-review-prev]"), "click", func(js.Value) { p.index = max(0, p.index-1); p.show() })
 	p.on(query(root, "[data-review-next]"), "click", func(js.Value) { p.index = max(0, min(len(p.shots)-1, p.index+1)); p.show() })
 	p.on(js.Global(), "pagehide", func(js.Value) { p.pause() })
+	if panel := closest(root, "details"); panel.Truthy() {
+		p.on(panel, "toggle", func(js.Value) {
+			if panel.Get("open").Bool() {
+				// A fast click on Play can arrive before this toggle event.
+				if !p.current.Truthy() {
+					p.show()
+				}
+			} else {
+				p.pause()
+			}
+		})
+		if !panel.Get("open").Bool() {
+			return p
+		}
+	}
 	p.show()
+	if root.Call("matches", ":target").Bool() {
+		root.Call("scrollIntoView")
+	}
 	return p
 }
 
@@ -96,48 +159,100 @@ func (p *reviewPlayer) pauseSources(keepSceneAudio bool) {
 		p.stopFrames()
 		p.stopFrames = nil
 	}
-	for _, shot := range p.shots {
-		if video := query(shot, "video"); video.Truthy() {
-			video.Call("pause")
-		}
+	if p.video.Truthy() {
+		p.video.Call("pause")
 	}
 	if !keepSceneAudio && p.audio.Truthy() {
 		p.audio.Call("pause")
 	}
-	p.button.Call("setAttribute", "aria-pressed", "false")
+	if p.button.Truthy() {
+		p.button.Call("setAttribute", "aria-pressed", "false")
+		setText(p.button, "Play")
+	}
 }
 
 func (p *reviewPlayer) show() { p.showShot(false) }
+func (p *reviewPlayer) showStatus() {
+	setText(p.status, fmt.Sprintf("%s %d of %d", p.unit, p.index+1, len(p.shots)))
+}
+func (p *reviewPlayer) setSpan() {
+	p.span = min(dataNumber(p.current, "duration"), dataNumber(p.current, "available"))
+	p.slider.Set("max", max(0, p.span))
+	p.slider.Set("disabled", p.span <= 0 || attr(p.current, "data-kind") == "gap")
+	p.position()
+}
+func (p *reviewPlayer) position() {
+	pos := min(p.span, max(0, p.elapsed))
+	p.slider.Set("value", pos)
+	text := fmt.Sprintf("%.2f / %.2f s", pos, p.span)
+	p.slider.Call("setAttribute", "aria-valuetext", text)
+	setText(p.clock, text)
+}
 func (p *reviewPlayer) showShot(keepSceneAudio bool) {
 	p.pauseSources(keepSceneAudio)
 	p.elapsed = 0
-	for i, shot := range p.shots {
-		shot.Set("hidden", i != p.index)
-	}
-	if len(p.shots) == 0 {
-		setText(p.status, "Add a shot to review the sequence.")
-		return
+	p.finished = false
+	if p.current.Truthy() {
+		p.current.Set("hidden", true)
 	}
 	shot := p.shots[p.index]
-	seek(query(shot, "video"), dataNumber(shot, "start"))
-	if p.audio.Truthy() && attr(p.audio, "data-scene-master") == "true" {
-		src := attr(shot, "data-scene-src")
-		if src != "" && attr(p.audio, "src") != src {
-			p.audio.Set("src", src)
-		} else if src == "" {
-			p.audio.Call("removeAttribute", "src")
-			p.audio.Call("load")
+	p.current = shot
+	shot.Set("hidden", false)
+	p.picker.Set("selectedIndex", p.index)
+	kind, src := attr(shot, "data-kind"), attr(shot, "data-review-src")
+	clip := kind == "clip" && src != ""
+	still := kind != "clip" && src != ""
+	p.video.Set("hidden", !clip)
+	p.image.Set("hidden", !still)
+	if clip {
+		if poster := attr(shot, "data-review-poster"); poster != "" {
+			p.video.Set("poster", poster)
+		} else {
+			p.video.Call("removeAttribute", "poster")
+		}
+		if attr(p.video, "src") != src {
+			p.video.Set("src", src)
+		}
+		seek(p.video, dataNumber(shot, "start"))
+	} else if attr(p.video, "src") != "" {
+		p.video.Call("removeAttribute", "src")
+		p.video.Call("removeAttribute", "poster")
+		p.video.Call("load")
+	}
+	if still {
+		p.image.Set("alt", p.picker.Get("selectedOptions").Index(0).Get("text").String())
+		p.image.Set("src", src)
+	} else {
+		p.image.Call("removeAttribute", "src")
+	}
+	if p.audio.Truthy() {
+		sound := attr(p.audio, "data-review-src")
+		if attr(p.audio, "data-scene-master") == "true" {
+			sound = attr(shot, "data-scene-src")
+		}
+		if sound != attr(p.audio, "src") {
+			if sound != "" {
+				p.audio.Set("preload", "metadata")
+				p.audio.Set("src", sound)
+			} else {
+				p.audio.Call("removeAttribute", "src")
+				p.audio.Call("load")
+			}
+		}
+		if !keepSceneAudio && sound != "" {
+			seek(p.audio, dataNumber(shot, "song-start"))
 		}
 	}
-	if !keepSceneAudio {
-		seek(p.audio, dataNumber(shot, "song-start"))
-	}
-	setText(p.status, fmt.Sprintf("Shot %d of %d", p.index+1, len(p.shots)))
+	p.setSpan()
+	p.showStatus()
 }
 
 func (p *reviewPlayer) play() {
 	if p.disposed || len(p.shots) == 0 {
 		return
+	}
+	if !p.current.Truthy() || (p.elapsed > 0 && p.elapsed >= p.span) {
+		p.show()
 	}
 	shot := p.shots[p.index]
 	if p.audio.Truthy() && attr(p.audio, "data-scene-master") == "true" && attr(shot, "data-scene-src") == "" {
@@ -145,39 +260,41 @@ func (p *reviewPlayer) play() {
 		return
 	}
 	if attr(shot, "data-kind") == "gap" {
-		setText(p.status, "Choose a take for this shot before continuing.")
+		if p.unit == "Range" {
+			setText(p.status, "Playback stopped at a gap in the assembly.")
+		} else {
+			setText(p.status, "Choose a take for this shot before continuing.")
+		}
 		return
 	}
 	p.playing = true
 	p.button.Call("setAttribute", "aria-pressed", "true")
 	version := p.version
-	video := query(shot, "video")
+	setText(p.button, "Pause")
 	videoPromise := js.Undefined()
 	// Invoke play synchronously within the user's gesture. Awaiting belongs in
 	// a goroutine so the browser can continue delivering input and media events.
-	if video.Truthy() {
-		videoPromise = video.Call("play")
+	if attr(shot, "data-kind") == "clip" {
+		videoPromise = p.video.Call("play")
 	}
 	audioPromise := js.Undefined()
 	if p.audio.Truthy() {
 		audioPromise = p.audio.Call("play")
 	}
+	// Observe both rejections immediately, including when the user navigates
+	// away while the second source is still buffering.
+	all := js.Global().Get("Promise").Call("all", []any{videoPromise, audioPromise})
 	go func() {
-		if videoPromise.Truthy() {
-			if _, err := jsutil.AwaitPromiseContext(p.ctx, videoPromise); err != nil {
-				if p.version == version {
-					p.pause()
-					setText(p.status, "This source could not play. Review it in the Media Library.")
-				}
-				return
-			}
-		}
-		if audioPromise.Truthy() {
-			if _, err := jsutil.AwaitPromiseContext(p.ctx, audioPromise); err != nil && !p.disposed && p.version == version {
+		if _, err := jsutil.AwaitPromiseContext(p.ctx, all); err != nil {
+			if !p.disposed && p.version == version {
 				p.pause()
-				setText(p.status, "Audio could not play. Check the source and try again.")
-				return
+				message := "This source could not play. Review it in the Media Library."
+				if p.audio.Truthy() && (p.audio.Get("error").Truthy() || !videoPromise.Truthy()) {
+					message = "Audio could not play. Check the source and try again."
+				}
+				setText(p.status, message)
 			}
+			return
 		}
 		if p.disposed || p.version != version || !p.playing {
 			return
@@ -212,14 +329,29 @@ func (p *reviewPlayer) trackFrames(shot js.Value) {
 		if source.Hidden() {
 			return
 		}
-		p.elapsed = (at - p.started) / 1000
-		if p.audio.Truthy() && attr(p.audio, "data-scene-master") == "true" {
+		target, available := dataNumber(shot, "duration"), dataNumber(shot, "available")
+		last := p.elapsed
+		p.elapsed = max(0, (at-p.started)/1000)
+		if p.audio.Truthy() {
 			p.elapsed = math.Max(0, p.audio.Get("currentTime").Float()-dataNumber(shot, "song-start"))
-			if p.audio.Get("ended").Bool() && p.elapsed+.05 >= dataNumber(shot, "duration") {
-				p.elapsed = dataNumber(shot, "duration")
+			if p.audio.Get("ended").Bool() {
+				if p.elapsed+.05 < min(target, available) {
+					p.pause()
+					p.position()
+					setText(p.status, "The audio ends before this picture. Check the timing before continuing.")
+					return
+				}
+				p.elapsed = target
+			}
+		} else if attr(shot, "data-kind") == "clip" {
+			p.elapsed = max(0, p.video.Get("currentTime").Float()-dataNumber(shot, "start"))
+			if p.video.Get("ended").Bool() {
+				p.elapsed = available
 			}
 		}
-		target, available := dataNumber(shot, "duration"), dataNumber(shot, "available")
+		if int(last*30) != int(p.elapsed*30) || p.elapsed >= p.span {
+			p.position()
+		}
 		if p.elapsed < math.Min(target, available) {
 			updateFrame()
 			return
@@ -235,10 +367,18 @@ func (p *reviewPlayer) trackFrames(shot js.Value) {
 			p.play()
 		} else {
 			p.pause()
+			p.finished = true
+			setText(p.button, "Replay")
 			setText(p.status, "Sequence complete")
 		}
 	}
-	visibility.on(js.Global().Get("document"), "visibilitychange", func(js.Value) { updateFrame() })
+	visibility.on(js.Global().Get("document"), "visibilitychange", func(js.Value) {
+		if source.Hidden() {
+			p.pause()
+			return
+		}
+		updateFrame()
+	})
 	p.stopFrames = func() {
 		visibility.Dispose()
 		cancelFrame()

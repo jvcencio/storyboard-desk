@@ -16,7 +16,7 @@ Extract the whole folder and keep its contents together. The two commands
 run a separate local app. The browser opens on a new loopback port. Close
 its tab and press Control-C in Terminal to stop the app.
 
-START STORYBOARD LAB.command
+Start Storyboard Lab.command
 
 Every launch creates a new example called Crossing at Dawn in a temporary
 folder. The lab never uses your default project directory. Provider calls
@@ -29,12 +29,16 @@ PATH, the example includes two short clips. You can also import your own.
    Open a take, pin it and compare a second one. Two videos share playback.
 3. Change the look in Brief & appearance and use Preview impact to see
    which shots would need attention. Preview leaves the draft unsaved.
+4. In Readiness, try filtering by scene and downloading the shot list.
+   Review from here jumps to a shot. Use the slider to check cut points.
 
-STORYBOARD DESK TOOLS.command
+Storyboard Desk Tools.command
 
 Choose 1 to inspect an existing workspace while leaving the editor open.
 Choose the data folder containing the projects. Inspection only reads saved
-versions. Refresh to see a newer save.
+versions. Refresh to see a newer save. For songs, choose a section name
+in Readiness to see preferred footage, gaps and the rough assembly.
+Previewing a saved range leaves the timing and original files alone.
 
 For a writable copy of your own work, first close the original editor. Use
 2 to save a full checkpoint ZIP outside the data folder. Use 6 to open a

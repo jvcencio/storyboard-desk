@@ -2,6 +2,8 @@
 
 ## Readiness and takes
 
+**Review from here** starts at the chosen shot in the full sequence. Use **Jump to shot** or **Jump to range** to move to a different cut. The time beside each title is its start in the sequence or song. The slider pauses playback and moves within the playable part of that shot or range. It leaves saved trims alone. Preview stops at gaps. Closing a song preview pauses both picture and audio.
+
 Choose a scene and **Filter**, then select a count such as **Short clips**. **Download … CSV** saves this shot list with original shot numbers, full-sequence start times, targets, selected filenames, source ranges, direction status and scene audio locks. The sheet uses the revision shown on screen. Refresh first if someone else saved a change. Generation and planning activity, song coverage, audio locks and source file checks cover the whole project.
 
 **Check source files** on Readiness is optional. Use **Quick check** to spot missing or resized files. **Verify contents** reads files with saved checksums, so allow extra time on a large project. Both check the current soundtrack, scene audio takes, visual references and every shot take, including binned ones. The report links shot issues back to their takes. Older files without checksums appear separately. The report describes the revision you opened and never repairs, replaces or moves media. Generated posters, unlisted files and historical soundtracks are outside this check.
