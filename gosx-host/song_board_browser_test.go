@@ -95,6 +95,30 @@ func TestWorkspaceGoClientCreateSong(t *testing.T) {
 	if bytes.Contains(raw, []byte("Verse")) || bytes.Contains(raw, []byte("Chorus")) || bytes.Contains(raw, []byte("Crossing at Dawn")) || bytes.Contains(raw, []byte(id)) || !bytes.Contains(raw, []byte("/lab-audio/first-light.wav")) || len(list(example, "music_cues")) != 4 || shotText(list(example, "music_cues")[0], "label") != "Cue 001" {
 		t.Fatal("default labels or source project leaked")
 	}
+	run(click("[data-track=B] [data-listen]"),
+		js(`window.setPlan=(s,v)=>{q(s).value=v;q(s).dispatchEvent(new Event("change",{bubbles:true}))};setPlan("[data-plan-source]","bars")`),
+		click("[data-cue-ms='1500']"), click("[data-bar-mark]"), click("[data-cue-ms='13500']"), click("[data-bar-measure]"),
+		poll(`q("[data-bar-bpm]").value==="80.00" && q("[data-bar-first]").value==="1.500"`),
+		click("[data-with-labels]"))
+	run(preview...)
+	run(poll(`q("[data-plan-notice]").textContent.includes("6 bar markers") && q("[data-plan-rows]").textContent.includes("Bar 5") && q("[data-timings]").value.includes("Chorus")`),
+		js(`q("[data-song-draft]").scrollIntoView()`))
+	snap("bar-plan")
+	barBoard, posted := save()
+	barCues := list(barBoard, "music_cues")
+	if bytes.Contains(posted, []byte("Chorus")) || len(barCues) != 6 || shotText(barCues[4], "label") != "Bar 5" || number(barCues[4], "seconds") != 13.5 || number(list(barBoard, "shots")[0], "duration") != 4.5 {
+		t.Fatal("wrong bar markers")
+	}
+	run(click("[data-track=A] [data-listen]"), poll(`q("[data-bar-bpm]").value==="" && q("[data-plan-result]").hidden`),
+		click("[data-track=B] [data-listen]"), poll(`q("[data-bar-bpm]").value==="80.00" && q("[data-bar-first]").value==="1.500"`),
+		js(`mark("");setPlan("[data-bar-every]","2")`), click("[data-plan-shots]"),
+		poll(`q("[data-plan-notice]").textContent.includes("3 bar markers") && !q("[data-plan-result]").hidden && !q("[data-timings]").value`),
+		chromedp.EmulateViewport(390, 844), js(`q("[data-song-draft]").scrollIntoView()`))
+	snap("bar-plan-mobile")
+	run(js(`q("[data-bar-bpm]").value=0;q("[data-bar-bpm]").dispatchEvent(new Event("input",{bubbles:true}))`),
+		poll(`q("[data-plan-result]").hidden && !q("[data-draft-download]").hasAttribute("href")`),
+		click("[data-plan-shots]"), poll(`q("[data-plan-notice]").textContent.includes("40 to 200")`),
+		chromedp.EmulateViewport(1410, 930), js(`setPlan("[data-plan-source]","cues")`), click("[data-with-labels]"))
 	wav := fixtureWAV(8)
 	path := filepath.Join(t.TempDir(), "Café #2.wav")
 	if e := os.WriteFile(path, wav, 0600); e != nil {

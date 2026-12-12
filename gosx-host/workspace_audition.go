@@ -239,10 +239,27 @@ func tempoPanel(example bool) gosx.Node {
 				cls("p", "fine", txt("Only timing and the sound you type go into the brief. Paste it into Suno yourself. Timing is a target. Check the result here by ear.")))))
 }
 
+func barPlanFields() gosx.Node {
+	choice := func(value, label string) gosx.Node { return el("option", attrs("value", value), txt(label)) }
+	return cls("div", "bar-plan", attrs("data-bar-fields", "", "hidden", ""),
+		el("p", txt("For a steady tempo, mark the first downbeat and enter the BPM. Or pause at the start of bar 5 and measure the four bars. Check later cuts by ear.")),
+		cls("div", "audition-actions",
+			el("label", txt("First downbeat (s)"), el("input", attrs("data-bar-first", "", "type", "number", "min", "0", "step", "0.001", "value", "0", "autocomplete", "off"))),
+			el("button", attrs("type", "button", "data-bar-mark", ""), txt("Use playhead")),
+			el("label", txt("Meter"), el("select", attrs("data-bar-beats", "", "autocomplete", "off"), choice("4", "4/4"), choice("3", "3/4"))),
+			el("label", txt("BPM"), el("input", attrs("data-bar-bpm", "", "type", "number", "min", "40", "max", "200", "step", "0.01", "placeholder", "80", "autocomplete", "off"))),
+			el("button", attrs("type", "button", "data-bar-measure", ""), txt("Measure four bars")),
+			el("label", txt("Mark every"), el("select", attrs("data-bar-every", "", "autocomplete", "off"), choice("1", "Bar"), choice("2", "2 bars"), choice("4", "4 bars")))),
+		cls("p", "fine", txt("The new board uses bar times. Lyric timings stay in this audition. The WAV option copies bar markers, including any grouped into longer shots.")))
+}
+
 func (w workspacePage) auditionDraft() gosx.Node {
 	return cls("details", "audition-draft", attrs("data-song-draft", ""),
 		el("summary", txt("Plan a new storyboard from this take")),
 		el("p", txt("Start at the beginning of the recording, independent of the picture offset. Nearby cues share a shot. Gaps longer than 10 seconds split into even shots.")),
+		el("label", attrs("class", "draft-source"), txt("Plan from"), el("select", attrs("data-plan-source", "", "autocomplete", "off"),
+			el("option", attrs("value", "cues"), txt("Lyric & section cues")), el("option", attrs("value", "bars"), txt("Musical bars")))),
+		barPlanFields(),
 		cls("div", "audition-actions",
 			el("label", txt("Minimum shot length"), el("select", attrs("data-shot-min", ""), el("option", attrs("value", "1000"), txt("1 second")), el("option", attrs("value", "3000", "selected", ""), txt("3 seconds")), el("option", attrs("value", "5000"), txt("5 seconds")))),
 			FormView{}.selectField("Format", "draft_aspect", shotText(w.project, "aspect"), []string{"16:9", "9:16", "1:1"}),

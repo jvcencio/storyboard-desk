@@ -12,6 +12,10 @@ import (
 	"github.com/jvcencio/storyboard-desk/gosx-host/internal/audition"
 )
 
+// The bar plan belongs to this browser take. It never rewrites the cue
+// editor or a saved session, even when it supplies the new board's cues.
+type barInputs struct{ first, bpm, beats, every string }
+
 func (d *songDesk) bindDraft() {
 	root := query(d.root, "[data-song-draft]")
 	results := query(root, "[data-plan-result]")
@@ -24,9 +28,36 @@ func (d *songDesk) bindDraft() {
 	aspect := query(root, "[name=draft_aspect]")
 	labels := query(root, "[data-with-labels]")
 	audio := query(root, "[data-song-copy]")
+	mode := query(root, "[data-plan-source]")
+	panel := query(root, "[data-bar-fields]")
+	first, bpm := query(panel, "[data-bar-first]"), query(panel, "[data-bar-bpm]")
+	beats, every := query(panel, "[data-bar-beats]"), query(panel, "[data-bar-every]")
+	remember := func() {
+		if t := d.active; t != nil {
+			t.barPlan = barInputs{first.Get("value").String(), bpm.Get("value").String(), beats.Get("value").String(), every.Get("value").String()}
+		}
+	}
+	var loaded *songTake
+	var version int
 	d.bindSongCopy(audio)
 	var url string
 	d.clearDraft = func() {
+		d.plannedCues = nil
+		panel.Set("hidden", mode.Get("value").String() != "bars")
+		if t := d.active; loaded != t || t != nil && version != t.wave.generation {
+			loaded = t
+			values := barInputs{"0", "", "4", "1"}
+			if t != nil {
+				version = t.wave.generation
+				if t.barPlan.beats != "" {
+					values = t.barPlan
+				}
+			}
+			first.Set("value", values.first)
+			bpm.Set("value", values.bpm)
+			beats.Set("value", values.beats)
+			every.Set("value", values.every)
+		}
 		if url != "" {
 			releaseObjectURL(url)
 			url = ""
@@ -41,11 +72,50 @@ func (d *songDesk) bindDraft() {
 		}
 		setText(notice, "")
 	}
-	d.on(root, "change", func(js.Value) { d.clearDraft() })
+	d.on(root, "change", func(js.Value) { remember(); d.clearDraft() })
+	d.on(panel, "input", func(js.Value) { remember(); d.clearDraft() })
+	validFirst := func() bool { return first.Get("value").String() != "" && first.Call("checkValidity").Bool() }
+	asInt := func(v js.Value) int { n, _ := strconv.Atoi(v.Get("value").String()); return n }
+	for _, action := range []string{"mark", "measure"} {
+		d.on(query(panel, "[data-bar-"+action+"]"), "click", func(js.Value) {
+			d.clearDraft()
+			t := d.active
+			if t == nil {
+				setText(notice, "Choose a recording first.")
+				return
+			}
+			d.stopRehearsal()
+			t.player.Call("pause")
+			at := audition.Millis(t.player.Get("currentTime").Float())
+			if action == "mark" {
+				if at >= t.duration {
+					setText(notice, "Move inside the song to mark a downbeat.")
+					return
+				}
+				first.Set("value", audition.Seconds(at))
+				remember()
+				setText(notice, "First downbeat set for take "+t.name+". Enter the tempo or pause on bar 5 to measure it.")
+				return
+			}
+			n, ok := audition.FourBarTempo(audition.Millis(first.Get("valueAsNumber").Float()), at, asInt(beats))
+			if !validFirst() || !ok {
+				setText(notice, "Check the first downbeat and pause at the start of bar 5. The tempo must be 40–200 BPM.")
+				return
+			}
+			bpm.Set("value", fmt.Sprintf("%.2f", float64(n)/100))
+			remember()
+			setText(notice, "Estimated "+bpm.Get("value").String()+" BPM across four bars. Preview the shot list to check the pace.")
+		})
+	}
 	d.on(query(root, "[data-plan-shots]"), "click", func(js.Value) {
 		d.clearDraft()
 		t := d.active
-		if t == nil || len(t.cues) == 0 {
+		bars := mode.Get("value").String() == "bars"
+		if t == nil {
+			setText(notice, "Choose a recording first.")
+			return
+		}
+		if !bars && len(t.cues) == 0 {
 			setText(notice, "Choose a take with valid cues first.")
 			return
 		}
@@ -54,7 +124,21 @@ func (d *songDesk) bindDraft() {
 		if d.working.duration > 0 {
 			duration = d.working.duration
 		}
-		draft, e := audition.DraftBoard(duration, ms, t.cues, aspect.Get("value").String(), labels.Get("checked").Bool())
+		markers := t.cues
+		if bars {
+			if !validFirst() || bpm.Get("value").String() == "" || !bpm.Call("checkValidity").Bool() {
+				setText(notice, "Enter the first downbeat in seconds and a tempo from 40 to 200 BPM, with up to two decimal places.")
+				return
+			}
+			grid := audition.BarGrid{First: audition.Millis(first.Get("valueAsNumber").Float()), BPM100: int(bpm.Get("valueAsNumber").Float()*100 + .5), Beats: asInt(beats), Every: asInt(every)}
+			var err error
+			markers, err = grid.Markers(duration)
+			if err != nil {
+				setText(notice, err.Error())
+				return
+			}
+		}
+		draft, e := audition.DraftBoard(duration, ms, markers, aspect.Get("value").String(), labels.Get("checked").Bool())
 		if e != nil {
 			setText(notice, e.Error())
 			return
@@ -92,6 +176,10 @@ func (d *songDesk) bindDraft() {
 			unit = "shot"
 		}
 		setText(notice, fmt.Sprintf("Take %s · %d %s · %s s from the start of the song. The current board stays unchanged.", t.name, count, unit, audition.Seconds(duration)))
+		if bars {
+			setText(notice, fmt.Sprintf("Take %s · %d %s · %s s · %d bar markers at %s BPM. The current board and lyric cues stay unchanged.", t.name, count, unit, audition.Seconds(duration), len(markers), bpm.Get("value").String()))
+		}
+		d.plannedCues = markers
 		results.Call("setAttribute", "data-plan-duration", strconv.FormatInt(duration, 10))
 		download.Set("href", url)
 		data.Set("value", json)
@@ -112,7 +200,7 @@ type boardWAV struct {
 func (d *songDesk) boardRecording() (boardWAV, string) {
 	t, w := d.active, d.working
 	var a boardWAV
-	if t == nil || len(t.cues) == 0 {
+	if t == nil || len(d.plannedCues) == 0 {
 		return a, "Preview a take with cues first."
 	}
 	switch {
@@ -137,7 +225,7 @@ func (d *songDesk) boardRecording() (boardWAV, string) {
 		return a, "The working WAV has a slightly different length. Preview the shots again."
 	}
 	if query(d.root, "[data-with-labels]").Get("checked").Bool() {
-		for i, c := range t.cues {
+		for i, c := range d.plannedCues {
 			if utf8.RuneCountInString(c.Label) > 100 {
 				return a, fmt.Sprintf("Shorten cue %d to 100 characters or turn off labels.", i+1)
 			}
@@ -158,7 +246,7 @@ func (d *songDesk) refreshSongCopy() {
 		if query(d.root, "[data-with-labels]").Get("checked").Bool() {
 			labels = "Includes your cue labels."
 		}
-		msg = fmt.Sprintf("Copy %s and %d cue times to a separate board in this temporary lab. %s The original board and picture offset stay here.", a.name, len(d.active.cues), labels)
+		msg = fmt.Sprintf("Copy %s and %d cue times to a separate board in this temporary lab. %s The original board and picture offset stay here.", a.name, len(d.plannedCues), labels)
 	}
 	setText(query(root, "[data-copy-status]"), msg)
 }
@@ -175,8 +263,8 @@ func (d *songDesk) bindSongCopy(root js.Value) {
 		}
 		data := e.Get("formData")
 		labels := query(d.root, "[data-with-labels]").Get("checked").Bool()
-		markers := make([]any, len(d.active.cues))
-		for i, c := range d.active.cues {
+		markers := make([]any, len(d.plannedCues))
+		for i, c := range d.plannedCues {
 			m := map[string]any{"At": c.At}
 			if labels {
 				m["Label"] = c.Label

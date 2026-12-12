@@ -56,6 +56,8 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    In Plans & handoffs, preview a revised plan. Choose project fields
    and shots, then Preview selection before applying checked changes.
 4. In Readiness, try filtering by scene and downloading the shot list.
+   Find footage for gaps checks for same-shot options and longer trims.
+   Open a suggestion, try Fit to shot and Play range before saving.
    Review from here jumps to a shot. Use the slider to check cut points.
    Printable storyboard saves an offline HTML file with small pictures
    and timings. Open it in your browser to print or save a PDF. Review
@@ -96,6 +98,8 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    Paste cues like "3.250 | Chorus", one per line, or choose Mark cue.
    Open Waveform to see picture cuts above and song cues below.
    Pick a cue, nudge the playhead and try Move cue to playhead or Undo move.
+   To correct a whole group, pick All cues in this take or This cue
+   and later cues. Check the preview before choosing Shift cues.
    Pick a cue and use Match a song moment to a cut to line up a shot.
    Download CSV before leaving. Open the same recording later and use
    Open a cue sheet or timing file to restore the offset and markers.
@@ -123,6 +127,10 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    a separate assistant with the official Suno connector. No sign-in
    or external service is required for local listening.
 7. In Plan a new storyboard from this take, preview the shot list.
+   To start from an instrumental, choose Musical bars. For sample B,
+   try a first downbeat of 1.500 seconds and 80 BPM in 4/4. Or pause
+   at 13.500 seconds and choose Measure four bars. Bar markers stay
+   separate from the lyric cues in this audition.
    Download a template to keep it, or create a new lab board in a
    separate tab. Audio stays out of the template. Cue text is optional.
    To keep the recording as well, choose Include a WAV and cue times,

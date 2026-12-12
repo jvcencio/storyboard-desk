@@ -77,6 +77,10 @@ Read the instrumental brief before choosing **Copy brief**. It contains only the
 
 ### Make a separate storyboard from a song
 
+For instrumental tracks with a steady tempo, open **Plan a new storyboard from this take** and choose **Musical bars**. Pick 3/4 or 4/4, pause on the first downbeat and choose **Use playhead**. Enter the BPM or pause at the start of bar 5 and choose **Measure four bars**. Try the example B, with the downbeat at 1.500 seconds and bar 5 at 13.500 seconds. The result is 80 BPM in 4/4. You can mark every one, two or four bars. Check later cuts by ear for tempo changes.
+
+Each take keeps these bar settings while it is loaded. A new board with a WAV receives the bar times you preview. Your lyric timings remain in the audition. Comparison files keep lyric cues and offsets, so record your bar settings separately.
+
 Choose a take with timings and open **Plan a new storyboard from this take**. Pick a minimum shot length and format. Turn on **Include labels** only if you want text from the cues in the shot titles, sound notes and saved cues. **Preview shot list** groups nearby cues and splits spans longer than ten seconds. The new board follows the entire song from zero. The audition offset belongs to the board you were comparing.
 
 **Create new lab board** opens an independent project in a new tab. Your audition stays open. **Download template** saves a reusable JSON file for **A new story → Start from a template**. Both options leave out the audio, saved cue list, other media and approvals.

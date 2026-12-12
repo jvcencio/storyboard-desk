@@ -47,6 +47,7 @@ type songTake struct {
 	slot, player, button, clear, input, fit js.Value
 	cues                                    []audition.Cue
 	wave                                    takeWave
+	barPlan                                 barInputs
 }
 
 func (t *songTake) reset() {
@@ -60,6 +61,7 @@ func (t *songTake) reset() {
 	t.checking, t.fingerprint = false, ""
 	t.cues = nil
 	t.wave = takeWave{generation: t.wave.generation + 1}
+	t.barPlan = barInputs{}
 	t.offset, t.duration = 0, 0
 	t.button.Set("disabled", true)
 	t.clear.Set("disabled", true)
@@ -96,6 +98,7 @@ type songDesk struct {
 	resetImport                                  func()
 	resetCaptions                                func()
 	clearDraft                                   func()
+	plannedCues                                  []audition.Cue
 	refreshComparison                            func()
 	retimePairs                                  func(*songTake, string)
 	cueRows                                      []cueRow
