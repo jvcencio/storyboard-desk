@@ -144,12 +144,12 @@ func (w workspacePage) recordingHistory(versions []songVersion) gosx.Node {
 			u := sectionURL(pid, "", w.scene, shotText(s, "id"))
 			parts = append(parts, el("p", link(shotText(s, "label"), u, "ready-link"), txt(" · "+sectionTime(s))))
 		}
-		for _, c := range v.cues {
-			times := sectionSeconds(number(c, "seconds"))
-			if end := number(c, "end_seconds"); end > number(c, "seconds") {
-				times += " – " + sectionSeconds(end)
+		if len(v.cues) > 0 && (w.labMode() || w.inspection()) {
+			parts = append(parts, w.cueBrowser(v.cues, false))
+		} else {
+			for _, c := range v.cues {
+				parts = append(parts, el("p", txt(cueTimeText(c)+" · "+shotText(c, "label"))))
 			}
-			parts = append(parts, el("p", txt(times+" · "+shotText(c, "label"))))
 		}
 		body = append(body, el("details", parts...))
 	}

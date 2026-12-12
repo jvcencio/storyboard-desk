@@ -68,6 +68,9 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    With the current saved WAV, Preview new cues in lab opens a separate
    tab. Choose which new markers to keep and add them in one revision.
    Existing cues and song sections keep their timings.
+   In Music & lyrics, search for a cue by label or time and click to
+   listen. Edit lets you Set start and Set end from the playhead.
+   Listen to draft before choosing Save cue. Earlier WAVs stay read-only.
    Get timings from Suno offers a generic request to copy into
    a separate assistant with the official Suno connector. No sign-in
    or external service is required for local listening.

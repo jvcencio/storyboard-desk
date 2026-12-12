@@ -114,16 +114,20 @@ func (w workspacePage) music() gosx.Node {
 	if track != nil {
 		timing := musicTiming(w.project)
 		content = append(content, el("h3", txt(shotText(track, "original_name"))), el("audio", attrs("controls", "controls", "preload", "metadata", "src", mediaURL(shotText(w.project, "id"), shotText(track, "path")))), el("p", txt(fmt.Sprintf("Song %s · planned %s · covered %s · gaps %s", sectionSeconds(number(timing, "track_seconds")), sectionSeconds(number(timing, "planned_seconds")), sectionSeconds(number(timing, "covered_seconds")), sectionSeconds(number(timing, "gap_seconds"))))))
-		cue := w.controls("/music-cue")
-		cue = append(cue, w.field("/music-cue", "Cue / lyric label", "label", "", "text"), w.field("/music-cue", "Song start (seconds)", "start_seconds", "0", "number"), w.field("/music-cue", "Song end · optional", "end_seconds", "", "number"), button("Add song cue"))
-		content = append(content, el("h3", txt("Cues on the original song")), el("form", cue...))
-		for _, c := range list(w.project, "music_cues") {
-			if shotText(c, "track_sha256") != shotText(track, "sha256") {
-				continue
+		if w.labMode() {
+			content = append(content, w.cueEditor(versions[0]))
+		} else {
+			cue := w.controls("/music-cue")
+			cue = append(cue, w.field("/music-cue", "Cue / lyric label", "label", "", "text"), w.field("/music-cue", "Song start (seconds)", "start_seconds", "0", "number"), w.field("/music-cue", "Song end · optional", "end_seconds", "", "number"), button("Add song cue"))
+			content = append(content, el("h3", txt("Cues on the original song")), el("form", cue...))
+			for _, c := range list(w.project, "music_cues") {
+				if shotText(c, "track_sha256") != shotText(track, "sha256") {
+					continue
+				}
+				f := w.controls("/music-cue")
+				f = append(f, hidden("cue", shotText(c, "id")), hidden("remove", "true"), el("span", txt(fmt.Sprintf("%s · %.3f–%.3fs", shotText(c, "label"), number(c, "seconds"), max(number(c, "seconds"), number(c, "end_seconds"))))), button("Remove cue"))
+				content = append(content, el("form", f...))
 			}
-			f := w.controls("/music-cue")
-			f = append(f, hidden("cue", shotText(c, "id")), hidden("remove", "true"), el("span", txt(fmt.Sprintf("%s · %.3f–%.3fs", shotText(c, "label"), number(c, "seconds"), max(number(c, "seconds"), number(c, "end_seconds"))))), button("Remove cue"))
-			content = append(content, el("form", f...))
 		}
 	}
 	f := w.controls("/project")

@@ -33,6 +33,12 @@ Attach the PCM WAV to a temporary lab board in **Music & lyrics**. In **Song aud
 
 The review skips times already occupied by a cue or section in the current song. New labels can contain up to 100 characters. Uncheck any doubtful lines. **Add cues** verifies the WAV and saves the selection in one revision. The Episode map shows the result. Cue times are always relative to the start of the recording. The audition offset stays in the original tab. If the project changed, download the CSV from the audition and reopen it against the updated board before reviewing again.
 
+### Review saved cues
+
+In **Music & lyrics**, search by label or time. Choose a cue to hear it or click it again to pause. A saved end time stops playback. Earlier recordings and read-only inspection support listening and searching.
+
+On the current lab recording, choose **Edit** next to a cue. Scrub the audio player and use **Set start** and **Set end**, or type seconds. Clear the end for a single marker. **Listen to draft** plays the proposed timing. **Save cue** updates that cue on the current recording after checking its contents. **Remove cue** asks for confirmation.
+
 ### If you only have an MP3
 
 Choose a local MP3 in **Song auditions**. Open **Make a working WAV from this MP3** below the cue list and choose **Prepare WAV**. The browser decodes a mono or stereo recording up to six minutes and 64 MiB into a 16-bit, 44.1 kHz WAV. This conversion keeps the full timeline. It cannot recover sound lost to MP3 compression. Prefer the original WAV when you have one.

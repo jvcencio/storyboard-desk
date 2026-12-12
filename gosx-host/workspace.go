@@ -48,7 +48,7 @@ type workspacePage struct {
 	readinessFilter                                     string
 	showActivity                                        bool
 	pendingGeneration                                   []generationSummary
-	sectionID, reviewFrom                               string
+	sectionID, reviewFrom, cueID                        string
 	moveTarget, moveSide                                string
 	files                                               *fileReport
 	submission                                          action.View
@@ -419,6 +419,12 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 				}
 			case "/fal-connect", "/fal-bill", "/cloud-connect", "/cloud-allowance", "/cloud-brief", "/cloud-approve-brief", "/cloud-submit", "/cloud-resume", "/cloud-reconcile":
 				updated, err = h.cloudCommand(rw, r, id, rev, values)
+			case "/edit-cue":
+				if !h.store.lab {
+					http.NotFound(rw, r)
+					return
+				}
+				updated, err = h.store.editCue(r.Context(), id, rev, values)
 			case "/music-cue", "/section-save", "/section-split", "/coverage-add", "/coverage-edit", "/section-edit", "/section-undo", "/section-reel", "/section-export":
 				var rel string
 				updated, rel, err = h.musicCommand(r.URL.Path, id, rev, values)
@@ -542,6 +548,9 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/move-to" {
 		target = pageURL(id, "board", sid, "") + "#active-shot"
 	}
+	if h.store.lab && view == "music" && (r.URL.Path == "/edit-cue" || r.URL.Path == "/music-cue") {
+		target += "#song-cues"
+	}
 	if view == "library" && values.Get("library_query") != "" {
 		target = "/?" + libraryReturnQuery(id, values).Encode() + "#takes"
 	}
@@ -621,6 +630,10 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	w.readinessFilter = query.Get("show")
 	w.showActivity = query.Get("open") == "activity"
 	w.sectionID = query.Get("section")
+	w.cueID = query.Get("cue")
+	if submission.Name == "/edit-cue" {
+		w.cueID = submission.Result.Values["cue"]
+	}
 	if query.Get("start") == "here" {
 		w.reviewFrom = query.Get("shot")
 	}

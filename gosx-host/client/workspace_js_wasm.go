@@ -52,6 +52,9 @@ func (ui *workspaceClient) mount() {
 	each(ui.doc, "[data-cue-batch]", func(form js.Value) {
 		ui.disposers = append(ui.disposers, mountCueChoices(ctx, form))
 	})
+	each(ui.doc, "[data-cue-browser]", func(root js.Value) {
+		ui.disposers = append(ui.disposers, mountCueBrowser(ctx, root))
+	})
 	each(ui.doc, "section[data-audition]", func(root js.Value) {
 		ui.disposers = append(ui.disposers, mountAudition(ctx, root))
 	})
