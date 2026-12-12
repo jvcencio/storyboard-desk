@@ -44,6 +44,7 @@ type workspacePage struct {
 	library                                             libraryQuery
 	showDrawing                                         bool
 	readinessFilter                                     string
+	sectionID                                           string
 	files                                               *fileReport
 	submission                                          action.View
 	nativeSave                                          bool
@@ -188,6 +189,22 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		rw.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		rw.Header().Set("Content-Disposition", `attachment; filename="storyboard.txt"`)
 		fmt.Fprint(rw, scriptText(p))
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/download/readiness" {
+		values := r.URL.Query()
+		name, contents, e := h.store.shotListCSV(values.Get("project"), values)
+		if e != nil {
+			status := http.StatusBadRequest
+			if errors.Is(e, ErrRevision) {
+				status = http.StatusConflict
+			}
+			http.Error(rw, e.Error(), status)
+			return
+		}
+		rw.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		rw.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+		rw.Write(contents)
 		return
 	}
 	if (r.Method == "GET" || r.Method == "HEAD") && r.URL.Path == "/fal-dialogue.wav" {
@@ -453,6 +470,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		if view == "library" && values.Get("library_query") != "" {
 			q = libraryReturnQuery(id, values)
 		}
+		if view == "sections" {
+			q.Set("section", values.Get("section"))
+			q.Set("scene", values.Get("scene_filter"))
+		}
 		if view == "scene-audio" {
 			q.Set("quote", values.Get("comparison_quote"))
 		}
@@ -460,7 +481,13 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 			q.Set("planner", openAISpec.Name)
 		}
 		r.URL.RawQuery = q.Encode()
-		h.render(rw, r, status, formFailure(r.URL.Path, formValues(values), err))
+		draft := formValues(values)
+		if r.URL.Path == "/coverage-edit" && values.Get("operation") == "update" {
+			for _, field := range []string{"include_in_handoff", "exclusive"} {
+				draft[field] = strconv.FormatBool(values.Get(field) == "true")
+			}
+		}
+		h.render(rw, r, status, formFailure(r.URL.Path, draft, err))
 		return
 	}
 	if updated != nil {
@@ -483,6 +510,11 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 	if view == "library" && values.Get("library_query") != "" {
 		target = "/?" + libraryReturnQuery(id, values).Encode() + "#takes"
+	}
+	if view == "sections" {
+		if section := sectionReturnID(updated, r.URL.Path, values); section != "" {
+			target = sectionURL(id, sid, values.Get("scene_filter"), section)
+		}
 	}
 	if view == "scene-audio" && preparedJobID.MatchString(values.Get("comparison_quote")) {
 		target += "&quote=" + url.QueryEscape(values.Get("comparison_quote")) + "#scene-voice"
@@ -541,6 +573,7 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 		view: query.Get("view"), scene: query.Get("scene"), message: submission.Message(), submission: submission}
 	w.scoutSearch = query.Get("q")
 	w.readinessFilter = query.Get("show")
+	w.sectionID = query.Get("section")
 	if w.view == "library" {
 		w.library = readLibraryQuery(query)
 		w.showDrawing = query.Get("drawing") == "1" || submission.Name == "/draw"

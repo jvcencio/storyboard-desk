@@ -35,7 +35,7 @@ func TestTakeUsesAcrossShotsAndSections(t *testing.T) {
 	}
 	w.store = &ProjectStore{inspect: true}
 	html = gosx.RenderHTML(w.takeCard(clip, w.linkedUses(visible)["a:source"]))
-	if strings.Contains(html, "view=sections") || strings.Contains(html, "Take bin") || !strings.Contains(html, "Coverage · Bridge") {
+	if !strings.Contains(html, "section=first#section-first") || strings.Contains(html, `method="post"`) || strings.Contains(html, "Take bin") || !strings.Contains(html, "Coverage · Bridge") {
 		t.Fatal("inspection exposed editing controls or hid the range")
 	}
 	w.shot = b

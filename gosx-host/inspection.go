@@ -37,7 +37,7 @@ func openInspection(dir string) (*ProjectStore, error) {
 
 func inspectionView(view string) bool {
 	switch view {
-	case "", "board", "readiness", "episode", "library", "review":
+	case "", "board", "readiness", "episode", "library", "review", "sections":
 		return true
 	}
 	return false
@@ -50,7 +50,7 @@ func inspectionRequest(r *http.Request) bool {
 	switch r.URL.Path {
 	case "/":
 		return inspectionView(r.URL.Query().Get("view"))
-	case "/workspace.css":
+	case "/workspace.css", "/download/readiness":
 		return true
 	}
 	return strings.HasPrefix(r.URL.Path, "/client/assets/") || strings.HasPrefix(r.URL.Path, "/media/")

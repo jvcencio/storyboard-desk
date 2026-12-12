@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"strings"
 
 	"m31labs.dev/gosx"
@@ -107,10 +106,7 @@ func (w workspacePage) linkedUses(visible []libraryTake) map[string][]takeUse {
 					}
 				}
 				label := fmt.Sprintf("%s · %s · %.2f–%.2f s", role, shotText(section, "label"), number(row, "in_seconds"), number(row, "out_seconds"))
-				href := ""
-				if !w.inspection() {
-					href = w.href("sections", "") + "#section-" + url.PathEscape(shotText(section, "id"))
-				}
+				href := sectionURL(shotText(w.project, "id"), "", w.scene, shotText(section, "id"))
 				uses[key] = append(uses[key], takeUse{label, href, true})
 			}
 		}

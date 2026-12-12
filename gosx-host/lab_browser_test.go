@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/chromedp/chromedp"
+	"m31labs.dev/gosx/desktop"
 )
 
 func TestWorkspaceGoClientLab(t *testing.T) {
@@ -24,7 +26,8 @@ func TestWorkspaceGoClientLab(t *testing.T) {
 	before := storeHashes(t, store.path)
 	id := shotText(p, "id")
 	sid := shotText(list(p, "shots")[0], "id")
-	ctx, origin := editorBrowser(t, &workspaceHandler{store: store, csrf: "lab-test"})
+	sheet := filepath.Join(t.TempDir(), "Valley.csv")
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: store, csrf: "lab-test", saveFile: func(opt desktop.SaveFileOptions) (string, error) { return sheet, nil }})
 	dir := "../build/verification/lab"
 	if e = os.MkdirAll(dir, 0755); e != nil {
 		t.Fatal(e)
@@ -65,6 +68,17 @@ func TestWorkspaceGoClientLab(t *testing.T) {
 	run(chromedp.Evaluate("document.querySelectorAll('.readiness-shot:not(.readiness-legend)').length", &missing))
 	if missing < 4 || missing > 6 {
 		t.Fatalf("missing clip filter: %d", missing)
+	}
+	run(chromedp.SetValue(".readiness-scope select", "Valley", chromedp.ByQuery), chromedp.Click(".readiness-scope button", chromedp.ByQuery), chromedp.WaitVisible("a[download][href*='scene=Valley']", chromedp.ByQuery), browserReady())
+	run(chromedp.Evaluate("document.querySelectorAll('.readiness-shot:not(.readiness-legend)').length", &missing))
+	if missing != 2 {
+		t.Fatalf("scene filter got %d", missing)
+	}
+	snap("scene-filter")
+	run(chromedp.Click("a[download][href*='/download/readiness']", chromedp.ByQuery), browserText("#download-status", "Saved Valley.csv"))
+	csv, e := os.ReadFile(sheet)
+	if e != nil || strings.Count(string(csv), "Valley") != 2 || strings.Contains(string(csv), "Ridge") {
+		t.Fatalf("wrong filtered download %v", e)
 	}
 	run(nav("library", "#takes"), browserReady(), chromedp.WaitVisible(".take-card", chromedp.ByQuery))
 	snap("library")
@@ -108,5 +122,94 @@ func TestWorkspaceGoClientLab(t *testing.T) {
 	}
 	if !reflect.DeepEqual(before, storeHashes(t, store.path)) {
 		t.Fatal("preview or navigation modified the workspace")
+	}
+}
+
+func TestWorkspaceGoClientSongSectionsLab(t *testing.T) {
+	store := testStore(t)
+	store.lab = true
+	store.settings = &AppSettings{DataDir: store.path}
+	p, err := seedLab(store, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := shotText(p, "id")
+	shots := list(p, "shots")
+	wav := fixtureWAV(8)
+	p, err = store.ImportMedia(id, "", "soundtrack", "track.wav", int64(len(wav)), bytes.NewReader(wav), documentRevision(p), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err = store.SplitSections(id, documentRevision(p), 0, 8, 4, "Part", "none")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := list(p, "music_sections")
+	first, second := shotText(parts[0], "id"), shotText(parts[1], "id")
+	for _, i := range []int{1, 0} {
+		clip := selectedAsset(shots[i], "clip")
+		if clip == nil {
+			if os.Getenv("STORYBOARD_REQUIRE_FFMPEG") == "1" {
+				t.Fatal("lab needs both clips")
+			}
+			t.Skip("FFmpeg required for section preview")
+		}
+		entry := ProjectDocument{"operation": rawValue("add"), "source_shot": shots[i]["id"], "source_asset": clip["id"], "in_seconds": rawValue(0), "out_seconds": rawValue(1 + i)}
+		p, err = store.SectionEdit(id, second, documentRevision(p), entry, i == 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := storeHashes(t, store.path)
+	reader, err := openInspection(store.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: reader, csrf: "inspect-test"})
+	run := func(actions ...chromedp.Action) {
+		t.Helper()
+		if e := chromedp.Run(ctx, actions...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	snap := func(name string) {
+		t.Helper()
+		var img []byte
+		var clean bool
+		run(chromedp.Evaluate("document.querySelector('form[method=post]')===null && document.documentElement.scrollWidth<=innerWidth+1", &clean), chromedp.CaptureScreenshot(&img))
+		dir := "../build/verification/lab"
+		if e := os.MkdirAll(dir, 0755); e != nil {
+			t.Fatal(e)
+		}
+		if e := os.WriteFile(filepath.Join(dir, name+".png"), img, 0644); e != nil {
+			t.Fatal(e)
+		}
+		if !clean {
+			t.Errorf("%s has overflow or editing controls", name)
+		}
+	}
+	run(chromedp.EmulateViewport(1400, 960), chromedp.Navigate(origin+pageURL(id, "readiness", "", "")), browserReady(), chromedp.WaitVisible(".coverage-line", chromedp.ByQuery), chromedp.Evaluate("document.querySelector('.coverage-line').parentNode.scrollIntoView({block:'center'})", nil))
+	var summary string
+	run(chromedp.Text("section:has(>.coverage-line)", &summary, chromedp.ByQuery))
+	if !strings.Contains(summary, "1.00 s extra") || !strings.Contains(summary, "2.00 s in cut · 2.00 s gap") {
+		t.Fatalf("wrong section coverage %s", summary)
+	}
+	snap("music-coverage")
+	run(chromedp.Click(".coverage-line a[href*='section="+second+"']", chromedp.ByQuery), chromedp.WaitVisible("#section-"+second+":target", chromedp.ByQuery), browserReady())
+	snap("section-detail")
+	run(chromedp.Click("details:has([data-review])>summary", chromedp.ByQuery), chromedp.WaitVisible("[data-review-play]", chromedp.ByQuery),
+		chromedp.Click("[data-review-play]", chromedp.ByQuery), chromedp.Poll("document.querySelector('[data-review-audio]').currentTime>4.1 && !document.querySelector('[data-review-shot] video').paused", nil),
+		chromedp.Poll("!document.querySelector('[data-kind=gap]').hidden && document.querySelector('[data-review-audio]').paused", nil))
+	var stop float64
+	run(chromedp.Evaluate("document.querySelector('[data-review-audio]').currentTime", &stop))
+	if stop < 5.95 || stop > 6.05 {
+		t.Fatalf("song stopped at %v", stop)
+	}
+	run(chromedp.Click(".section-picker a:first-child", chromedp.ByQuery), chromedp.WaitVisible("#section-"+first+":target", chromedp.ByQuery), browserReady(),
+		chromedp.EmulateViewport(390, 844), chromedp.Click(".section-picker a:nth-child(2)", chromedp.ByQuery), chromedp.WaitVisible("#section-"+second+":target", chromedp.ByQuery), browserReady())
+	snap("section-mobile")
+	if !reflect.DeepEqual(before, storeHashes(t, store.path)) {
+		t.Fatal("inspection changed a saved file")
 	}
 }

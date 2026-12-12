@@ -124,6 +124,12 @@ func (ui *capabilities) downloadValues(href string) (url.Values, bool) {
 		}
 	}
 	switch parsed.Path {
+	case "/download/readiness":
+		values.Set("kind", "readiness")
+		q := parsed.Query()
+		for _, key := range []string{"project", "revision", "scene", "show"} {
+			values.Set(key, q.Get(key))
+		}
 	case "/download/plan":
 		values.Set("kind", "plan")
 		values.Set("project", parsed.Query().Get("project"))

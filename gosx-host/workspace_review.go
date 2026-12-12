@@ -51,7 +51,15 @@ func (w workspacePage) review() gosx.Node {
 }
 func (w workspacePage) reviewPreview(a ProjectDocument) gosx.Node {
 	if shotText(a, "kind") == "clip" {
-		return el("video", attrs("src", mediaURL(shotText(w.project, "id"), shotText(a, "path")), "muted", "muted", "playsinline", "playsinline", "preload", "metadata"))
+		preload := "metadata"
+		if number(a, "duration_seconds") > 0 {
+			preload = "none"
+		}
+		options := attrs("src", mediaURL(shotText(w.project, "id"), shotText(a, "path")), "muted", "muted", "playsinline", "playsinline", "preload", preload)
+		if poster := shotText(a, "poster_path"); poster != "" {
+			options = append(options, gosx.Attr("poster", mediaURL(shotText(w.project, "id"), poster)))
+		}
+		return el("video", options)
 	}
 	return w.assetPreview(a)
 }
@@ -66,7 +74,7 @@ func (w workspacePage) sequenceReview(title, description string, rows []any) gos
 	return cls("section", "paper sequence-review", content...)
 }
 
-func (w workspacePage) sectionPreview(section ProjectDocument) gosx.Node {
+func (w workspacePage) sectionPreview(section ProjectDocument, idx sectionIndex) gosx.Node {
 	rows := []any{}
 	start, end := number(section, "start_seconds"), number(section, "end_seconds")
 	clock := start
@@ -80,12 +88,10 @@ func (w workspacePage) sectionPreview(section ProjectDocument) gosx.Node {
 		}
 		kind, available := "gap", 0.0
 		preview := cls("div", "review-gap", txt("This assembly source is unavailable."))
-		if shot, err := findShot(w.project, shotText(entry, "source_shot")); err == nil {
-			if asset, err := findAsset(shot, shotText(entry, "source_asset")); err == nil && shotText(asset, "binned_at") == "" {
-				preview = w.reviewPreview(asset)
-				kind = "clip"
-				available = max(0, min(number(entry, "out_seconds"), number(asset, "duration_seconds"))-number(entry, "in_seconds"))
-			}
+		if asset, reason := rangeSource(entry, idx.assets); reason == "" {
+			preview = w.reviewPreview(asset)
+			kind = "clip"
+			available = number(entry, "out_seconds") - number(entry, "in_seconds")
 		}
 		rows = append(rows, cls("article", "review-shot", attrs("data-review-shot", "true", "data-duration", fmt.Sprint(duration), "data-song-start", fmt.Sprint(clock), "data-start", fmt.Sprint(number(entry, "in_seconds")), "data-available", fmt.Sprint(available), "data-kind", kind), preview))
 		clock += duration

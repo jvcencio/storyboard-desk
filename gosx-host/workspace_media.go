@@ -158,7 +158,7 @@ func (w workspacePage) assetPreview(a ProjectDocument) gosx.Node {
 	src := mediaURL(shotText(w.project, "id"), shotText(a, "path"))
 	if shotText(a, "kind") == "clip" {
 		preload := "metadata"
-		if w.view == "library" && number(a, "duration_seconds") > 0 {
+		if (w.view == "library" || w.view == "sections") && number(a, "duration_seconds") > 0 {
 			preload = "none"
 		}
 		video := attrs("src", src, "controls", "controls", "preload", preload, "muted", "muted", "playsinline", "playsinline")

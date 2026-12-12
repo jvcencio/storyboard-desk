@@ -2,11 +2,15 @@
 
 ## Readiness and takes
 
+Choose a scene and **Filter**, then select a count such as **Short clips**. **Download … CSV** saves this shot list with original shot numbers, full-sequence start times, targets, selected filenames, source ranges, direction status and scene audio locks. The sheet uses the revision shown on screen. Refresh first if someone else saved a change. Generation and planning activity, song coverage, audio locks and source file checks cover the whole project.
+
 **Check source files** on Readiness is optional. Use **Quick check** to spot missing or resized files. **Verify contents** reads files with saved checksums, so allow extra time on a large project. Both check the current soundtrack, scene audio takes, visual references and every shot take, including binned ones. The report links shot issues back to their takes. Older files without checksums appear separately. The report describes the revision you opened and never repairs, replaces or moves media. Generated posters, unlisted files and historical soundtracks are outside this check.
 
 Open **Readiness** for a project overview. Choose a count to filter shots. The shot title opens the brief. The starter and footage columns open the corresponding library. Durations come from saved trim points and source metadata. A clip with no measured end is listed separately until you open the clip and save a range. A starter is optional for imported footage. Approvals refer to image generation.
 
-For music projects, the coverage bars compare preferred source ranges included in the handoff with section length. They exclude unavailable selections, changed source identifiers and invalid ranges. Export still checks the actual files. In audio-first projects the scene list identifies missing or outdated locks. Open findings include saved cuts.
+For music projects, the coverage bars compare usable preferred ranges included in the handoff with section length. The rough assembly counts only footage that fits inside the cut. An unavailable range leaves a gap in its original spot. Choose a section name to review the ranges and preview the cut against the song. Export checks the actual files.
+
+In audio-first projects the scene list identifies missing or outdated locks. Open findings include saved cuts.
 
 In **Media Library**, choose a shot, a scope and a status. Search by filename, shot, scene, take number, review notes or angle. Press **Apply filters**. The destination named above the file picker is where an upload will go. The library shows up to 12 takes per page. **Pin for comparison** keeps a take while you browse other shots. Choose **Compare with pinned take** to see the pair without changing either selection. Two playable clips share a muted transport and scrubber aligned to the saved in points. Playback ends at the shorter range. **Clear comparison** removes the pair from the view.
 
@@ -18,7 +22,7 @@ Use **Preview impact** before a broad change. Review the affected shots and scen
 
 ### Read-only inspection
 
-Choose **Inspect** from **Storyboard Desk Tools.command** and select a workspace folder. Storyboard, Readiness, Episode map, Review sequence and Media Library are available without starting background workers or taking the writer lock. Refresh to see newly saved revisions. All edits are disabled and the inspector cannot make paid requests. A warning identifies unreadable projects. Their files remain in place.
+Choose **Inspect** from **Storyboard Desk Tools.command** and select a workspace folder. Storyboard, Readiness, Episode map, Review sequence, Song sections and Media Library are available without starting background workers or taking the writer lock. Refresh to see newly saved revisions. All edits are disabled and the inspector cannot make paid requests. A warning identifies unreadable projects. Their files remain in place.
 
 ### Checkpoints
 
@@ -66,9 +70,11 @@ Import a short H.264 MP4 and review it under **Clips**. Save its in/out range or
 
 Create a project with **Music video** enabled. Use **Music & lyrics** to attach a PCM WAV and paste your lyrics. Text is retained as supplied; shot allocations and musical alignment are separate choices.
 
-Import your clips, then open **Song sections**. You can name a section such as Chorus 1, or use **Split time range** for rough fifteen-second working portions and label them later. A time boundary is a guide you provide, not something the app inferred from the recording.
+Import your clips and attach your song. Open **Song sections**. Use **Add a song section** to name a section such as Chorus 1 or **Split a time range into portions** to make working portions you can label later. You supply the boundaries.
 
-Use **Collect footage** to add source clips from **Media Library**. The coverage bin holds alternatives independently from the optional rough assembly. Edit an option to set its preferred range, angle, musical tag and notes. Reservation is optional; it can keep a clip exclusive to one section, but is never applied automatically.
+Choose a section to open its ranges. **Edit range or order** lets you adjust a source, move it or remove it. Edits return to that section. **View source take** opens the corresponding library card. If you replace the soundtrack, older sections remain available for reference. Only sections matching the current song appear in the library's collection menus.
+
+Expand **Collect for a song section** in the Media Library. **Collect in coverage bin** saves alternatives. **Append to rough assembly** adds a range to the cut. You can adjust each preferred range, angle, musical tag and notes. Reserve a clip to keep it exclusive to one section.
 
 Choose **Preferred source ranges** and export a selects reel. You get one silent MP4 plus source-cut maps. For example, collect 24 seconds for a 15-second chorus, then split and trim it in iMovie. The app does not fit the footage to fifteen seconds for you. Keep the original song as your soundtrack.
 
