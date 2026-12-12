@@ -136,6 +136,9 @@ scenes without a current lock. On an editable lab copy, choose Plan sections
 beside a gap to split it at selected saved cues. Listen before saving.
 Undo last section edit can reverse the whole group.
 Previewing a saved range leaves the timing and original files alone.
+In Readiness, Check source files and Verify contents can reveal identical
+copies. Open Identical contents for paths and take links. Nothing is
+removed, and intentional versions can have their own trims and approvals.
 Exports lists saved downloads, latest first. Verify ZIP checks a release
 against its own manifest. Use 8 to check a release stored elsewhere.
 This reads the ZIP without extracting it. Check the version before delivery.

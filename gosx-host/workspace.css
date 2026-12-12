@@ -202,6 +202,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .file-actions,.file-problem {display:flex;align-items:center;flex-wrap:wrap;gap:12px}
 .file-problem {border-top:1px solid var(--line);justify-content:space-between;padding:10px 0}
 .file-problem strong {color:#944322;font-size:14px}
+.matching-sources {margin:14px 0;border:1px solid var(--line);padding:14px;background:#f2f4ec;border-radius:5px;overflow-wrap:anywhere}
+.matching-sources summary {font-size:14px}
+.matching-sources article {margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px}
+.matching-sources article div {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 18px;align-items:baseline;margin:10px 0}
+.matching-sources article .ready-link {justify-self:start}
+@media(max-width:750px){.matching-sources article div{grid-template-columns:minmax(0,1fr)}.matching-sources .button {white-space:normal}}
 .check-progress {display:flex;gap:16px;align-items:center}
 .check-progress progress {flex:1 1 auto;accent-color:var(--accent);min-width:0}
 .check-status:not(:empty) {font-size:13px;padding:8px 0;overflow-wrap:anywhere}

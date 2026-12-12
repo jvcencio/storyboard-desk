@@ -16,6 +16,52 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
+func TestWorkspaceGoClientVerifiedCopies(t *testing.T) {
+	s := testStore(t)
+	p := matchingFixture(t, s)
+	id := shotText(p, "id")
+	before := storeHashes(t, s.path)
+	reader, e := openInspection(s.path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer reader.Close()
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: reader})
+	snap := labScreens(t, ctx, true)
+	run := func(steps ...chromedp.Action) {
+		t.Helper()
+		if err := chromedp.Run(ctx, steps...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click := func(sel string) chromedp.Action { return chromedp.Click("#file-checks "+sel, chromedp.ByQuery) }
+	dir := t.TempDir()
+	top := chromedp.Evaluate(`document.querySelector("#file-checks").scrollIntoView()`, nil)
+	run(chromedp.EmulateViewport(1410, 930), browser.SetDownloadBehavior(browser.SetDownloadBehaviorBehaviorAllow).WithDownloadPath(dir),
+		chromedp.Navigate(origin+pageURL(id, "readiness", "", "")+"#file-checks"), browserReady(), click("summary"), click("a[href*='check=hashes']"),
+		browserText(".matching-sources summary", "Identical contents · 3 files in 1 group"), click(".matching-sources summary"),
+		chromedp.Poll(`document.querySelectorAll(".matching-sources article a").length===3 && !document.querySelector(".file-problem")`, nil, chromedp.WithPollingTimeout(5*time.Second)), top)
+	snap("verified-copies")
+	run(chromedp.EmulateViewport(390, 844), top)
+	snap("verified-copies-mobile")
+	run(click(".matching-sources a[download]"))
+	var data []byte
+	for end := time.Now().Add(4 * time.Second); time.Now().Before(end); {
+		data, e = os.ReadFile(filepath.Join(dir, "matching-source-paths.csv"))
+		if e == nil && len(data) > 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !strings.Contains(string(data), "binned") || strings.Count(string(data), "media/") != 3 || strings.Contains(string(data), s.path) {
+		t.Fatal("wrong export", e)
+	}
+	run(click("[data-dismiss-check]"), chromedp.Poll(`!document.querySelector(".matching-sources")`, nil))
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("read-only scan changed the store")
+	}
+}
+
 func TestWorkspaceGoClientSourceChecks(t *testing.T) {
 	s := testStore(t)
 	s.lab = true

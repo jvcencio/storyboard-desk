@@ -19,6 +19,7 @@ type fileReport struct {
 	hashes                    bool
 	checked, matched, unknown int
 	problems                  []fileProblem
+	copies                    *copyReport
 	selected                  map[string]string
 }
 type fileProblem struct{ Name, Path, Reason, Href string }
@@ -114,6 +115,8 @@ func (w workspacePage) scanFiles(ctx context.Context, hashes bool, progress func
 		return &fileReport{interrupted: "Check canceled."}
 	}
 	bad := map[sourceID]string{}
+	var verified verifiedCopies
+	withCopies := hashes && (w.labMode() || w.inspection())
 	records := sourceRecords(w.project, w.shots)
 	total := 0
 	if progress != nil {
@@ -126,14 +129,26 @@ func (w workspacePage) scanFiles(ctx context.Context, hashes bool, progress func
 			return &fileReport{interrupted: "Check canceled."}
 		}
 		var bytesRead func(int64, int64)
+		key := sourceKey(r.asset)
+		size := key.size
 		if progress != nil {
 			progress(report.checked, total, 0, r.label)
-			bytesRead = func(done, size int64) { progress(report.checked, total, float64(done)/float64(size), r.label) }
+		}
+		if progress != nil || (withCopies && size <= 0) {
+			bytesRead = func(done, actual int64) {
+				size = actual
+				if progress != nil {
+					progress(report.checked, total, float64(done)/float64(actual), r.label)
+				}
+			}
 		}
 		reason := w.store.checkSourceProgress(ctx, pid, r.asset, buf, bytesRead)
 		report.checked++
 		if reason == "" {
 			report.matched++
+			if withCopies {
+				verified.add(key, size, r)
+			}
 			continue
 		}
 		if reason == "No saved checksum" {
@@ -143,7 +158,6 @@ func (w workspacePage) scanFiles(ctx context.Context, hashes bool, progress func
 		if r.shot != "" {
 			href = w.takeLink(r.shot, shotText(r.asset, "id"))
 		}
-		key := sourceKey(r.asset)
 		bad[key] = reason
 		path := key.path
 		if !key.valid() {
@@ -156,6 +170,9 @@ func (w workspacePage) scanFiles(ctx context.Context, hashes bool, progress func
 	}
 	if len(bad) > 0 {
 		report.selected = selectedWarnings(w.shots, bad)
+	}
+	if withCopies {
+		report.copies = verified.report(w, progress != nil)
 	}
 	current, err := w.store.Load(pid)
 	if err != nil || documentRevision(current) != documentRevision(w.project) {
@@ -199,6 +216,7 @@ func selectedWarnings(shots []ProjectDocument, bad map[sourceID]string) map[stri
 type sourceResults struct {
 	Summary, Message, Help string
 	Issues                 []fileProblem
+	Copies                 *copyReport
 	Selected               map[string]string
 }
 
@@ -225,6 +243,7 @@ func (w workspacePage) sourceResults() sourceResults {
 		result.Help = "For missing or damaged media with a saved checksum, choose 10 in Storyboard Desk Tools. It looks for exact matches in the same project or a checkpoint and opens a separate recovery trial."
 	}
 	result.Issues = report.problems
+	result.Copies = report.copies
 	result.Selected = report.selected
 	if n := len(report.selected); n > 0 {
 		result.Message += " Selected media affected on " + countLabel(n, "shot") + "."
@@ -250,6 +269,9 @@ func (w workspacePage) fileChecks(base string) gosx.Node {
 		children = append(children, el("p", attrs("data-file-result", ""), txt(result.Message)))
 		if result.Help != "" {
 			children = append(children, cls("p", "fine", attrs("data-file-result", ""), txt(result.Help)))
+		}
+		if result.Copies != nil {
+			children = append(children, result.Copies.panel())
 		}
 		for _, issue := range result.Issues {
 			var title gosx.Node = el("span", txt(issue.Name))

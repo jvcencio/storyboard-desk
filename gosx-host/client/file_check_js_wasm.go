@@ -26,7 +26,7 @@ func mountFileCheck(ctx context.Context, root js.Value) func() {
 	progress := query(busy, "progress")
 	var stream js.Value
 	var events *eventScope
-	var csvURL string
+	var csvURL, copiesURL string
 	warnings := func(selected js.Value) {
 		each(doc, "[data-source-warning]", func(row js.Value) {
 			label := ""
@@ -39,6 +39,8 @@ func mountFileCheck(ctx context.Context, root js.Value) func() {
 		})
 	}
 	clear := func() {
+		releaseObjectURL(copiesURL)
+		copiesURL = ""
 		releaseObjectURL(csvURL)
 		csvURL = ""
 		each(root, "[data-file-result]", func(n js.Value) { n.Call("remove") })
@@ -77,6 +79,38 @@ func mountFileCheck(ctx context.Context, root js.Value) func() {
 		add(node("p", "", result.Get("Message").String()))
 		if help := result.Get("Help").String(); help != "" {
 			add(node("p", "fine", help))
+		}
+		if copies := result.Get("Copies"); copies.Truthy() {
+			details := node("details", "matching-sources", "")
+			details.Call("append", node("summary", "", copies.Get("Summary").String()), node("p", "fine", copies.Get("Note").String()))
+			if csv := copies.Get("CSV").String(); csv != "" {
+				download := node("a", "button secondary", "Download all matching paths CSV")
+				blob := js.Global().Get("Blob").New([]any{csv}, map[string]any{"type": "text/csv;charset=utf-8"})
+				offerDownload(download, blob, "matching-source-paths.csv")
+				copiesURL = attr(download, "href")
+				details.Call("appendChild", download)
+			}
+			groups := copies.Get("Groups")
+			for i := 0; i < groups.Length(); i++ {
+				g := groups.Index(i)
+				group := node("article", "", "")
+				group.Call("appendChild", node("strong", "", g.Get("Label").String()))
+				paths := g.Get("Paths")
+				for j := 0; j < paths.Length(); j++ {
+					r := paths.Index(j)
+					name, href := r.Get("Name").String(), r.Get("Href").String()
+					title := node("span", "", name)
+					if strings.HasPrefix(href, "/?") {
+						title = node("a", "ready-link", name)
+						title.Set("href", href)
+					}
+					line := node("div", "", "")
+					line.Call("append", title, node("span", "fine", r.Get("Path").String()))
+					group.Call("appendChild", line)
+				}
+				details.Call("appendChild", group)
+			}
+			add(details)
 		}
 		issues := result.Get("Issues")
 		if issues.Truthy() && issues.Length() > 0 {
@@ -147,5 +181,5 @@ func mountFileCheck(ctx context.Context, root js.Value) func() {
 	})
 	scope.on(query(busy, "button"), "click", func(js.Value) { stop("Canceled. No results were kept.") })
 	scope.on(dismiss, "click", func(e js.Value) { e.Call("preventDefault"); clear(); setText(status, "") })
-	return func() { stop(""); releaseObjectURL(csvURL); scope.Dispose() }
+	return func() { stop(""); releaseObjectURL(csvURL); releaseObjectURL(copiesURL); scope.Dispose() }
 }
