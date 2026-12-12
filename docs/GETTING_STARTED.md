@@ -36,6 +36,8 @@ Choose **7** in **Storyboard Desk Tools.command**. Select your workspace folder,
 
 The trial includes `project.json` and the project's `media` folder. Allow enough space for both. Unsaved drafts, exports, provider queues, workspace records and other projects stay behind. Edits in either window remain separate. The lab does not sync edits to the original. Temporary files may expire. If you want to keep the experiment, note the temporary workspace path in Terminal, stop the lab, then create a checkpoint of that temporary folder.
 
+Choose **Review trial changes** in the lab banner to compare the opening revision with your saved edits. You can follow changed shots to their briefs and takes, check timing and approvals, and **Download report** to keep a text summary. This comparison uses the starting copy held in memory. Later saves in the original editor do not change it. The comparison ends when the lab closes.
+
 ### Checkpoints
 
 To try the updated editor on your own material, choose **Try edits on a temporary copy of a checkpoint**. The lab verifies the ZIP and extracts it into a fresh private folder. Each launch starts again from the archive. The lab blocks provider calls and leaves the ZIP and original data folder unchanged. Allow enough free space for the extracted files. Keep any work you want by making a new checkpoint of the temporary folder after closing the lab.

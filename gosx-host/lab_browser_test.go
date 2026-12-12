@@ -4,6 +4,8 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -14,6 +16,29 @@ import (
 	"github.com/chromedp/chromedp"
 	"m31labs.dev/gosx/desktop"
 )
+
+func labScreens(t *testing.T, ctx context.Context, inspect bool) func(string) {
+	t.Helper()
+	dir := "../build/verification/lab"
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	return func(name string) {
+		t.Helper()
+		var shot []byte
+		var overflow, editing bool
+		if err := chromedp.Run(ctx, chromedp.Evaluate("document.documentElement.scrollWidth>innerWidth+1", &overflow),
+			chromedp.Evaluate("document.querySelector('form[method=post]')!==null", &editing), chromedp.CaptureScreenshot(&shot)); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name+".png"), shot, 0644); err != nil {
+			t.Fatal(err)
+		}
+		if overflow || inspect && editing {
+			t.Errorf("%s overflow=%t inspection=%t edits=%t", name, overflow, inspect, editing)
+		}
+	}
+}
 
 func TestWorkspaceGoClientLab(t *testing.T) {
 	store := testStore(t)
@@ -28,28 +53,14 @@ func TestWorkspaceGoClientLab(t *testing.T) {
 	sid := shotText(list(p, "shots")[0], "id")
 	sheet := filepath.Join(t.TempDir(), "Valley.csv")
 	ctx, origin := editorBrowser(t, &workspaceHandler{store: store, csrf: "lab-test", saveFile: func(opt desktop.SaveFileOptions) (string, error) { return sheet, nil }})
-	dir := "../build/verification/lab"
-	if e = os.MkdirAll(dir, 0755); e != nil {
-		t.Fatal(e)
-	}
+
 	run := func(actions ...chromedp.Action) {
 		t.Helper()
 		if err := chromedp.Run(ctx, actions...); err != nil {
 			t.Fatal(err)
 		}
 	}
-	snap := func(name string) {
-		t.Helper()
-		var screenshot []byte
-		var overflow bool
-		run(chromedp.Evaluate("document.documentElement.scrollWidth > innerWidth+1", &overflow), chromedp.CaptureScreenshot(&screenshot))
-		if err := os.WriteFile(filepath.Join(dir, name+".png"), screenshot, 0644); err != nil {
-			t.Fatal(err)
-		}
-		if overflow {
-			t.Errorf("%s has horizontal overflow", name)
-		}
-	}
+	snap := labScreens(t, ctx, false)
 	nav := func(view, fragment string) chromedp.Action {
 		return chromedp.Navigate(origin + pageURL(id, view, sid, "") + fragment)
 	}
@@ -224,22 +235,7 @@ func TestWorkspaceGoClientSongSectionsLab(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	snap := func(name string) {
-		t.Helper()
-		var img []byte
-		var clean bool
-		run(chromedp.Evaluate("document.querySelector('form[method=post]')===null && document.documentElement.scrollWidth<=innerWidth+1", &clean), chromedp.CaptureScreenshot(&img))
-		dir := "../build/verification/lab"
-		if e := os.MkdirAll(dir, 0755); e != nil {
-			t.Fatal(e)
-		}
-		if e := os.WriteFile(filepath.Join(dir, name+".png"), img, 0644); e != nil {
-			t.Fatal(e)
-		}
-		if !clean {
-			t.Errorf("%s has overflow or editing controls", name)
-		}
-	}
+	snap := labScreens(t, ctx, true)
 	run(chromedp.EmulateViewport(1400, 960), chromedp.Navigate(origin+pageURL(id, "readiness", "", "")), browserReady(), chromedp.WaitVisible(".coverage-line", chromedp.ByQuery), chromedp.Evaluate("document.querySelector('.coverage-line').parentNode.scrollIntoView({block:'center'})", nil))
 	var summary string
 	run(chromedp.Text("section:has(>.coverage-line)", &summary, chromedp.ByQuery))
@@ -276,6 +272,60 @@ func TestWorkspaceGoClientSongSectionsLab(t *testing.T) {
 	snap("section-mobile")
 	if !reflect.DeepEqual(before, storeHashes(t, store.path)) {
 		t.Fatal("inspection changed a saved file")
+	}
+}
+
+func TestWorkspaceGoClientLabTrial(t *testing.T) {
+	source := testStore(t)
+	source.lab = true
+	p, e := seedLab(source, true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	id := shotText(p, "id")
+	shots := list(p, "shots")
+	sid := shotText(shots[1], "id")
+	before := storeHashes(t, source.path)
+	reader, e := openInspection(source.path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	trial, e := projectLab(reader, id, t.TempDir(), io.Discard)
+	reader.Close()
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer trial.Close()
+	if _, e = trial.Choose(id, shotText(shots[0], "id"), "keyframe", shotText(list(shots[0], "assets")[1], "id"), false, documentRevision(p)); e != nil {
+		t.Fatal(e)
+	}
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: trial, csrf: "trial-only"})
+	snap := labScreens(t, ctx, false)
+	run := func(actions ...chromedp.Action) {
+		t.Helper()
+		if e := chromedp.Run(ctx, actions...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	run(chromedp.EmulateViewport(1400, 960), chromedp.Navigate(origin+pageURL(id, "board", sid, "")+"#shot-editor"), browserReady(),
+		chromedp.SetValue("form[action='/save'] input[name=duration]", "5", chromedp.ByQuery))
+	if _, err := chromedp.RunResponse(ctx, chromedp.Click("form[action='/save'] button", chromedp.ByQuery)); err != nil {
+		t.Fatal(err)
+	}
+	run(browserReady(), chromedp.Click(".lab-notice a", chromedp.ByQuery), chromedp.WaitVisible("#trial", chromedp.ByQuery), browserReady())
+	var result string
+	run(chromedp.Text("#trial", &result, chromedp.ByQuery))
+	if !strings.Contains(result, "starter approval lost") || !strings.Contains(result, "3.00 → 5.00 s") {
+		t.Fatal(result)
+	}
+	snap("trial-changes")
+	run(chromedp.EmulateViewport(390, 844), chromedp.Evaluate("document.querySelector('#trial').scrollIntoView()", nil))
+	snap("trial-mobile")
+	run(chromedp.Click(".trial-line a[href*='shot="+sid+"'][href*='view=library']", chromedp.ByQuery), chromedp.WaitVisible("#takes", chromedp.ByQuery), browserReady())
+	var selected string
+	run(chromedp.Value(".library-filters select[name=shot]", &selected, chromedp.ByQuery))
+	if selected != sid || !reflect.DeepEqual(before, storeHashes(t, source.path)) {
+		t.Fatal("trial used the wrong shot or modified the source")
 	}
 }
 

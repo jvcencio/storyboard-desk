@@ -187,7 +187,7 @@ func projectLab(source *ProjectStore, id, temp string, out io.Writer) (*ProjectS
 	if err != nil {
 		return nil, err
 	}
-	lab.labSourceID = id
+	lab.labBaseline = copied
 	lab.labNote = fmt.Sprintf("Independent copy from revision %d · no sync to original", rev)
 	if health.issues > 0 {
 		lab.labNote += " · " + countLabel(health.issues, "source issue") + " at copy time. Check Readiness."

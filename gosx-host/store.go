@@ -53,7 +53,7 @@ type ProjectStore struct {
 	closed      bool
 	lab         bool
 	labNote     string
-	labSourceID string
+	labBaseline projectSnapshot
 	inspect     bool
 }
 

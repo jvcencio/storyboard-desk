@@ -27,6 +27,8 @@ On Mac, **Storyboard Desk Tools.command** opens a menu for read-only inspection,
 
 For an editable trial of one saved project, choose **7** and enter the project number in Terminal. The original editor can stay open. The trial copies the saved board and its media folder. Later changes stay separate. For a full backup including exports and workspace records, use a checkpoint.
 
+Choose **Review trial changes** in the lab banner to see changes to shots, clip ranges, starter approvals, scene audio locks and song coverage. **Download report** saves a text summary before the lab closes.
+
 The same operations are available from the lab binary or the normal command-line build. Supply the source and destination explicitly. Replace `:pick` with a project ID to skip the interactive list.
 
 ```sh

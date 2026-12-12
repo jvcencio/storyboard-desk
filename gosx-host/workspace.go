@@ -192,6 +192,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(rw, scriptText(p))
 		return
 	}
+	if r.Method == http.MethodGet && r.URL.Path == "/download/trial" {
+		h.trialReport(rw, r)
+		return
+	}
 	if r.Method == http.MethodGet && r.URL.Path == "/download/readiness" {
 		values := r.URL.Query()
 		name, contents, e := h.store.shotListCSV(values.Get("project"), values)
@@ -572,6 +576,10 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	w := workspacePage{store: h.store, nativeSave: h.saveFile != nil, quoteID: query.Get("quote"),
 		projects: projects, projectIssues: index.issues, project: project.document, shots: project.shots, csrf: h.csrf,
 		view: query.Get("view"), scene: query.Get("scene"), message: submission.Message(), submission: submission}
+	if w.view == "trial" && !w.hasTrial() {
+		http.NotFound(rw, r)
+		return
+	}
 	w.scoutSearch = query.Get("q")
 	w.readinessFilter = query.Get("show")
 	w.sectionID = query.Get("section")
@@ -638,7 +646,11 @@ func (w workspacePage) render() gosx.Node {
 		saveStatus = "Read only"
 		side = append(side, cls("p", "local-status", txt("Read-only inspection")))
 	} else {
-		side = append(side, link("＋ New project", "#new-project", "button secondary"), link("Scouting library", w.href("scouting", shotText(w.shot, "id")), "project-link"), cls("p", "local-status", txt("● Saved on your computer")))
+		status := "● Saved on your computer"
+		if w.labMode() {
+			status = "● Temporary lab workspace"
+		}
+		side = append(side, link("＋ New project", "#new-project", "button secondary"), link("Scouting library", w.href("scouting", shotText(w.shot, "id")), "project-link"), cls("p", "local-status", txt(status)))
 	}
 	sidebar := cls("aside", "sidebar", side...)
 	if w.submission.Submitted() && !downloadForm(w.submission.Name) {
@@ -647,10 +659,14 @@ func (w workspacePage) render() gosx.Node {
 	main := []any{cls("header", "topbar", txt("WORKBENCH / "+shotText(w.project, "title")), cls("span", "fine", attrs("id", "download-status", "role", "status")), cls("span", "status", attrs("id", "save-status"), txt(saveStatus)))}
 	if w.labMode() {
 		note := "Temporary workspace · provider requests disabled"
-		if w.store.labNote != "" && w.store.labSourceID == shotText(w.project, "id") {
+		banner := []any{el("strong", txt("Storyboard Lab"))}
+		if w.hasTrial() {
 			note += " · " + w.store.labNote
+			banner = append(banner, txt(note), link("Review trial changes", w.href("trial", "")+"#trial", "ready-link"))
+		} else {
+			banner = append(banner, txt(note))
 		}
-		main = append(main, cls("div", "lab-notice", el("strong", txt("Storyboard Lab")), txt(note)))
+		main = append(main, cls("div", "lab-notice", banner...))
 	}
 	if len(w.projectIssues) > 0 {
 		issues := []any{el("summary", txt(fmt.Sprintf("Unavailable projects (%d)", len(w.projectIssues)))), el("p", txt("These items could not be opened. Check the original folder or restore a verified copy to a separate location."))}
@@ -710,6 +726,8 @@ func (w workspacePage) render() gosx.Node {
 		}
 		main = append(main, cls("nav", "tabs", attrs("aria-label", "Workspace views"), fragment(tabs...)))
 		switch w.view {
+		case "trial":
+			main = append(main, w.trialView())
 		case "readiness":
 			main = append(main, w.readiness())
 		case "planning":

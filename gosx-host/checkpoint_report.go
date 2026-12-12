@@ -103,57 +103,14 @@ func reportBoardChanges(out io.Writer, old, new projectSnapshot) {
 		title = fmt.Sprintf("%q → %s", shotText(a, "title"), title)
 	}
 	fmt.Fprintf(out, "\n%s · %s · revision %d → %d\n", title, shotText(b, "id"), documentRevision(a), documentRevision(b))
-	if changes := changedFields(a, b, "shots", "title"); len(changes) > 0 {
-		fmt.Fprintln(out, "  Project · "+strings.Join(changes, ", "))
-	}
-	indices := map[string]int{}
-	delta := 0.0
-	for i, row := range old.shots {
-		indices[shotText(row, "id")] = i
-		delta -= number(row, "duration")
-	}
-	for i, row := range new.shots {
-		id := shotText(row, "id")
-		delta += number(row, "duration")
-		label := fmt.Sprintf("%03d · %q", (i+1)*10, shotText(row, "title"))
-		j, ok := indices[id]
-		if !ok {
-			fmt.Fprintf(out, "  Added shot %s · %.2f s\n", label, number(row, "duration"))
-			continue
-		}
-		delete(indices, id)
-		prev := old.shots[j]
-		var changes []string
-		if i != j {
-			changes = append(changes, fmt.Sprintf("was %03d", (j+1)*10))
-		}
-		if number(prev, "duration") != number(row, "duration") {
-			changes = append(changes, fmt.Sprintf("%.2f → %.2f s", number(prev, "duration"), number(row, "duration")))
-		}
-		for _, kind := range []string{"sketch", "keyframe", "clip"} {
-			k := "selected_" + kind
-			if shotText(prev, k) != shotText(row, k) {
-				changes = append(changes, kind+" "+selectionLabel(prev, kind)+" → "+selectionLabel(row, kind))
-			}
-		}
-		if imageApproved(a, prev) != imageApproved(b, row) {
-			if imageApproved(b, row) {
-				changes = append(changes, "starter approved")
-			} else {
-				changes = append(changes, "starter approval lost")
-			}
-		}
-		changes = append(changes, changedFields(prev, row, "selected_sketch", "selected_keyframe", "selected_clip", "duration")...)
-		if len(changes) > 0 {
-			fmt.Fprintf(out, "  %s · %s\n", label, strings.Join(changes, ", "))
+	c := compareStoredBoards(old, new)
+	fmt.Fprintf(out, "  Shots %d → %d · Running time %s → %s · Approved starters %d → %d · Shots with enough footage %d → %d\n", len(c.before.rows), len(c.after.rows), sectionSeconds(c.before.runtime), sectionSeconds(c.after.runtime), c.before.approved, c.after.approved, c.before.ready, c.after.ready)
+	for _, group := range [][]boardChange{c.project, c.shots, c.sections} {
+		for _, line := range group {
+			fmt.Fprintf(out, "  %s · %s\n", line.label, strings.Join(line.details, ", "))
 		}
 	}
-	for _, row := range old.shots {
-		if i, ok := indices[shotText(row, "id")]; ok {
-			fmt.Fprintf(out, "  Removed shot %03d · %q · %.2f s\n", (i+1)*10, shotText(row, "title"), number(row, "duration"))
-		}
-	}
-	if delta = roundSeconds(delta); delta != 0 {
+	if delta := roundSeconds(c.after.runtime - c.before.runtime); delta != 0 {
 		fmt.Fprintf(out, "  Runtime change · %+.2f s\n", delta)
 	}
 }

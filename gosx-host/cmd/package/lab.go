@@ -46,6 +46,8 @@ choose the workspace folder and enter a project number in Terminal.
 Only the saved board and its media folder are copied. If a save interrupts
 the copy, try again when the save finishes. The trial never syncs back.
 Exports, settings, account records and pending jobs stay in the original.
+Choose Review trial changes in the lab banner to compare your saved edits
+with the starting revision. Download report saves a text summary.
 
 For a full workspace backup, first close the original editor. Use 2
 to save a checkpoint ZIP outside the data folder. Use 6 to open a
