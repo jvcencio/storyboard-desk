@@ -109,7 +109,9 @@ If a second window saves while you are editing a shot in the lab, **Review your 
 
 ### Read-only inspection
 
-Choose **Inspect** from **Storyboard Desk Tools.command** and select a workspace folder. Storyboard, Readiness, Episode map, Scene audio, Review sequence, Music & lyrics, Song sections, Media Library and Exports are available without starting background workers or taking the writer lock. Refresh to see newly saved revisions. All edits are disabled and the inspector cannot make paid requests. A warning identifies unreadable projects. Their files remain in place.
+Choose **Inspect** from **Storyboard Desk Tools.command** and select a workspace folder. Storyboard, Readiness, Episode map, Scene audio, Review sequence, Music & lyrics, Song sections, Media Library, References and Exports are available without starting background workers or taking the writer lock. Refresh to see newly saved revisions. All edits are disabled and the inspector cannot make paid requests. A warning identifies unreadable projects. Their files remain in place.
+
+In **References**, search by filename, link, title or note. Open a thumbnail to see the original. Choose **Compare with a shot** to see a reference beside the shot’s selected starter. Switch shots, drag the **Split view** divider or zoom to check details. Comparisons leave starter choices and approvals alone. External links open only when you choose them.
 
 Open **Scene audio** or choose a scene under **Locked performances** in Readiness. Select **Set cue** beside a line, then **Play from cue** on each saved take to compare the same moment. Scene seconds count only shots in this scene, including return visits. The inspector shows lock changes and short takes. It has no recording, upload or locking controls.
 

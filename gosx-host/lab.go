@@ -87,7 +87,9 @@ func openLabStore(dir string, sample bool) (*ProjectStore, error) {
 	return s, nil
 }
 
-func seedLab(s *ProjectStore, clips bool) (ProjectDocument, error) {
+// The full sample adds references before approving starters and optional
+// motion clips when FFmpeg is available. Minimal test fixtures omit both.
+func seedLab(s *ProjectStore, full bool) (ProjectDocument, error) {
 	if !s.lab {
 		return nil, fmt.Errorf("example projects require the isolated lab")
 	}
@@ -101,6 +103,22 @@ func seedLab(s *ProjectStore, clips bool) (ProjectDocument, error) {
 		return nil, err
 	}
 	id := shotText(p, "id")
+	if full {
+		for i, r := range []struct{ name, note string }{
+			{"Ridge at sunrise", "Keep the brightest snow just under the sun."},
+			{"Cool river light", "Look for a silver edge on the near bank."},
+			{"Evening shadow", "Hold the last orange light above the trees."},
+		} {
+			data, e := labArtwork(5 + i)
+			if e != nil {
+				return nil, e
+			}
+			p, e = s.ImportMedia(id, "", "reference", fmt.Sprintf("Valley %02d.png", i+1), int64(len(data)), bytes.NewReader(data), documentRevision(p), r.name, r.note)
+			if e != nil {
+				return nil, e
+			}
+		}
+	}
 	for i, shot := range list(p, "shots")[:4] {
 		sid := shotText(shot, "id")
 		importTake := func(kind, name string, data []byte, selectIt bool) error {
@@ -127,7 +145,7 @@ func seedLab(s *ProjectStore, clips bool) (ProjectDocument, error) {
 				return nil, e
 			}
 		}
-		if !clips || i > 1 {
+		if !full || i > 1 {
 			continue
 		}
 		if _, e := exec.LookPath("ffmpeg"); e != nil {

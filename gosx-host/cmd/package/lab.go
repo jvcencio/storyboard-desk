@@ -40,6 +40,8 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
 2. In Media Library, try Whole project, Apply filters and Contact sheet.
    Open a take, pin it and compare a second one. Two videos share playback.
    For two stills, try Split view and drag across the image.
+   In References, choose Compare with a shot under Cool river light.
+   Choose 030 and Compare to check the palette against its starter.
 3. Change the look in Brief & appearance and use Preview impact to see
    which shots would need attention. Preview leaves the draft unsaved.
    If a second window saves while editing a brief, Review your draft
@@ -95,6 +97,10 @@ follow links to footage gaps or pending work. Refresh to see a newer save.
 In Scene audio, set a cue beside a line and play different takes from it.
 For songs, choose a section name in Readiness to see preferred footage,
 gaps and the rough assembly.
+Song & scene audio in Overview finds unassigned song time, overlaps and
+scenes without a current lock. On an editable lab copy, choose Plan sections
+beside a gap to split it at selected saved cues. Listen before saving.
+Undo last section edit can reverse the whole group.
 Previewing a saved range leaves the timing and original files alone.
 Exports lists saved downloads, latest first. Verify ZIP checks a release
 against its own manifest. Use 8 to check a release stored elsewhere.

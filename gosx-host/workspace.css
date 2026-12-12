@@ -560,6 +560,24 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 @media(max-width:880px){.gap-plan-layout{grid-template-columns:minmax(0,1fr);gap:18px}.gap-plan .cue-browser ul {max-height:18vh}}
 @media(max-width:520px){.gap-section{grid-template-columns:minmax(0,1fr) 6rem}.gap-plan.paper{padding:16px}.gap-options label{grid-template-columns:27px 4.9rem minmax(0,1fr)}}
 .overview-list {padding:0 20px}
+#references,#reference-match {scroll-margin-top:14px}
+#references>.paper:first-child .readiness-head {margin:0 0 18px}
+#references>.paper:first-child span {font-size:13px;color:var(--muted)}
+.reference-search {display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.paper .reference-search>label,.reference-search>button {margin:0}
+.reference-search>label:first-of-type {flex:1 1 260px;min-width:0}
+.reference-search select,.reference-search input,.reference-search button {height:42px}
+.reference-search .ready-link {line-height:42px}
+.reference-gallery {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.reference-gallery .paper {display:flex;flex-direction:column;min-width:0;margin:0;padding:16px;overflow-wrap:anywhere}
+.reference-gallery h3 {margin:6px 0}
+.reference-gallery p {font-size:14px;margin:0 0 12px}
+.reference-gallery .eyebrow {font-size:11px}
+.reference-gallery .button-row {margin-top:auto;padding-top:8px}
+.reference-thumb {display:grid;place-items:center;aspect-ratio:16/10;border-radius:4px;overflow:hidden;color:white;background:var(--sidebar);margin-bottom:12px}
+.reference-thumb img {width:100%;height:100%;object-fit:contain;min-height:0}
+@media(max-width:1110px){.reference-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:670px){.reference-gallery{grid-template-columns:minmax(0,1fr)}.reference-search>label{flex:1 1 100%}.reference-search button{flex:1}#references>.paper:first-child{padding:16px}}
 .episode {overflow-wrap:anywhere}
 .episode-row {scroll-margin-top:140px}
 .episode-row[aria-current] {background:#edf2e9;box-shadow:inset 3px 0 var(--accent)}

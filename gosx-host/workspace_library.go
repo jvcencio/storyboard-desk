@@ -352,19 +352,31 @@ func (w workspacePage) libraryCompare() gosx.Node {
 	return cls("section", "paper", children...)
 }
 
+type comparisonStill struct {
+	asset       ProjectDocument
+	title, href string
+}
+
 func (w workspacePage) compareStills(a, b libraryTake, remove gosx.Node) gosx.Node {
+	still := func(t libraryTake) comparisonStill {
+		return comparisonStill{t.asset, t.label(), w.takeLink(shotText(t.shot, "id"), shotText(t.asset, "id"))}
+	}
+	return w.stillPair("Compare takes", still(a), still(b), remove)
+}
+
+func (w workspacePage) stillPair(heading string, a, b comparisonStill, remove gosx.Node) gosx.Node {
 	mode := func(key, label string) gosx.Node {
 		return el("button", attrs("type", "button", "data-still-mode", key, "aria-pressed", strconv.FormatBool(key == "side")), txt(label))
 	}
-	caption := func(letter string, t libraryTake) gosx.Node {
-		return el("div", el("strong", txt(letter+" · ")), link(t.label(), w.takeLink(shotText(t.shot, "id"), shotText(t.asset, "id")), "ready-link"),
+	caption := func(letter string, t comparisonStill) gosx.Node {
+		return el("div", el("strong", txt(letter+" · ")), link(t.title, t.href, "ready-link"),
 			cls("div", "fine", txt(shotText(t.asset, "original_name")), el("span", attrs("data-still-size", letter))))
 	}
-	figure := func(letter string, t libraryTake) gosx.Node {
-		return cls("figure", "take-card", attrs("aria-label", letter+" · "+t.label()), w.assetPreview(t.asset))
+	figure := func(letter string, t comparisonStill) gosx.Node {
+		return cls("figure", "take-card", attrs("aria-label", letter+" · "+t.title), w.assetPreview(t.asset))
 	}
 	return cls("section", "paper still-compare", attrs("data-still-pair", "side", "id", "compare-takes"),
-		cls("div", "library-count", el("h2", txt("Compare takes")), remove),
+		cls("div", "library-count", el("h2", txt(heading)), remove),
 		cls("div", "pair-controls",
 			mode("side", "Side by side"), mode("split", "Split view"), mode("a", "A only"), mode("b", "B only"),
 			el("label", txt("Zoom"), el("select", attrs("data-still-zoom", "true"),

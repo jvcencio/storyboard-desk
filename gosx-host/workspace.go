@@ -45,6 +45,7 @@ type workspacePage struct {
 	csrf, view, scene, message                          string
 	promptProvider                                      string
 	library                                             libraryQuery
+	referenceFilter                                     referenceQuery
 	showDrawing                                         bool
 	readinessFilter                                     string
 	showActivity                                        bool
@@ -662,6 +663,9 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	if query.Get("start") == "here" {
 		w.reviewFrom = query.Get("shot")
 	}
+	if w.view == "references" {
+		w.referenceFilter = readReferenceQuery(query)
+	}
 	if w.view == "library" {
 		w.library = readLibraryQuery(query)
 		w.showDrawing = query.Get("drawing") == "1" || submission.Name == "/draw"
@@ -911,6 +915,9 @@ func (w workspacePage) createForm() gosx.Node {
 }
 
 func (w workspacePage) references() gosx.Node {
+	if w.inspection() || w.labMode() && !w.referenceFilter.manage && !w.submission.Submitted() {
+		return w.referenceGallery()
+	}
 	refs := list(w.project, "references")
 	cards := []any{}
 	for i, r := range refs {
@@ -922,7 +929,7 @@ func (w workspacePage) references() gosx.Node {
 			edit.field("Notes", "notes", shotText(r, "notes"), "textarea"), button("Save reference note"))
 		remove := c.scoped("operation", "remove").controls("/reference-note")
 		remove = append(remove, hidden("index", index), hidden("operation", "remove"), button("Remove note"))
-		cards = append(cards, cls("article", "paper", link("Open reference ↗", shotText(r, "url"), "button secondary"), el("form", f...), el("form", remove...)))
+		cards = append(cards, cls("article", "paper", attrs("id", "reference-note-"+index), referenceSource(shotText(r, "url"), "button secondary"), el("form", f...), el("form", remove...)))
 	}
 	raw := w.project["references"]
 	if len(raw) == 0 {
@@ -930,8 +937,10 @@ func (w workspacePage) references() gosx.Node {
 	}
 	children := w.controls("/references")
 	children = append(children, el("h2", txt("Reference notes")), el("p", txt("Keep source links, titles and notes together. Attach actual image references above for visual conditioning.")), w.field("/references", "References · JSON array of title, url and notes", "references", string(raw), "textarea"), button("Save reference notes"))
-	for _, ref := range list(w.project, "visual_references") {
-		cards = append(cards, cls("article", "paper", el("img", attrs("src", mediaURL(shotText(w.project, "id"), shotText(ref, "path")), "alt", shotText(ref, "title"), "class", "reference-image")), el("h3", txt(shotText(ref, "title"))), el("p", txt(shotText(ref, "notes")))))
+	if !w.labMode() {
+		for _, ref := range list(w.project, "visual_references") {
+			cards = append(cards, cls("article", "paper", el("img", attrs("src", mediaURL(shotText(w.project, "id"), shotText(ref, "path")), "alt", shotText(ref, "title"), "class", "reference-image")), el("h3", txt(shotText(ref, "title"))), el("p", txt(shotText(ref, "notes")))))
+		}
 	}
 	add := w.scoped("operation", "add").form("/reference-note")
 	addFields := append(add.controls(), hidden("operation", "add"), add.field("Title", "title", "", "text"),
@@ -940,7 +949,12 @@ func (w workspacePage) references() gosx.Node {
 	if add.Rejected != nil {
 		addDetails = append(addDetails, attrs("open", "open"))
 	}
-	return el("section", cls("div", "paper", el("h2", txt("Appearance images")), w.referenceImpact(), w.uploadForm("reference")), cls("div", "reference-grid", fragment(cards...)), cls("details", "paper", addDetails...), cls("details", "paper", el("summary", txt("Advanced reference JSON")), el("form", children...)))
+	top := []any{}
+	if w.labMode() {
+		top = append(top, link("Back to reference gallery", w.href("references", shotText(w.shot, "id"))+"#references", "ready-link"))
+	}
+	top = append(top, el("h2", txt("Appearance images")), w.referenceImpact(), w.uploadForm("reference"))
+	return el("section", cls("div", "paper", top...), cls("div", "reference-grid", fragment(cards...)), cls("details", "paper", addDetails...), cls("details", "paper", el("summary", txt("Advanced reference JSON")), el("form", children...)))
 }
 
 func (w workspacePage) handoffs() gosx.Node {
