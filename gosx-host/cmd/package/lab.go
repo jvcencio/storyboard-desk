@@ -32,6 +32,13 @@ PATH, the example includes two short clips. You can also import your own.
    which shots would need attention. Preview leaves the draft unsaved.
 4. In Readiness, try filtering by scene and downloading the shot list.
    Review from here jumps to a shot. Use the slider to check cut points.
+5. In Song auditions, try a pair of local WAV or MP3 files. Jump to a
+   shot and switch takes. Set a separate picture start on each take.
+   Paste cues like "3.250 | Chorus", one per line, to check them against
+   the cuts. Download CSV before leaving. The lab keeps no audition files
+   or cues. Get timings from Suno offers a generic request to copy into
+   a separate assistant with the official Suno connector. No sign-in
+   or external service is required for local listening.
 
 Storyboard Desk Tools.command
 

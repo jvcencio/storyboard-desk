@@ -1,5 +1,15 @@
 # First session in Storyboard Desk
 
+## Song auditions in Storyboard Lab
+
+1. Open **Start Storyboard Lab.command** for a sample board. For a private copy of a saved project, use option **7** in **Storyboard Desk Tools.command**. Open **Song auditions**.
+2. Choose a local MP3 or WAV for A and optionally B. Try a Suno download you already have or another recording. The board shows stills and posters for each shot’s planned length, including shots awaiting a picture. You can jump to any shot. The saved soundtrack, scene recordings, song sections and actual clips stay unchanged.
+3. Play or seek to the first moment you want picture and choose **Start picture here**. The offset is specific to that take. Switch takes to pause at the same point on the board. A short recording can only play to its end.
+4. Paste cue times measured from the start of the file. Use one line per cue in increasing order, for example `3.250 | Chorus`, `00:03.250` followed by a tab and a label, or `[00:03.250]Chorus`. Choose a cue to see its shot. A cue on a cut belongs to the incoming shot.
+5. Choose **Download CSV** for each take you want to remember. It includes the filename, offset, cue labels, song times and matching shot positions. Keep that file private. Changing the file clears that take’s cues. Leaving the page clears the audition.
+
+**Optional Suno timing request.** Expand **Get timings from Suno** to copy a generic request. In a separate assistant with the [official Suno connector](https://help.suno.com/en/articles/14551361), identify the exact song version. Paste the returned timings into the lab and check them by ear. Availability and formatting can vary. The lab never signs in, sends project material to Suno or generates music. [Suno account and credit details](https://help.suno.com/en/articles/14486145) and [download availability](https://help.suno.com/en/articles/13876865) apply separately. **Music & lyrics** still expects a PCM WAV for a saved master.
+
 ## Readiness and takes
 
 **Review from here** starts at the chosen shot in the full sequence. Use **Jump to shot** or **Jump to range** to move to a different cut. The time beside each title is its start in the sequence or song. The slider pauses playback and moves within the playable part of that shot or range. It leaves saved trims alone. Preview stops at gaps. Closing a song preview pauses both picture and audio.

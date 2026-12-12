@@ -6,19 +6,9 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
-	"strings"
-	"unicode"
-)
 
-// Escape user-supplied text that a spreadsheet might otherwise interpret as a
-// formula. All numeric columns below are derived from validated shot timings.
-func sheetText(s string) string {
-	value := strings.TrimLeftFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || r == '\ufeff' })
-	if value != "" && strings.ContainsAny(value[:1], "=+-@") {
-		return "'" + s
-	}
-	return s
-}
+	"github.com/jvcencio/storyboard-desk/gosx-host/internal/sheet"
+)
 
 // Produce the same subset as the open page without writing into exports/.
 // Refuse a stale download so it cannot silently include a new cut.
@@ -70,8 +60,8 @@ func (s *ProjectStore) shotListCSV(id string, values url.Values) (string, []byte
 			}
 		}
 		writer.Write([]string{
-			sheetText(shotText(p, "title")), rev, fmt.Sprintf("%03d", r.number), sheetText(sid), sheetText(shotText(shot, "scene")), sheetText(shotText(shot, "title")),
-			seconds(r.start), seconds(number(shot, "duration")), r.starter, sheetText(shotText(still, "original_name")), r.clip, sheetText(shotText(clip, "original_name")), start, end, sheetText(direction), audio,
+			sheet.Text(shotText(p, "title")), rev, fmt.Sprintf("%03d", r.number), sheet.Text(sid), sheet.Text(shotText(shot, "scene")), sheet.Text(shotText(shot, "title")),
+			seconds(r.start), seconds(number(shot, "duration")), r.starter, sheet.Text(shotText(still, "original_name")), r.clip, sheet.Text(shotText(clip, "original_name")), start, end, sheet.Text(direction), audio,
 		})
 	}
 	writer.Flush()

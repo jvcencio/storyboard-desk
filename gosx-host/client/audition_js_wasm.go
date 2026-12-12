@@ -1,0 +1,385 @@
+//go:build js && wasm
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strconv"
+	"syscall/js"
+
+	"github.com/jvcencio/storyboard-desk/gosx-host/internal/audition"
+	"m31labs.dev/gosx/game/host"
+)
+
+type songTake struct {
+	name, file, source, raw                 string
+	duration, offset                        int64
+	slot, player, button, clear, input, fit js.Value
+	cues                                    []audition.Cue
+}
+
+func (t *songTake) reset() {
+	t.player.Call("pause")
+	if t.source != "" {
+		t.player.Call("removeAttribute", "src")
+		t.player.Call("load")
+		releaseObjectURL(t.source)
+	}
+	t.file, t.source, t.raw = "", "", ""
+	t.cues = nil
+	t.offset, t.duration = 0, 0
+	t.button.Set("disabled", true)
+	t.clear.Set("disabled", true)
+	t.player.Set("hidden", true)
+	setText(t.fit, "No file selected")
+}
+func releaseObjectURL(url string) {
+	if url != "" {
+		js.Global().Get("URL").Call("revokeObjectURL", url)
+	}
+}
+func (t *songTake) measure(end int64) {
+	delta := t.duration - t.offset - end
+	fit := "Matches picture"
+	if delta < 0 {
+		fit = audition.Seconds(-delta) + " s short"
+	} else if delta > 0 {
+		fit = audition.Seconds(delta) + " s extra"
+	}
+	setText(t.fit, audition.Seconds(t.duration)+" s · "+fit)
+}
+
+type songDesk struct {
+	*eventScope
+	root, picker, offset, timings, status, sheet js.Value
+	shots                                        []audition.Shot
+	takes                                        []*songTake
+	active                                       *songTake
+	cut                                          int
+	picture                                      int64
+	csvURL                                       string
+}
+
+func mountAudition(parent context.Context, root js.Value) func() {
+	d := &songDesk{eventScope: newEventScope(parent), root: root, picker: query(root, "[data-song-shot]"), offset: query(root, "[data-offset]"), timings: query(root, "[data-timings]"), status: query(root, "[data-song-status]"), sheet: query(root, "[data-cue-sheet]"), cut: -2}
+	each(d.picker, "option", func(o js.Value) {
+		d.shots = append(d.shots, audition.Shot{Start: audition.Millis(dataNumber(o, "start")), End: audition.Millis(dataNumber(o, "end")), Title: attr(o, "data-title")})
+	})
+	if len(d.shots) == 0 {
+		return d.Dispose
+	}
+	d.on(d.picker, "change", func(js.Value) {
+		if i := d.picker.Get("selectedIndex").Int(); i >= 0 {
+			d.jump(d.shots[i].Start)
+		}
+	})
+	art := query(root, "[data-song-art]")
+	d.on(art, "error", func(js.Value) {
+		if !art.Get("naturalWidth").Truthy() {
+			art.Set("hidden", true)
+			query(root, "[data-song-gap]").Set("hidden", false)
+		}
+	})
+	d.on(d.offset, "change", func(js.Value) {
+		t := d.active
+		if t == nil {
+			return
+		}
+		n := d.offset.Get("valueAsNumber").Float()
+		ms := audition.Millis(n)
+		if !finite(n) || n < 0 || ms < 0 || ms >= t.duration {
+			d.offset.Set("value", audition.Seconds(t.offset))
+			setText(d.status, "Enter a start time within this song. The previous start is still in use.")
+			return
+		}
+		d.setOffset(ms)
+	})
+	d.on(query(root, "[data-start-here]"), "click", func(js.Value) {
+		if t := d.active; t != nil {
+			d.setOffset(min(t.duration-1, audition.Millis(t.player.Get("currentTime").Float())))
+		}
+	})
+	d.on(d.timings, "input", func(js.Value) {
+		if t := d.active; t != nil {
+			t.raw = d.timings.Get("value").String()
+			d.renderCues()
+		}
+	})
+	d.on(query(root, "[data-cue-list]"), "click", func(event js.Value) {
+		b := closest(event.Get("target"), "[data-cue-ms]")
+		if b.Truthy() && d.active != nil {
+			d.jump(int64(dataNumber(b, "cue-ms")) - d.active.offset)
+		}
+	})
+	frames := host.NewFrameSourceJS()
+	frame := -1
+	var tick func(float64)
+	tick = func(float64) {
+		frame = -1
+		if d.disposed || d.active == nil || d.active.player.Get("paused").Bool() {
+			return
+		}
+		d.sync()
+		frame = frames.RequestFrame(tick)
+	}
+	each(root, "[data-track]", func(slot js.Value) {
+		t := &songTake{name: attr(slot, "data-track"), slot: slot, player: query(slot, "audio"), input: query(slot, "input"), clear: query(slot, "[data-clear-track]"), fit: query(slot, "[data-fit]"), button: query(slot, "[data-listen]")}
+		d.takes = append(d.takes, t)
+		query(root, "[data-transport]").Call("appendChild", t.player)
+		d.bindTrack(t)
+		d.on(t.player, "play", func(js.Value) {
+			if t != d.active {
+				t.player.Call("pause")
+				return
+			}
+			if frame < 0 {
+				tick(0)
+			}
+		})
+	})
+	d.paint(0)
+	return func() {
+		d.Dispose()
+		if frame >= 0 {
+			frames.CancelFrame(frame)
+		}
+		releaseObjectURL(d.csvURL)
+		for _, t := range d.takes {
+			t.reset()
+		}
+	}
+}
+
+func (d *songDesk) bindTrack(t *songTake) {
+	clear := func() {
+		if d.active == t {
+			d.sync()
+			d.activate(nil)
+		}
+		t.reset()
+	}
+	d.on(t.clear, "click", func(js.Value) {
+		clear()
+		t.input.Set("value", "")
+		for _, other := range d.takes {
+			if other.duration > 0 {
+				if d.active == nil {
+					d.activate(other)
+				}
+				return
+			}
+		}
+		d.paint(0)
+	})
+	d.on(t.input, "change", func(js.Value) {
+		files := t.input.Get("files")
+		if files.Length() == 0 {
+			return
+		}
+		clear()
+		file := files.Index(0)
+		t.file = file.Get("name").String()
+		t.source = js.Global().Get("URL").Call("createObjectURL", file).String()
+		t.clear.Set("disabled", false)
+		setText(t.fit, "Reading local file…")
+		t.player.Set("src", t.source)
+	})
+	fail := func() {
+		clear()
+		t.input.Set("value", "")
+		setText(t.fit, "Can’t play this file. Try another MP3 or WAV.")
+	}
+	d.on(t.player, "error", func(js.Value) {
+		if t.source != "" && t.player.Get("error").Truthy() {
+			fail()
+		}
+	})
+	d.on(t.player, "loadedmetadata", func(js.Value) {
+		if t.source == "" || t.player.Get("currentSrc").String() != t.source {
+			return
+		}
+		seconds := t.player.Get("duration").Float()
+		if !finite(seconds) || seconds <= 0 || audition.Millis(seconds) <= 0 {
+			fail()
+			return
+		}
+		t.duration = audition.Millis(seconds)
+		t.button.Set("disabled", false)
+		t.measure(d.shots[len(d.shots)-1].End)
+		if d.active == nil {
+			d.activate(t)
+		}
+	})
+	d.on(t.button, "click", func(js.Value) {
+		if d.active != t && t.duration > 0 {
+			d.activate(t)
+		}
+	})
+	for _, event := range []string{"seeked", "timeupdate", "pause", "ended"} {
+		d.on(t.player, event, func(js.Value) {
+			if d.active == t {
+				d.sync()
+			}
+		})
+	}
+}
+
+func (d *songDesk) activate(t *songTake) {
+	if d.active != nil {
+		d.active.player.Call("pause")
+		d.sync()
+	}
+	d.active = t
+	for _, other := range d.takes {
+		other.player.Set("hidden", other != t)
+		other.button.Call("setAttribute", "aria-pressed", strconv.FormatBool(other == t))
+		other.slot.Get("classList").Call("toggle", "in-use", other == t)
+	}
+	for _, el := range []js.Value{d.offset, d.timings, query(d.root, "[data-start-here]")} {
+		el.Set("disabled", t == nil)
+	}
+	label := query(d.root, "[data-listening]")
+	hint := query(d.root, "[data-cue-label]")
+	if t == nil {
+		setText(label, "Choose a track to begin")
+		setText(hint, "Choose a take first")
+		d.offset.Set("value", "0")
+		d.timings.Set("value", "")
+		setText(d.status, "Each take has its own start time. Switching pauses at the same picture time.")
+		d.renderCues()
+		return
+	}
+	setText(label, t.name+" · "+t.file)
+	setText(hint, "Take "+t.name+" · seconds | label, one per line")
+	d.offset.Set("value", audition.Seconds(t.offset))
+	d.offset.Set("max", audition.Seconds(t.duration-1))
+	d.timings.Set("value", t.raw)
+	d.jump(d.picture)
+	d.renderCues()
+}
+
+func (d *songDesk) setOffset(ms int64) {
+	t := d.active
+	t.offset = ms
+	d.offset.Set("value", audition.Seconds(ms))
+	t.measure(d.shots[len(d.shots)-1].End)
+	d.jump(0)
+	d.renderCues()
+}
+func (d *songDesk) jump(picture int64) {
+	if t := d.active; t != nil {
+		t.player.Call("pause")
+		target := picture + t.offset
+		setText(d.status, "Switch takes to pause at the same picture time. Each take keeps its own start and cues.")
+		if target < 0 || target >= t.duration {
+			setText(d.status, "This take does not cover that moment. Moved to the closest end of the track.")
+			target = min(t.duration-1, max(0, target))
+		}
+		seek(t.player, float64(target)/1000)
+		picture = target - t.offset
+	}
+	d.paint(picture)
+}
+func (d *songDesk) sync() {
+	if t := d.active; t != nil {
+		d.paint(audition.Millis(t.player.Get("currentTime").Float()) - t.offset)
+	}
+}
+func (d *songDesk) paint(ms int64) {
+	if d.picture == ms && d.cut != -2 {
+		return
+	}
+	d.picture = ms
+	i := audition.Locate(d.shots, ms)
+	if i != d.cut {
+		d.cut = i
+		var src, detail string
+		title := "Before picture"
+		if i >= len(d.shots) {
+			title = "After picture"
+		} else if i >= 0 {
+			o := d.picker.Get("options").Index(i)
+			src, detail = attr(o, "data-preview"), attr(o, "data-purpose")
+			title = fmt.Sprintf("%03d · %s", (i+1)*10, d.shots[i].Title)
+		}
+		art, gap := query(d.root, "[data-song-art]"), query(d.root, "[data-song-gap]")
+		if src != "" {
+			art.Set("src", src)
+		} else {
+			art.Call("removeAttribute", "src")
+		}
+		art.Set("hidden", src == "")
+		gap.Set("hidden", src != "")
+		setText(gap, "Picture pending")
+		if i < 0 || i >= len(d.shots) {
+			setText(gap, title)
+		}
+		setText(query(d.root, "[data-song-title]"), title)
+		setText(query(d.root, "[data-song-line]"), detail)
+	}
+	d.picker.Set("selectedIndex", i)
+	setText(query(d.root, "[data-song-clock]"), "Picture "+audition.Seconds(ms)+" s")
+	d.caption()
+}
+
+func (d *songDesk) caption() {
+	var label string
+	if t := d.active; t != nil {
+		at := d.picture + t.offset
+		i := sort.Search(len(t.cues), func(i int) bool { return t.cues[i].At > at })
+		if i > 0 {
+			label = t.cues[i-1].Label
+		}
+	}
+	setText(query(d.root, "[data-current-cue]"), label)
+}
+
+func (d *songDesk) renderCues() {
+	releaseObjectURL(d.csvURL)
+	d.csvURL = ""
+	d.sheet.Set("hidden", true)
+	d.sheet.Call("removeAttribute", "href")
+	list := query(d.root, "[data-cue-list]")
+	errNode := query(d.root, "[data-cue-error]")
+	setText(errNode, "")
+	d.timings.Call("removeAttribute", "aria-invalid")
+	setText(list, "Enter cue times to see where they land.")
+	defer d.caption()
+	t := d.active
+	if t == nil {
+		return
+	}
+	var err error
+	t.cues, err = audition.Parse(t.raw, t.duration)
+	if err != nil {
+		setText(errNode, err.Error())
+		d.timings.Call("setAttribute", "aria-invalid", "true")
+		setText(list, "Correct the timings to refresh this list.")
+		return
+	}
+	if len(t.cues) == 0 {
+		return
+	}
+	setText(list, "")
+	doc := d.root.Get("ownerDocument")
+	frag := doc.Call("createDocumentFragment")
+	for _, c := range t.cues {
+		b := doc.Call("createElement", "button")
+		b.Set("type", "button")
+		b.Call("setAttribute", "data-cue-ms", strconv.FormatInt(c.At, 10))
+		setText(b, audition.Seconds(c.At)+" s · "+c.Label)
+		sub := doc.Call("createElement", "span")
+		setText(sub, audition.Position(d.shots, c.At-t.offset))
+		b.Call("appendChild", sub)
+		frag.Call("appendChild", b)
+	}
+	list.Call("appendChild", frag)
+	csv := audition.CSV(t.file, t.offset, t.cues, d.shots)
+	blob := js.Global().Get("Blob").New([]any{csv}, map[string]any{"type": "text/csv;charset=utf-8"})
+	d.csvURL = js.Global().Get("URL").Call("createObjectURL", blob).String()
+	d.sheet.Set("download", "cue-sheet-"+t.name+".csv")
+	d.sheet.Set("href", d.csvURL)
+	d.sheet.Set("hidden", false)
+}

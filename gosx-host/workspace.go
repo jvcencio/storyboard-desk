@@ -576,7 +576,7 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	w := workspacePage{store: h.store, nativeSave: h.saveFile != nil, quoteID: query.Get("quote"),
 		projects: projects, projectIssues: index.issues, project: project.document, shots: project.shots, csrf: h.csrf,
 		view: query.Get("view"), scene: query.Get("scene"), message: submission.Message(), submission: submission}
-	if w.view == "trial" && !w.hasTrial() {
+	if (w.view == "trial" && !w.hasTrial()) || (w.view == "audition" && !w.labMode()) {
 		http.NotFound(rw, r)
 		return
 	}
@@ -711,7 +711,10 @@ func (w workspacePage) render() gosx.Node {
 			main = append(main, cls("div", "project-bar", bar...))
 		}
 		tabs := []any{}
-		for _, tab := range [][2]string{{"board", "Storyboard"}, {"readiness", "Readiness"}, {"planning", "Song planning"}, {"episode", "Episode map"}, {"scene-audio", "Scene audio"}, {"review", "Review sequence"}, {"compare", "Compare cuts"}, {"library", "Media Library"}, {"generate", "Generate"}, {"music", "Music & lyrics"}, {"sections", "Song sections"}, {"direction", "Brief & appearance"}, {"references", "References"}, {"handoff", "Plans & handoffs"}, {"exports", "Exports"}} {
+		for _, tab := range [][2]string{{"board", "Storyboard"}, {"readiness", "Readiness"}, {"audition", "Song auditions"}, {"planning", "Song planning"}, {"episode", "Episode map"}, {"scene-audio", "Scene audio"}, {"review", "Review sequence"}, {"compare", "Compare cuts"}, {"library", "Media Library"}, {"generate", "Generate"}, {"music", "Music & lyrics"}, {"sections", "Song sections"}, {"direction", "Brief & appearance"}, {"references", "References"}, {"handoff", "Plans & handoffs"}, {"exports", "Exports"}} {
+			if tab[0] == "audition" && !w.labMode() {
+				continue
+			}
 			if w.inspection() && !inspectionView(tab[0]) {
 				continue
 			}
@@ -726,6 +729,8 @@ func (w workspacePage) render() gosx.Node {
 		}
 		main = append(main, cls("nav", "tabs", attrs("aria-label", "Workspace views"), fragment(tabs...)))
 		switch w.view {
+		case "audition":
+			main = append(main, w.auditionView())
 		case "trial":
 			main = append(main, w.trialView())
 		case "readiness":

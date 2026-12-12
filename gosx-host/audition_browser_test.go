@@ -1,0 +1,105 @@
+//go:build browser
+
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/chromedp"
+)
+
+func TestWorkspaceGoClientSongAuditions(t *testing.T) {
+	s := testStore(t)
+	s.lab = true
+	s.settings = &AppSettings{DataDir: s.path}
+	p, e := seedLab(s, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	dir := t.TempDir()
+	wave, mp3, bad := filepath.Join(dir, "Valley.wav"), filepath.Join(dir, "Ridge.mp3"), filepath.Join(dir, "Broken.mp3")
+	data, e := runMedia(10*time.Second, "ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i", "anullsrc=sample_rate=44100:channel_layout=mono", "-t", "10", "-f", "mp3", "pipe:1")
+	if e != nil {
+		if os.Getenv("STORYBOARD_REQUIRE_FFMPEG") == "1" {
+			t.Fatal(e)
+		}
+		t.Skip("needs FFmpeg MP3 encoder")
+	}
+	for file, content := range map[string][]byte{wave: fixtureWAV(20), mp3: data, bad: []byte("broken media")} {
+		if e = os.WriteFile(file, content, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	before := storeHashes(t, s.path)
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: s, csrf: "lab"})
+	var mu sync.Mutex
+	var unexpected []string
+	chromedp.ListenTarget(ctx, func(event any) {
+		if r, ok := event.(*network.EventRequestWillBeSent); ok {
+			u := r.Request.URL
+			if r.Request.Method != "GET" || (!strings.HasPrefix(u, origin+"/") && !strings.HasPrefix(u, "blob:"+origin+"/") && !strings.HasPrefix(u, "data:")) || strings.Contains(u, "Valley.wav") || strings.Contains(u, "Ridge.mp3") {
+				mu.Lock()
+				unexpected = append(unexpected, r.Request.Method+" "+u)
+				mu.Unlock()
+			}
+		}
+	})
+	run := func(actions ...chromedp.Action) {
+		t.Helper()
+		if err := chromedp.Run(ctx, actions...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap := labScreens(t, ctx, false)
+	js := func(s string) chromedp.Action { return chromedp.Evaluate(s, nil) }
+	until := func(s string) chromedp.Action {
+		return chromedp.Poll(s, nil, chromedp.WithPollingTimeout(5*time.Second))
+	}
+	click := func(sel string) chromedp.Action { return chromedp.Click(sel, chromedp.ByQuery) }
+	file := func(take, name string) chromedp.Action {
+		return chromedp.SetUploadFiles("[data-track="+take+"] input", []string{name}, chromedp.ByQuery)
+	}
+	top := js("document.querySelector('#audition').scrollIntoView()")
+	run(chromedp.EmulateViewport(1410, 920), network.Enable(), chromedp.Navigate(origin+pageURL(shotText(p, "id"), "audition", "", "")+"#audition"), browserReady(),
+		js(`window.q=s=>document.querySelector(s); window.change=(selector,v,type="change")=>{q(selector).value=v;q(selector).dispatchEvent(new Event(type,{bubbles:true}))};window.current=()=>q('#audition audio:not([hidden])')`),
+		until(`q("[data-song-art]").naturalWidth>0`), top)
+	snap("audition-empty")
+	run(file("A", wave), until(`current() && current().duration===20`), file("B", mp3), until(`!q("[data-track=B] [data-listen]").disabled`),
+		js(`change("[data-offset]","0.250"); change("[data-timings]","0 | Intro\n3.250 | Chorus\n[00:06.000]Bridge","input")`),
+		until(`q("[data-cue-ms='3250'] span")?.textContent.includes("020 · The pass +0.000 s")`), click("[data-cue-ms='3250']"),
+		until(`q("[data-song-shot]").selectedIndex===1 && current().currentTime===3.25 && q("[data-current-cue]").textContent==="Chorus"`), top)
+	snap("audition")
+	run(chromedp.EmulateViewport(390, 844), top)
+	snap("audition-mobile")
+	run(chromedp.EmulateViewport(1410, 920), js(`window.sheet=q("[data-cue-sheet]").href;window.takeA=current();window.takeA.play()`),
+		until(`current().currentTime>3.4 && !current().paused`),
+		click("[data-track=B] [data-listen]"),
+		until(`window.takeA.paused && current().paused && current()!==window.takeA && Math.abs(current().currentTime-window.takeA.currentTime+.25)<.03 && !q("[data-timings]").value && q("[data-cue-sheet]").hidden`))
+
+	run(js(`change("[data-song-shot]","2")`), until(`Math.abs(current().currentTime-6)<.01`), click("[data-start-here]"),
+		until(`q("[data-offset]").valueAsNumber===6 && q("[data-song-shot]").selectedIndex===0`),
+		js(`change("[data-offset]","25")`), until(`q("[data-offset]").valueAsNumber===6 && q("[data-song-status]").textContent.includes("previous start")`),
+		js(`change("[data-timings]","0 | Intro\n11 | Too late","input")`), until(`q("[data-cue-error]").textContent.includes("Line 2") && q("[data-cue-sheet]").hidden`),
+		js(`change("[data-timings]","0 | Intro\n6.5 | <img src=broken>","input"); change("[data-song-shot]","5")`),
+		until(`q("[data-song-status]").textContent.includes("does not cover") && !q("[data-cue-list] img") && q("[data-cue-ms='0'] span").textContent==="Before picture"`),
+		click("[data-track=A] [data-listen]"), until(`current()===window.takeA && q("[data-offset]").valueAsNumber===.25 && q("[data-cue-ms='3250']") && !q("[data-cue-sheet]").hidden && q("[data-cue-sheet]").href!==window.sheet`),
+		js(`change("[data-song-shot]","4")`), until(`current().currentTime===12.25 && q("[data-song-art]").hidden && !q("[data-song-gap]").hidden`),
+		click("[data-track=B] [data-clear-track]"), file("B", bad),
+		until(`q("[data-track=B] [data-fit]").textContent.includes("Can’t play") && current()===window.takeA`),
+		click("[data-track=A] [data-clear-track]"), until(`!current() && q("[data-timings]").disabled && !q("[data-cue-sheet]").hasAttribute("href") && !q("[data-current-cue]").textContent`))
+	mu.Lock()
+	defer mu.Unlock()
+	if len(unexpected) > 0 {
+		t.Errorf("unexpected request %s", unexpected[0])
+	}
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("song auditions changed the project")
+	}
+}

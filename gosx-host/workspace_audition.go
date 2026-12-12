@@ -1,0 +1,64 @@
+package main
+
+import (
+	"fmt"
+	"strconv"
+
+	"github.com/jvcencio/storyboard-desk/gosx-host/internal/audition"
+	"m31labs.dev/gosx"
+)
+
+// Deliberately static. Copying this prompt never includes the project, lyrics,
+// track names or local file paths. The user chooses a song in their own session.
+const sunoTimingRequest = "Use the official Suno connector to read existing lyric timings for the one song version I identify in my library. Ask me to choose if the version is unclear. Return plain text only, one vocal phrase per line in increasing order, as seconds from the start of the file | short label. For example, 3.250 | Chorus. Use up to three decimal places. Do not estimate or invent timings. If timings are unavailable, tell me and stop. Do not create, change, publish or download anything, or spend credits."
+
+func auditionSlot(name string) gosx.Node {
+	return cls("div", "audition-slot", attrs("data-track", name),
+		el("label", txt("Take "+name+" · MP3 or WAV"), el("input", attrs("type", "file", "accept", ".mp3,.wav,audio/mpeg,audio/wav", "data-local-track", ""))),
+		cls("div", "audition-actions", el("button", attrs("type", "button", "data-listen", "", "disabled", "", "aria-pressed", "false"), txt("Listen to "+name)),
+			el("button", attrs("type", "button", "data-clear-track", "", "disabled", "", "aria-label", "Clear take "+name), txt("Clear"))),
+		el("span", attrs("class", "fine", "data-fit", "", "role", "status"), txt("No file selected")),
+		el("audio", attrs("preload", "metadata", "controls", "controls", "hidden", "", "aria-label", "Take "+name)))
+}
+
+func (w workspacePage) auditionView() gosx.Node {
+	elapsed := 0.0
+	opts := []any{attrs("data-song-shot", "")}
+	for i, s := range w.shots {
+		start := elapsed
+		elapsed += number(s, "duration")
+		src := ""
+		if p, _ := boardPreview(s); p != "" {
+			src = mediaURL(shotText(w.project, "id"), p) + "?preview=grid"
+		}
+		title := shotText(s, "title")
+		opts = append(opts, el("option", attrs("value", strconv.Itoa(i), "data-start", audition.Seconds(audition.Millis(start)), "data-end", audition.Seconds(audition.Millis(elapsed)), "data-title", title, "data-preview", src, "data-purpose", shotText(s, "purpose")), txt(fmt.Sprintf("%03d · %s · %s", (i+1)*10, title, sectionSeconds(start)))))
+	}
+	heading := el("h2", txt("Song auditions"))
+	if len(w.shots) == 0 || elapsed <= 0 {
+		return cls("section", "paper", heading, el("p", txt("Add timed shots to the board to compare songs.")))
+	}
+	return cls("section", "paper audition", attrs("id", "audition", "data-audition", ""),
+		cls("span", "eyebrow", txt(fmt.Sprintf("Lab · %d shots · %s of picture", len(w.shots), sectionSeconds(elapsed)))), heading,
+		el("p", txt("Compare two Suno downloads or local tracks against the same shots. Files and cues stay in this tab. Leaving clears the audition. Your saved song stays unchanged.")),
+		cls("div", "audition-layout",
+			cls("div", "audition-screen",
+				cls("div", "audition-art", el("img", attrs("data-song-art", "", "hidden", "", "alt", "")), el("span", attrs("data-song-gap", ""), txt("Picture pending")), el("strong", attrs("data-current-cue", ""))),
+				cls("div", "audition-caption", el("strong", attrs("data-song-title", "")), el("span", attrs("data-song-clock", "")), el("span", attrs("data-song-line", ""))),
+				el("label", txt("Jump to shot"), el("select", opts...))),
+			cls("div", "audition-source",
+				cls("div", "audition-pair", auditionSlot("A"), auditionSlot("B")),
+				cls("div", "audition-player", el("strong", attrs("data-listening", ""), txt("Choose a track to begin")), el("div", attrs("data-transport", "")),
+					el("label", txt("Picture starts at song second"), el("input", attrs("data-offset", "", "type", "number", "min", "0", "step", "0.001", "value", "0", "disabled", ""))),
+					el("button", attrs("type", "button", "data-start-here", "", "disabled", ""), txt("Start picture here"))),
+				el("div", attrs("role", "status", "data-song-status", ""), txt("Each take has its own start time. Switching pauses at the same picture time.")),
+				cls("p", "fine", txt("Picture follows the board’s target durations, including empty shots. This preview uses stills and clip posters.")))),
+		cls("div", "audition-cues",
+			cls("div", "audition-entry", el("h3", txt("Lyric & section cues")),
+				el("label", el("span", attrs("data-cue-label", ""), txt("Choose a take first")), el("textarea", attrs("data-timings", "", "disabled", "", "rows", "4", "maxlength", "131072", "spellcheck", "false", "autocomplete", "off", "placeholder", "0 | Intro\n3.250 | Chorus\n[00:06.00]Second line"))),
+				el("p", attrs("data-cue-error", "", "role", "status", "class", "field-error")),
+				el("details", el("summary", txt("Get timings from Suno")), el("p", txt("In a separate chat with the official Suno connector, identify the exact recording and ask for available timings. Check them by ear before using them. You can also type your own markers.")),
+					copyArea("suno-timing-request", "View and copy timing request", sunoTimingRequest))),
+			cls("div", "audition-results", cls("div", "audition-actions", el("h3", txt("Cue to shot")), el("a", attrs("class", "button", "data-cue-sheet", "", "download", "cue-sheet.csv", "hidden", ""), txt("Download CSV ↓"))),
+				el("div", attrs("data-cue-list", "", "aria-label", "Jump to cue"), txt("Enter cue times to see where they land.")))))
+}

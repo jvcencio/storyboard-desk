@@ -31,6 +31,12 @@
 !/gosx-host/clientassets/README.md
 !/gosx-host/internal/
 /gosx-host/internal/*
+!/gosx-host/internal/audition/
+/gosx-host/internal/audition/*
+!/gosx-host/internal/audition/*.go
+!/gosx-host/internal/sheet/
+/gosx-host/internal/sheet/*
+!/gosx-host/internal/sheet/*.go
 !/gosx-host/internal/clientbuild/
 /gosx-host/internal/clientbuild/*
 !/gosx-host/internal/clientbuild/*.go

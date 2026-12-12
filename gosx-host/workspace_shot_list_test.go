@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jvcencio/storyboard-desk/gosx-host/internal/sheet"
 	"m31labs.dev/gosx/desktop"
 )
 
@@ -60,7 +61,7 @@ func TestReadinessSceneCSV(t *testing.T) {
 		t.Fatalf("escaping or scene timing %v", rows)
 	}
 	for _, name := range []string{" -name", "+1", "@name", "\t=1", "\ufeff=1"} {
-		if !strings.HasPrefix(sheetText(name), "'") {
+		if !strings.HasPrefix(sheet.Text(name), "'") {
 			t.Fatalf("unescaped field %q", name)
 		}
 	}
