@@ -21,6 +21,14 @@ For files up to 64 MiB the browser can add a SHA-256 fingerprint of the audio to
 
 **Optional Suno timing request.** Expand **Get timings from Suno** to copy a generic request. In a separate assistant with the [official Suno connector](https://help.suno.com/en/articles/14551361), identify the exact song version. Paste the returned timings into the lab and check them by ear. Availability and formatting can vary. The lab never signs in, sends project material to Suno or generates music. [Suno account and credit details](https://help.suno.com/en/articles/14486145) and [download availability](https://help.suno.com/en/articles/13876865) apply separately. **Music & lyrics** still expects a PCM WAV for a saved master.
 
+### Compare two versions of a song
+
+Give your takes matching cue names. Open **Compare cue timing across A and B**. Labels match once per take, ignoring letter case and extra spaces. Give repeated passages distinct labels, such as `Chorus 1` and `Chorus 2`. The table shows where each cue currently lands on the board and how much earlier or later B arrives.
+
+Choose **Chorus** and preview adjusting B. On the sample, all four pairs line up if picture starts 1.500 seconds into B. Check the other rows for timing differences that would remain. **Apply to B** changes its picture start and pauses on that cue. Listen with **Play A then B**. **Undo alignment** restores the previous start until you change the cues, recordings or start times.
+
+**Download current comparison** saves the active offsets and matching labels, filenames, times, shot titles and positions. Check this CSV before sharing. To resume later, download each take’s own cue sheet as well.
+
 ### Place cues on the waveform
 
 Open **Waveform** in Song auditions. Orange ticks above the waveform show picture cuts. Blue dots below it show song cues. Drag the playhead, or use the arrow keys while it has focus to move one millisecond. Switch to a two- or ten-second view for a closer look. The nudge buttons move 10 or 100 milliseconds at a time.

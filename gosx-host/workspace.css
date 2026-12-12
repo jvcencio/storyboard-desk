@@ -496,6 +496,21 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .cue-import [role=status] {overflow-wrap:anywhere}
 .cue-import button {font-size:12px}
 .audition-draft {margin-top:18px;border-top:1px solid var(--line);padding-top:16px;font-size:13px}
+.compare-cues {margin-top:18px;border-top:1px solid var(--line);padding-top:16px;font-size:13px}
+.compare-cues summary {font-weight:650}
+.compare-cues p {margin:12px 0}
+.compare-cues .audition-actions {align-items:end;gap:8px 14px}
+.compare-cues label {min-width:0;max-width:100%}
+.compare-cues label:first-child {flex:1 1 260px;max-width:460px}
+.compare-cues select {max-width:100%;min-width:0;text-overflow:ellipsis}
+.compare-cues [data-align-takes] {background:var(--sidebar);color:white}
+.cue-deltas {max-height:320px;overflow:auto;border-block:1px solid var(--line)}
+.cue-deltas>div {display:grid;grid-template-columns:1fr 1.2fr 1.2fr 1fr;gap:8px;padding:10px;align-items:center;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cue-deltas>div:nth-child(even) {background:var(--paper)}
+.cue-deltas>div:first-child {position:sticky;top:0;background:var(--sidebar);color:white;font-weight:600}
+.cue-deltas>div[data-anchor] {box-shadow:inset 3px 0 var(--accent);background:#eaf0de}
+.cue-deltas small {display:block;color:var(--muted);font-size:11px;line-height:1.5}
+@media(max-width:640px){.cue-deltas>div{grid-template-columns:1fr 1fr;font-size:12px}.cue-deltas>div:first-child{display:none}.cue-deltas>div span:first-child{grid-column:1/-1;font-weight:600}.cue-deltas>div span:last-child{grid-column:1/-1}.compare-cues .audition-actions label{flex:1 1 100%}}
 .audition-draft summary {font-weight:650}
 .audition-draft p {margin:12px 0}
 .audition-draft .audition-actions {gap:12px 18px;align-items:end}

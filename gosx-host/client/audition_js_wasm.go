@@ -95,6 +95,8 @@ type songDesk struct {
 	csvURL                                       string
 	resetImport                                  func()
 	clearDraft                                   func()
+	refreshComparison                            func()
+	cueRows                                      []cueRow
 	motion                                       *songMotion
 	rehearsal                                    *shotRehearsal
 	wave                                         *songWave
@@ -187,6 +189,7 @@ func mountAudition(parent context.Context, root js.Value) func() {
 		})
 	})
 	d.bindRehearsal()
+	d.bindComparison()
 	d.paint(0)
 	d.bindTempo()
 	d.bindWave()
@@ -203,6 +206,7 @@ func mountAudition(parent context.Context, root js.Value) func() {
 		d.Dispose()
 		d.working.clear()
 		d.clearDraft()
+		hideDownload(query(root, "[data-compare-download]"))
 		if d.motion != nil {
 			d.motion.clear()
 		}
@@ -311,6 +315,7 @@ func (d *songDesk) bindTrack(t *songTake) {
 		}
 		t.reset()
 		d.exampleState()
+		d.refreshComparison()
 		d.showRehearsal()
 	}
 	d.on(t.clear, "click", func(js.Value) {
@@ -381,6 +386,7 @@ func (d *songDesk) bindTrack(t *songTake) {
 			d.checkSongFile(t)
 		}
 		t.duration = audition.Millis(seconds)
+		defer d.refreshComparison()
 		t.button.Set("disabled", false)
 		t.measure(d.shots[len(d.shots)-1].End)
 		d.showRehearsal()
@@ -544,6 +550,7 @@ func (d *songDesk) caption() {
 }
 
 func (d *songDesk) renderCues() {
+	defer d.refreshComparison()
 	defer d.updateWorkingSheet()
 	d.pickWaveCue(-1)
 	if d.wave != nil && d.wave.visible {
@@ -565,10 +572,11 @@ func (d *songDesk) renderCues() {
 	errNode := query(d.root, "[data-cue-error]")
 	setText(errNode, "")
 	d.timings.Call("removeAttribute", "aria-invalid")
-	setText(list, "Enter cue times to see where they land.")
+	empty := func(text string) { d.cueRows = nil; setText(list, text) }
 	defer d.caption()
 	t := d.active
 	if t == nil {
+		empty("Enter cue times to see where they land.")
 		return
 	}
 	var err error
@@ -576,20 +584,23 @@ func (d *songDesk) renderCues() {
 	if err != nil {
 		setText(errNode, err.Error())
 		d.timings.Call("setAttribute", "aria-invalid", "true")
-		setText(list, "Correct the timings to refresh this list.")
+		empty("Correct the timings to refresh this list.")
 		return
 	}
 	if len(t.cues) == 0 {
+		empty("Enter cue times to see where they land.")
 		return
 	}
 	if review.Truthy() && attr(t.player, "src") == attr(review, "data-review-cues") {
 		query(review, "[name=timings]").Set("value", t.raw)
 		review.Set("hidden", false)
 	}
-	setText(list, "")
 	doc := d.root.Get("ownerDocument")
-	frag := doc.Call("createDocumentFragment")
-	for _, c := range t.cues {
+	next := make([]cueRow, len(t.cues))
+	for i, c := range t.cues {
+		next[i] = cueRow{c, t.offset}
+	}
+	updateCueRows(list, &d.cueRows, next, func(_ int, c cueRow) js.Value {
 		b := doc.Call("createElement", "button")
 		b.Set("type", "button")
 		b.Call("setAttribute", "data-cue-ms", strconv.FormatInt(c.At, 10))
@@ -597,9 +608,8 @@ func (d *songDesk) renderCues() {
 		sub := doc.Call("createElement", "span")
 		setText(sub, audition.Position(d.shots, c.At-t.offset))
 		b.Call("appendChild", sub)
-		frag.Call("appendChild", b)
-	}
-	list.Call("appendChild", frag)
+		return b
+	})
 	d.offerSheet(t)
 }
 

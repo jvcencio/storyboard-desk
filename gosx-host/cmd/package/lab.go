@@ -56,6 +56,9 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    and click Match cut. Switch to A. Both choruses now start on shot 030.
    Play A then B repeats the same shot using each track’s own start time.
    Loop this shot repeats one take. Stop to return to your playhead.
+   With unadjusted tracks, open Compare cue timing across A and B,
+   pick Chorus and preview a start for B. Check which other cues line
+   up. Apply to B to try it, or use Undo alignment to go back.
    With measured footage, turn on Play selected clips. The song continues
    across gaps. Clips play muted within their trims.
    The lab synthesizes these examples locally. Clear both slots when done.

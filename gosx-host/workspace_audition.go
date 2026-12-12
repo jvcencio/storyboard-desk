@@ -108,7 +108,24 @@ func (w workspacePage) auditionView() gosx.Node {
 				el("a", attrs("class", "button", "data-working-csv", "", "hidden", ""), txt("Download CSV for this WAV ↓"))),
 			el("p", attrs("class", "fine", "role", "status", "data-working-status", "")),
 			el("p", attrs("class", "fine", "data-working-cues", ""))),
-		w.auditionDraft())
+		cueComparison(), w.auditionDraft())
+}
+
+func cueComparison() gosx.Node {
+	return cls("details", "compare-cues", attrs("data-compare-cues", ""),
+		el("summary", txt("Compare cue timing across A and B")),
+		el("p", attrs("data-compare-help", "", "class", "fine")),
+		el("div", attrs("data-compare-result", "", "hidden", ""),
+			cls("div", "audition-actions",
+				el("label", txt("Line up on"), el("select", attrs("data-anchor-cue", "", "autocomplete", "off"))),
+				el("label", txt("Picture start to adjust"), el("select", attrs("data-adjust-take", "", "autocomplete", "off"),
+					el("option", attrs("value", "B"), txt("Take B")), el("option", attrs("value", "A"), txt("Take A"))))),
+			el("p", attrs("data-alignment-preview", "", "role", "status")),
+			cls("div", "audition-actions", el("button", attrs("type", "button", "data-align-takes", ""), txt("Apply start")),
+				el("button", attrs("type", "button", "hidden", "", "data-undo-alignment", ""), txt("Undo alignment")),
+				el("a", attrs("class", "button", "data-compare-download", "", "download", "cue-comparison.csv"), txt("Download current comparison ↓"))),
+			cls("p", "fine", txt("The table compares moments on the board. Only the chosen picture start changes. The CSV contains current timings, filenames, matching labels and shot titles.")),
+			cls("div", "cue-deltas", attrs("tabindex", "0", "data-align-rows", "", "aria-label", "Cue differences"))))
 }
 
 func wavePanel() gosx.Node {
