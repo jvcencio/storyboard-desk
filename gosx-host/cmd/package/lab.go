@@ -119,6 +119,8 @@ Choose 1 to inspect an existing workspace while leaving the editor open.
 Choose the data folder containing the projects. Inspection only reads saved
 versions. Open All projects · Overview to compare saved boards and
 follow links to footage gaps or pending work. Refresh to see a newer save.
+Estimate copy sizes lists trials, exports and checkpoints by project.
+Leave extra room for a temporary ZIP when downloading to the same drive.
 In Scene audio, set a cue beside a line and play different takes from it.
 For songs, choose a section name in Readiness to see preferred footage,
 gaps and the rough assembly.

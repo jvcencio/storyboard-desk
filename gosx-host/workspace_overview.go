@@ -189,13 +189,13 @@ func (w workspacePage) projectOverview(names map[string]projectLabel) gosx.Node 
 	}
 	if len(rows) == 0 {
 		if len(w.overview) == 0 {
-			return cls("section", "paper", el("h1", txt("No readable projects found")))
+			return cls("section", "paper", el("h1", txt("No readable projects found")), w.spacePanel(names))
 		}
 		rows = append(rows, cls("div", "overview-row", el("p", txt("No projects match this filter.")), link("Show all projects", "/?view=overview", "ready-link")))
 	}
 	return el("section", attrs("id", "overview"),
 		cls("div", "project-heading", el("h1", txt("Project overview")), el("p", txt("Each count is a number of projects. Choose a group, then follow a link to see the work."))),
-		fragment(warnings...),
+		w.spacePanel(names), fragment(warnings...),
 		cls("nav", "readiness-counts", attrs("aria-label", "Filter projects"), fragment(counts...)),
 		cls("div", "paper overview-list", finder, fragment(rows...)),
 		cls("p", "fine", txt("Based on saved revisions. Refresh to see newer saves. Coverage uses selected clip durations and trim points. Check sources and song sections in each project before export.")))

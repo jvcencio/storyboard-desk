@@ -153,6 +153,8 @@ Choose **All projects · Overview** in the sidebar to compare saved revisions. T
 
 Overview starts with the most recent save. Sort by title, number of footage gaps or open items. **Find in this list** filters titles in the current group. Type several words in any order, press Enter to focus the first result, or Escape to clear. Identical titles show project IDs. With six or more boards, **Find a project** in the sidebar searches all project links while you work. Both searches stay in the tab.
 
+Choose **Estimate copy sizes** to see the largest projects first, with separate figures for trial copies, exports, project checkpoints and the entire workspace. The estimate counts file sizes without verifying contents. It also shows free space for temporary files when available. Leave extra room for ZIP overhead and a second copy if downloading to the same drive. If files change during measurement, wait for saves to finish and measure again.
+
 On a narrow screen, choose **All views** beside the project tabs to see every available view. The current view is highlighted. **Close** or Escape returns to the tab strip.
 
 ### Check a release before delivery

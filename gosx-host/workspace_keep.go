@@ -18,7 +18,8 @@ func (w workspacePage) keepProjectForm() gosx.Node {
 			hidden("project", shotText(w.project, "id")), hidden("revision", rev), hidden("csrf", w.csrf),
 			el("p", el("strong", txt(shotText(w.project, "title")+" · saved revision "+rev)), txt(" · Board, all media and exports. Save any draft changes first. Browser auditions and other projects stay out.")),
 			el("p", txt("Keep this unencrypted ZIP private. Allow space for a temporary copy and the download. Verification checks the copy and preserves any existing damage.")),
-			button("Download project ZIP"), el("p", txt("Open the ZIP with Storyboard Desk Tools option 6 for a new trial. Use option 3 to check for missing or changed files."))))
+			button("Download project ZIP"), el("p", el("a", attrs("href", "/?view=overview&sizes=1#space-"+shotText(w.project, "id"), "target", "_blank", "rel", "noopener", "class", "ready-link"), txt("Estimate copy sizes in a new tab"))),
+			el("p", txt("Open the ZIP with Storyboard Desk Tools option 6 for a new trial. Use option 3 to check for missing or changed files."))))
 }
 
 // This endpoint is only available on a temporary lab. It accepts an identity

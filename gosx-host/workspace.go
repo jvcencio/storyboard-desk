@@ -45,6 +45,7 @@ type workspacePage struct {
 	projects                                            []ProjectDocument
 	projectIssues                                       []string
 	overview                                            map[string]*projectOverview
+	space                                               *spaceEstimate
 	lastTake                                            *takeEdit
 	lastCut                                             *cutUndo
 	project, shot                                       ProjectDocument
@@ -789,6 +790,12 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	if index.overview != nil {
 		w.overview = index.overview
 		w.countGenerationJobs()
+		if query.Get("sizes") == "1" {
+			w.space = estimateWorkspace(r.Context(), h.store, w.overview)
+			if r.Context().Err() != nil {
+				return
+			}
+		}
 	} else if w.view == "readiness" && w.project != nil {
 		w.readGenerationActivity()
 	} else if !w.inspection() {

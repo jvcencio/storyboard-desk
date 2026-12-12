@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -117,8 +118,15 @@ const (
 )
 
 func inventoryTree(root *os.Root, scope inventoryScope) (checkpointInventory, error) {
+	return inventoryTreeContext(context.Background(), root, scope)
+}
+
+func inventoryTreeContext(ctx context.Context, root *os.Root, scope inventoryScope) (checkpointInventory, error) {
 	var result checkpointInventory
 	e := fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
+		if e := ctx.Err(); e != nil {
+			return e
+		}
 		if err != nil {
 			return err
 		}
