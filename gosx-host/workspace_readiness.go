@@ -239,11 +239,15 @@ func (w workspacePage) readiness() gosx.Node {
 		table = append(table, el("p", txt("No shots match this filter.")))
 	}
 	listHeader := []any{el("h2", txt("Shot list")), link("Show all shots", all+"#readiness", "ready-link")}
+	sheet := gosx.Fragment()
 	if count > 0 {
 		q := url.Values{"project": {id}, "show": {w.readinessFilter}, "scene": {w.scene}, "revision": {fmt.Sprint(documentRevision(w.project))}}
 		listHeader = append(listHeader, link("Download "+countLabel(count, "shot")+" · CSV", "/download/readiness?"+q.Encode(), "button secondary"))
+		if w.inspection() || w.labMode() {
+			sheet = w.sheetForm(q, count)
+		}
 	}
-	items = append(items, cls("section", "paper", cls("div", "readiness-head", listHeader...), fragment(table...), cls("p", "fine", txt("Durations use saved selections and trim points. The CSV includes only the shots shown, with start times in the full sequence."))))
+	items = append(items, cls("section", "paper", cls("div", "readiness-head", listHeader...), sheet, fragment(table...), cls("p", "fine", txt("Durations use saved selections and trim points. The CSV includes only the shots shown, with start times in the full sequence."))))
 	return el("section", items...)
 }
 

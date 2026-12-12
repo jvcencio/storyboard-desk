@@ -27,6 +27,7 @@ type workspaceHandler struct {
 	saveFile      func(desktop.SaveFileOptions) (string, error)
 	saveMu        sync.Mutex
 	labDownloadMu sync.Mutex
+	sheetMu       sync.Mutex
 	previews      gridPreviews
 	onSave        func(int)
 }
@@ -213,6 +214,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/download/trial" {
 		h.trialReport(rw, r)
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/download/storyboard" {
+		h.downloadSheet(rw, r)
 		return
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/download/readiness" {

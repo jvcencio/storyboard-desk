@@ -3,7 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"image"
+	"image/color"
 	"image/jpeg"
 	"image/png"
 	"io"
@@ -112,6 +115,12 @@ func (c *gridPreviews) get(ctx context.Context, key string, f *os.File, info os.
 // Fallback uses the untouched file. Decode only common still formats within
 // a fixed budget, including when a file is mislabeled or lacks metadata.
 func makeGridPreview(ctx context.Context, f *os.File, info os.FileInfo) imagePreview {
+	return makeStillPreview(ctx, f, info, previewEdge, "")
+}
+
+// A portable sheet always checks the exact bytes it decodes and re-encodes
+// even the smallest image. Never embed an original with private metadata.
+func makeStillPreview(ctx context.Context, f *os.File, info os.FileInfo, edge int, expected string) imagePreview {
 	if ctx.Err() != nil || info.Size() > 48<<20 || info.Size() <= 0 {
 		return imagePreview{}
 	}
@@ -133,8 +142,14 @@ func makeGridPreview(ctx context.Context, f *os.File, info os.FileInfo) imagePre
 	if _, err := f.ReadAt(data, 0); err != nil {
 		return imagePreview{}
 	}
+	if expected != "" {
+		sum := sha256.Sum256(data)
+		if hex.EncodeToString(sum[:]) != expected {
+			return imagePreview{}
+		}
+	}
 	size, err := config(bytes.NewReader(data))
-	if err != nil || size.Width <= 0 || size.Height <= 0 || max(size.Width, size.Height) > 8192 || int64(size.Width)*int64(size.Height) > 20_000_000 || max(size.Width, size.Height) <= previewEdge {
+	if err != nil || size.Width <= 0 || size.Height <= 0 || max(size.Width, size.Height) > 8192 || int64(size.Width)*int64(size.Height) > 20_000_000 || expected == "" && max(size.Width, size.Height) <= edge {
 		return imagePreview{}
 	}
 	// Preserve the browser's orientation handling and animated formats.
@@ -152,9 +167,14 @@ func makeGridPreview(ctx context.Context, f *os.File, info os.FileInfo) imagePre
 		return imagePreview{}
 	}
 	long := max(size.Width, size.Height)
-	scale := func(n int) int { return max(1, (n*previewEdge+long/2)/long) }
+	scale := func(n int) int { return min(n, max(1, (n*edge+long/2)/long)) }
 	dst := image.NewRGBA(image.Rect(0, 0, scale(size.Width), scale(size.Height)))
-	draw.BiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
+	op := draw.Src
+	if expected != "" {
+		draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+		op = draw.Over
+	}
+	draw.BiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), op, nil)
 	if ctx.Err() != nil {
 		return imagePreview{}
 	}

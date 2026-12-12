@@ -42,6 +42,15 @@ func (h *workspaceHandler) downloadSaved(w http.ResponseWriter, r *http.Request,
 		return fmt.Errorf("native saving is unavailable in browser mode")
 	}
 	switch values.Get("kind") {
+	case "storyboard":
+		if !h.store.lab || h.store.inspect {
+			return fmt.Errorf("open the temporary lab to save a storyboard sheet")
+		}
+		name, contents, e := h.storyboardSheet(r.Context(), values)
+		if e != nil {
+			return e
+		}
+		return h.saveDownload(w, r, name, bytes.NewReader(contents))
 	case "readiness":
 		name, contents, e := h.store.shotListCSV(id, values)
 		if e != nil {

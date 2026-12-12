@@ -572,6 +572,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 @media(max-width:880px){.gap-plan-layout{grid-template-columns:minmax(0,1fr);gap:18px}.gap-plan .cue-browser ul {max-height:18vh}}
 @media(max-width:520px){.gap-section{grid-template-columns:minmax(0,1fr) 6rem}.gap-plan.paper{padding:16px}.gap-options label{grid-template-columns:27px 4.9rem minmax(0,1fr)}}
 .overview-list {padding:0 20px}
+.picture-sheet {padding:12px 14px;margin:8px 0 18px;border:1px solid var(--line);border-radius:5px;background:var(--paper);font-size:13px}
+.picture-sheet summary {font-weight:650}
+.picture-sheet p {margin:10px 0 0}
+.picture-sheet form {display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:12px}
+.paper .picture-sheet form>label {display:flex;flex-direction:row;align-items:center;gap:6px;margin:0;color:var(--ink)}
+.picture-sheet button {font-size:12px}
 .find-project {display:flex;align-items:end;flex-wrap:wrap;gap:8px 16px}
 .find-project label {min-width:0}
 .find-project input,.find-project select {font-size:13px;padding:8px 10px;height:38px;min-width:0}

@@ -48,6 +48,9 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    lets you choose each changed field. Save the result when ready.
 4. In Readiness, try filtering by scene and downloading the shot list.
    Review from here jumps to a shot. Use the slider to check cut points.
+   Printable storyboard saves an offline HTML file with small pictures
+   and timings. Open it in your browser to print or save a PDF. Review
+   the content first and turn off browser headers to hide local paths.
 5. Open Song auditions and Try two example tracks. Select B and choose
    the Chorus cue. Expand Match a song moment to a cut, select shot 030
    and click Match cut. Switch to A. Both choruses now start on shot 030.
