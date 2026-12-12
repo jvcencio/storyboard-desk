@@ -41,6 +41,50 @@ func labScreens(t *testing.T, ctx context.Context, inspect bool) func(string) {
 	}
 }
 
+func TestWorkspaceGoClientMovePreview(t *testing.T) {
+	s := testStore(t)
+	s.lab = true
+	p := episodeFixture(t, s)
+	id := shotText(p, "id")
+	rows := list(p, "shots")
+	sid := shotText(rows[2], "id")
+	before := storeHashes(t, s.path)
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: s, csrf: "test"})
+	snap := labScreens(t, ctx, false)
+	run := func(a ...chromedp.Action) {
+		t.Helper()
+		if err := chromedp.Run(ctx, a...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	navigate := func(sel string) {
+		t.Helper()
+		res, e := chromedp.RunResponse(ctx, chromedp.Click(sel, chromedp.ByQuery))
+		if e != nil || res == nil || res.Status != 200 {
+			t.Fatalf("%s %v %v", sel, res, e)
+		}
+		run(browserReady())
+	}
+	top := chromedp.Evaluate(`document.querySelector("#move-shot").scrollIntoView()`, nil)
+	run(chromedp.EmulateViewport(1410, 930), chromedp.Navigate(origin+pageURL(id, "board", sid, "Ridge")), browserReady())
+	navigate("#active-shot a[href*='view=order']")
+	run(chromedp.Evaluate(`document.querySelector(".order-picker [name=target]").selectedIndex=1`, nil))
+	navigate(".order-picker button")
+	run(top, browserText(".moved-shot strong", "010"))
+	snap("move-preview")
+	run(chromedp.EmulateViewport(390, 844), top)
+	snap("move-preview-mobile")
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("preview wrote to workspace")
+	}
+	navigate(".move-confirm button")
+	run(browserText("#active-shot h2", "The far shore"))
+	updated, err := s.Load(id)
+	if err != nil || documentRevision(updated) != documentRevision(p)+1 || shotText(list(updated, "shots")[0], "id") != sid {
+		t.Fatal("wrong shot or revision", err)
+	}
+}
+
 func TestWorkspaceGoClientEpisodeMap(t *testing.T) {
 	writer := testStore(t)
 	p := episodeFixture(t, writer)

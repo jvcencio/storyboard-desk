@@ -23,6 +23,8 @@ Choose a take with timings and open **Plan a new storyboard from this take**. Pi
 
 ## Readiness and takes
 
+In the lab, choose **Move shot…** in the brief to move a shot any distance. Pick **Before** or **After** and the destination shot. **Preview move** shows the new order, timing, changes to reviews and audio locks, and song markers that would fall on a different shot. **Apply move** checks the revision again and returns to the moved shot in the full sequence. When filtering by scene, **Move…** replaces the arrows so you can see the surrounding shots before committing.
+
 Use **Episode map** for a complete view of the sequence. Scene links follow the order on the board, including returns to the same scene. For projects with a saved song, choose a cue or **From shot start** to listen from there. **Find shot** takes you to the current position. Cues on the exact cut appear with the incoming shot. Cues beyond the planned sequence appear under **After picture**. Only the current master’s cues and section starts appear on the map.
 
 On **Storyboard**, choose a scene or the whole episode and click **Filter**. **Find a shot** narrows the visible cards by title, scene or purpose. Enter `#030` for an exact shot number. Press Enter to focus the first matching brief link, then Enter to open it. Escape clears the search. Try **Compact list** on a long board. Clear the search before reordering. Searching leaves any draft in the editor.
@@ -55,7 +57,7 @@ Expand **Where this take is used** to follow saved links to other shots, clips t
 
 For a clip, pause or scrub the source video, then choose **Set in** or **Set out**. You can also type exact seconds. **Play range** previews the result. **Full clip** resets both draft points. The duration check shows the target and any shortage before you save. **Use this source elsewhere** has its own range and destination. Placing footage selects it in that shot, so check the replacement warning first.
 
-Use **Preview impact** before a broad change. Review the affected shots and scenes, then return to the draft and save if you want those changes. Changes to sequence timing, actions, continuity or transitions can invalidate direction reviews in other shots. Readiness links to those outdated reviews. Saving checks the submitted revision again. If you edit after previewing, preview again to refresh the result.
+Use **Preview impact** before a broad change. Review the affected shots and scenes, then return to the draft and save if you want those changes. Changes to sequence timing, actions, continuity or transitions can invalidate direction reviews in other shots. Readiness links to those outdated reviews. For music projects, check the current song markers that would land on a different shot or beyond the last cut. Saving checks the submitted revision again. If you edit after previewing, preview again to refresh the result.
 
 If a second window saves while you are editing a shot in the lab, **Review your draft** shows all differences with the saved brief, including fields that changed in the other window. Choose **Use saved** or **Keep draft** for each one. **Prepare reviewed draft** updates only the form. Check the result and choose **Save shot brief** to commit your changes. Another intervening save will prompt you to review again. This comparison is available while the same shot still exists.
 

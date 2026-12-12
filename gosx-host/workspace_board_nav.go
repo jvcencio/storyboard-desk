@@ -52,6 +52,9 @@ func (w workspacePage) briefNavigation() gosx.Node {
 		parts = append(parts, link("Show card", "#active-shot", "ready-link"),
 			el("span", attrs("data-outside-search", "", "hidden", ""), txt("This brief is outside your search. Show card clears the search.")))
 	}
+	if w.labMode() && len(w.shots) > 1 {
+		parts = append(parts, link("Move shot…", w.href("order", sid)+"#move-shot", "ready-link"))
+	}
 	parts = append(parts, link("Takes", w.href("library", sid)+"#takes", "ready-link"), link("Review from here", w.href("review", sid)+"&start=here#sequence", "ready-link"))
 	return cls("nav", "brief-nav", parts...)
 }

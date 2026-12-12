@@ -12,9 +12,9 @@ import (
 )
 
 type changeImpact struct {
-	Starters, Performances, Footage, Directions []string
-	Delta                                       float64
-	Revision                                    int
+	Starters, Performances, Footage, Directions, Markers []string
+	Delta                                                float64
+	Revision                                             int
 }
 
 func previewButton(endpoint string) gosx.Node {
@@ -141,11 +141,26 @@ func compareImpact(before, after ProjectDocument) changeImpact {
 		}
 	}
 	impact.Delta = roundSeconds(impact.Delta)
+	impact.Markers = movedCues(before, bs, as)
 	return impact
 }
 
 func (c changeImpact) panel() gosx.Node {
 	items := []any{attrs("class", "paper impact", "role", "status"), cls("p", "eyebrow", txt(fmt.Sprintf("Preview only · revision %d · unsaved", c.Revision))), el("h2", txt("Impact of this draft"))}
+	items = append(items, c.details(), cls("p", "fine", txt("Your draft is below. Preview again after making further edits, or use the existing save button to apply it.")))
+	return el("section", items...)
+}
+
+func (c changeImpact) details() gosx.Node {
+	var items []any
+	if len(c.Markers) > 0 {
+		lines := []any{attrs("tabindex", "0")}
+		for _, change := range c.Markers {
+			lines = append(lines, el("li", txt(change)))
+		}
+		items = append(items, cls("details", "impact-list", attrs("open", ""), el("summary", txt(fmt.Sprintf("Song markers that land on a different shot (%d)", len(c.Markers)))), el("ul", lines...)))
+	}
+	count := len(items)
 	for _, g := range []struct {
 		name   string
 		labels []string
@@ -153,15 +168,24 @@ func (c changeImpact) panel() gosx.Node {
 		if len(g.labels) == 0 {
 			continue
 		}
-		items = append(items, el("h3", txt(fmt.Sprintf("%s (%d)", g.name, len(g.labels)))), el("p", txt(strings.Join(g.labels, "  /  "))))
+		title := fmt.Sprintf("%s (%d)", g.name, len(g.labels))
+		if len(g.labels) > 6 {
+			lines := []any{}
+			for _, v := range g.labels {
+				lines = append(lines, el("li", txt(v)))
+			}
+			items = append(items, cls("details", "impact-list", el("summary", txt(title)), el("ul", append([]any{attrs("tabindex", "0")}, lines...)...)))
+		} else {
+			items = append(items, el("h3", txt(title)), el("p", txt(strings.Join(g.labels, "  /  "))))
+		}
 	}
-	if len(items) == 3 {
+	if len(items) == count {
 		items = append(items, el("p", txt("No starter approvals, direction reviews or scene locks would become outdated. No known clip shortages would increase.")))
 	}
 	if c.Delta != 0 {
 		items = append(items, el("p", txt("Total runtime change · "+timingDelta(c.Delta))))
 	}
-	return el("section", append(items, cls("p", "fine", txt("Your draft is below. Preview again after making further edits, or use the existing save button to apply it.")))...)
+	return fragment(items...)
 }
 
 func (w workspacePage) referenceImpact() gosx.Node {

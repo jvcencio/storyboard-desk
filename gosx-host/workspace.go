@@ -49,6 +49,7 @@ type workspacePage struct {
 	showActivity                                        bool
 	pendingGeneration                                   []generationSummary
 	sectionID, reviewFrom                               string
+	moveTarget, moveSide                                string
 	files                                               *fileReport
 	submission                                          action.View
 	nativeSave                                          bool
@@ -428,6 +429,16 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 						return
 					}
 				}
+			case "/move-to":
+				if !h.store.lab {
+					http.NotFound(rw, r)
+					return
+				}
+				updated, err = h.store.mutate(id, rev, relocateShot(sid, values.Get("target"), values.Get("side")))
+				view = "board"
+				if err != nil {
+					view = "order"
+				}
 			case "/select":
 				updated, err = h.store.Choose(id, sid, values.Get("kind"), values.Get("asset"), values.Get("approve") == "true", rev)
 			case "/bin":
@@ -519,6 +530,9 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	target := "/"
 	if values.Has("view") {
 		target = pageURL(id, view, sid, values.Get("scene_filter"))
+	}
+	if r.URL.Path == "/move-to" {
+		target = pageURL(id, "board", sid, "") + "#active-shot"
 	}
 	if view == "library" && values.Get("library_query") != "" {
 		target = "/?" + libraryReturnQuery(id, values).Encode() + "#takes"
@@ -625,6 +639,18 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 		w.view = "board"
 	}
 	w.selectShot(query.Get("shot"))
+	if w.view == "order" {
+		if !w.labMode() || w.shared || w.shot == nil || shotText(w.shot, "id") != query.Get("shot") {
+			http.NotFound(rw, r)
+			return
+		}
+		if submission.Name == "/move-to" {
+			w.submission = action.View{}
+			w.message += ". No shots moved. Preview again against the latest board."
+		} else {
+			w.moveTarget, w.moveSide = query.Get("target"), query.Get("side")
+		}
+	}
 	if w.view == "exports" && w.project != nil {
 		verify := ""
 		if r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Site") != "cross-site" {
@@ -773,6 +799,8 @@ func (w workspacePage) render() gosx.Node {
 		}
 		main = append(main, cls("nav", "tabs", attrs("aria-label", "Workspace views"), fragment(tabs...)))
 		switch w.view {
+		case "order":
+			main = append(main, w.orderView())
 		case "audition":
 			main = append(main, w.auditionView())
 		case "trial":
@@ -883,6 +911,7 @@ func (w workspacePage) board() gosx.Node {
 	scope := w.formScope()
 	moveControls := (FormView{Scope: scope, Action: "/move"}).sharedControls()
 	rejectedMove := w.submission.Submitted() && w.submission.Name == "/move"
+	filteredLab := w.labMode() && w.scene != "" && !w.shared
 	moveButtons := [2]any{
 		el("button", attrs("name", "delta", "value", "-1", "title", "Move earlier"), txt("←")),
 		el("button", attrs("name", "delta", "value", "1", "title", "Move later"), txt("→")),
@@ -918,6 +947,8 @@ func (w workspacePage) board() gosx.Node {
 		var footer gosx.Node
 		if w.inspection() {
 			footer = el("div", cardFooter, link("View shot", editHref, "button secondary"))
+		} else if filteredLab {
+			footer = el("div", cardFooter, link("Move…", w.href("order", shotID)+"#move-shot", "ready-link"), edit)
 		} else if rejectedMove {
 			// Only the rejected shot's controls carry its submitted revision.
 			controls := moveControls
@@ -940,7 +971,7 @@ func (w workspacePage) board() gosx.Node {
 	}
 	filters := []any{attrs("method", "get", "action", "/", "class", "scene-filter"), hidden("project", shotText(w.project, "id")), hidden("view", "board"), w.selectField("", "Scene / sequence", "scene", w.scene, scenes), button("Filter")}
 	var moveForm gosx.Node
-	if !w.inspection() && !rejectedMove && len(cards) != 0 {
+	if !w.inspection() && !rejectedMove && !filteredLab && len(cards) != 0 {
 		fields := []any{attrs("id", moveFormID, "hidden", "hidden")}
 		fields = append(fields, moveControls.beforeShot[:]...)
 		fields = append(fields, moveControls.afterShot[:]...)
