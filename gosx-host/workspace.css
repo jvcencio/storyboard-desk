@@ -547,6 +547,18 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .song-schedule p {margin:4px 0}
 .song-interval {display:flex;gap:8px 20px;align-items:center;flex-wrap:wrap;font-size:13px;border-top:1px solid var(--line);padding:8px 0}
 .song-interval>span:first-child {min-width:120px}
+.song-interval .ready-link {margin-left:auto}
+.gap-plan {overflow-wrap:anywhere;scroll-margin-top:12px}
+.gap-plan-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:start;gap:26px;margin-top:18px}
+.gap-plan audio {width:100%;margin:10px 0}
+.gap-options,.gap-sections {max-height:45vh;overflow:auto;margin:10px 0}
+.gap-options label,.gap-section {padding:12px 4px;display:grid;grid-template-columns:28px 6rem minmax(0,1fr);gap:9px;align-items:center;border-top:1px solid var(--line);color:var(--ink);font-size:14px;cursor:pointer}
+.gap-options label:has(:checked) {background:#edf2e5}
+.gap-section {grid-template-columns:minmax(0,1fr) 8rem;cursor:auto}
+.gap-section strong {grid-column:1/-1;font-size:13px}
+.gap-plan .cue-browser ul {max-height:34vh}
+@media(max-width:880px){.gap-plan-layout{grid-template-columns:minmax(0,1fr);gap:18px}.gap-plan .cue-browser ul {max-height:18vh}}
+@media(max-width:520px){.gap-section{grid-template-columns:minmax(0,1fr) 6rem}.gap-plan.paper{padding:16px}.gap-options label{grid-template-columns:27px 4.9rem minmax(0,1fr)}}
 .overview-list {padding:0 20px}
 .episode {overflow-wrap:anywhere}
 .episode-row {scroll-margin-top:140px}

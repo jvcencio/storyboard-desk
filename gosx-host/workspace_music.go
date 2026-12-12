@@ -139,12 +139,18 @@ func (w workspacePage) music() gosx.Node {
 	return cls("section", "paper", content...)
 }
 func (w workspacePage) sections() gosx.Node {
+	if w.labMode() && w.gapQuery != nil {
+		return w.gapPlanner()
+	}
 	data := ProjectDocument{"music_sections": w.project["music_sections"]}
 	prepareCoverage(data)
 	sections := list(data, "music_sections")
 	content := []any{el("h2", txt("Song sections")), el("p", txt("Coverage holds alternative takes. The rough assembly shows how much of each section is filled in playback order."))}
 	if w.inspection() {
 		return el("section", append(content, w.sectionNavigator(sections, indexSectionMedia(w.shots)))...)
+	}
+	if w.labMode() && object(w.project, "soundtrack") != nil {
+		content = append(content, measureSongSchedule(w.project).summary(w))
 	}
 	create := w.scoped("section", "")
 	f := append(create.controls("/section-save"), hidden("section", ""))

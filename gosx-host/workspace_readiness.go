@@ -359,7 +359,7 @@ func (w workspacePage) sectionProgress() gosx.Node {
 		return cls("section", "paper", content[0], content[1], link("Attach a soundtrack", w.href("music", ""), "ready-link"))
 	}
 	schedule := measureSongSchedule(w.project)
-	content = append(content, schedule.summary())
+	content = append(content, schedule.summary(w))
 	data := ProjectDocument{"music_sections": w.project["music_sections"]}
 	prepareCoverage(data)
 	sections := list(data, "music_sections")

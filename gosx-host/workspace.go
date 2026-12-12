@@ -50,6 +50,7 @@ type workspacePage struct {
 	showActivity                                        bool
 	pendingGeneration                                   []generationSummary
 	sectionID, reviewFrom, cueID                        string
+	gapQuery                                            url.Values
 	moveTarget, moveSide                                string
 	files                                               *fileReport
 	submission                                          action.View
@@ -428,6 +429,13 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 				}
 			case "/fal-connect", "/fal-bill", "/cloud-connect", "/cloud-allowance", "/cloud-brief", "/cloud-approve-brief", "/cloud-submit", "/cloud-resume", "/cloud-reconcile":
 				updated, err = h.cloudCommand(rw, r, id, rev, values)
+			case "/plan-sections":
+				if !h.store.lab {
+					http.NotFound(rw, r)
+					return
+				}
+				view = "sections"
+				updated, err = h.store.saveGapPlan(r.Context(), id, rev, values)
 			case "/edit-cue":
 				if !h.store.lab {
 					http.NotFound(rw, r)
@@ -639,6 +647,14 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	w.readinessFilter = query.Get("show")
 	w.showActivity = query.Get("open") == "activity"
 	w.sectionID = query.Get("section")
+	if w.labMode() && w.view == "sections" {
+		if submission.Name == "/plan-sections" {
+			v := submission.Result.Values
+			w.gapQuery = url.Values{"gap": {v["gap"]}, "preview": {"1"}, "split": gapMarks(v["marks"])}
+		} else if query.Get("gap") != "" {
+			w.gapQuery = query
+		}
+	}
 	w.cueID = query.Get("cue")
 	if submission.Name == "/edit-cue" {
 		w.cueID = submission.Result.Values["cue"]

@@ -26,12 +26,15 @@ func mountCueBrowser(ctx context.Context, root js.Value) func() {
 		hidden bool
 	}
 	var rows []entry
+	searchText := func(row js.Value) string {
+		return strings.ToLower(query(row, "button").Get("textContent").String()) + " " + attr(row, "data-at") + " " + attr(row, "data-until")
+	}
 	each(list, "li", func(row js.Value) {
 		button := query(row, "button")
 		if !player.Truthy() {
 			button.Set("disabled", true)
 		}
-		rows = append(rows, entry{node: row, search: strings.ToLower(button.Get("textContent").String()) + " " + attr(row, "data-at") + " " + attr(row, "data-until")})
+		rows = append(rows, entry{node: row, search: searchText(row)})
 	})
 	if selected := query(list, "[aria-current]"); selected.Truthy() {
 		list.Set("scrollTop", selected.Get("offsetTop").Int()-list.Get("offsetTop").Int())
@@ -59,6 +62,21 @@ func mountCueBrowser(ctx context.Context, root js.Value) func() {
 		setText(status, fmt.Sprintf("%d of %d cues", visible, len(rows)))
 	}
 	scope.on(input, "input", filter)
+	if planner := closest(root, "#gap-plan"); planner.Truthy() {
+		// Renaming a draft section must also rename its listening control.
+		for i := range rows {
+			row := &rows[i]
+			field := query(planner, fmt.Sprintf("[name=label%d]", i))
+			if !field.Truthy() {
+				break
+			}
+			scope.on(field, "input", func(js.Value) {
+				setText(query(row.node, "button span"), field.Get("value").String())
+				row.search = searchText(row.node)
+				filter(js.Undefined())
+			})
+		}
+	}
 	scope.on(input, "keydown", func(e js.Value) {
 		if e.Get("key").String() == "Enter" && !e.Get("isComposing").Bool() {
 			if b := query(list, "li:not([hidden]) button"); b.Truthy() {

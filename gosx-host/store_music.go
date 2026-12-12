@@ -537,7 +537,12 @@ func (s *ProjectStore) UndoSection(id string, rev int) (ProjectDocument, error) 
 		}
 		p["music_sections"] = history[len(history)-1]["before"]
 		p["section_history"] = rawValue(history[:len(history)-1])
-		prepareCoverage(p)
+		// A trial must restore the saved rows, including absent legacy fields.
+		// The editor derives any missing coverage on its own view copy and
+		// reservation checks already understand original clips and scene names.
+		if !s.lab {
+			prepareCoverage(p)
+		}
 		return validateCoverageReservations(p)
 	})
 }

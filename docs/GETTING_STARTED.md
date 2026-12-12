@@ -81,6 +81,8 @@ Open **Readiness** for a project overview. Choose a count to filter shots. The s
 
 **Song coverage** shows the parts of the current recording that fall outside any section or inside multiple sections. Shared time counts once, even when three sections overlap. Check whether each overlap is intentional. Earlier recordings keep their own section lists.
 
+In the lab, choose **Plan sections** beside an unassigned range. If it contains saved cues, select the ones that should start a section and choose **Preview sections**. Leave all cues clear for a single section. Listen to the proposed ranges, change the names and tags, then add the group. Only cues from the current WAV are offered. This works with timings you reviewed and added from a song audition. **Undo last section edit** in Song sections reverses the group in one step if it’s the latest edit.
+
 For music projects, the coverage bars compare usable preferred ranges included in the handoff with section length. The rough assembly counts only footage that fits inside the cut. An unavailable range leaves a gap in its original spot. Choose a section name to review the ranges and preview the cut against the song. Export checks the actual files.
 
 In audio-first projects the scene list identifies missing or outdated locks. Open findings include saved cuts.

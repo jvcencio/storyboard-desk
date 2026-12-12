@@ -18,8 +18,11 @@ func sectionReturnID(p ProjectDocument, action string, values url.Values) string
 	if id := values.Get("section"); id != "" {
 		return id
 	}
-	if action == "/section-save" || action == "/section-split" {
+	if action == "/section-save" || action == "/section-split" || action == "/plan-sections" {
 		label := strings.TrimSpace(values.Get("label"))
+		if action == "/plan-sections" {
+			label = strings.TrimSpace(values.Get("label0"))
+		}
 		if action == "/section-split" {
 			label = strings.TrimSpace(values.Get("prefix")) + " 01"
 		}

@@ -105,7 +105,7 @@ func (w workspacePage) cueBrowser(cues []ProjectDocument, editable bool) gosx.No
 		if editable && id != "" && id == w.cueID {
 			a = append(a, attrs("aria-current", "true"))
 		}
-		a = append(a, el("button", attrs("type", "button"), el("time", txt(cueTimeText(c))), txt(shotText(c, "label"))))
+		a = append(a, el("button", attrs("type", "button"), el("time", txt(cueTimeText(c))), el("span", txt(shotText(c, "label")))))
 		if editable && id != "" {
 			a = append(a, link("Edit", base+url.QueryEscape(id)+"#song-cues", "ready-link"))
 		}

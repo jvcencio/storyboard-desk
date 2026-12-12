@@ -105,7 +105,7 @@ func (s songSchedule) issues() string {
 	return strings.Join(lines, " · ")
 }
 
-func (s songSchedule) summary() gosx.Node {
+func (s songSchedule) summary(w workspacePage) gosx.Node {
 	if s.duration == 0 {
 		return cls("p", "needs-work", txt("Check the current song’s duration and fingerprint."))
 	}
@@ -113,12 +113,16 @@ func (s songSchedule) summary() gosx.Node {
 	if text := s.issues(); text != "" {
 		items = append(items, cls("p", "needs-work", txt(text)))
 	}
-	for _, set := range []struct {
+	for group, set := range []struct {
 		label  string
 		ranges []songInterval
 	}{{"Outside sections", s.gaps}, {"Overlap", s.overlaps}} {
-		for _, span := range set.ranges {
-			items = append(items, cls("div", "song-interval", el("span", txt(set.label)), el("strong", txt(timingNumber(span.start)+"–"+sectionSeconds(span.end))), el("span", txt(sectionSeconds(span.end-span.start)))))
+		for i, span := range set.ranges {
+			parts := []any{el("span", txt(set.label)), el("strong", txt(timingNumber(span.start)+"–"+sectionSeconds(span.end))), el("span", txt(sectionSeconds(span.end-span.start)))}
+			if group == 0 && w.labMode() && !w.inspection() && s.invalid == 0 {
+				parts = append(parts, link("Plan sections", w.href("sections", "")+"&gap="+gapKey(w.project, i)+"#gap-plan", "ready-link"))
+			}
+			items = append(items, cls("div", "song-interval", parts...))
 		}
 	}
 	if s.earlier > 0 {
