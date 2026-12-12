@@ -14,14 +14,17 @@ const labGuide = `STORYBOARD LAB FOR MAC
 
 Extract the whole folder and keep its contents together. The two commands
 run a separate local app. The browser opens on a new loopback port. Close
-its tab and press Control-C in Terminal to stop the app.
+its tab and press Control-C in Terminal to stop the app. For a URL
+without opening a tab, run ./Start\ Storyboard\ Lab.command -no-open
+from the extracted folder in Terminal.
 
 Start Storyboard Lab.command
 
 Every launch creates a new example called Crossing at Dawn in a temporary
 folder. The lab never uses your default project directory. Provider calls
 and local image generation are disabled. If FFmpeg with libx264 is on your
-PATH, the example includes two short clips. You can also import your own.
+PATH, the example includes two short clips. The launchers also check
+/opt/homebrew/bin and /usr/local/bin. You can also import your own.
 
 Save edits before leaving. Keep this project in the lab banner downloads
 a verified ZIP of the saved board, its media and any exports. Drafts

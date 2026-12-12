@@ -1,6 +1,7 @@
 #!/bin/sh
 # Separate utility. A plain launch never opens a writable project.
 set -eu
+export PATH="${PATH:-/usr/bin:/bin:/usr/sbin:/sbin}:/opt/homebrew/bin:/usr/local/bin"
 cd "$(dirname "$0")"
 app=./build/lab/storyboard-lab
 if [ ! -x "$app" ]; then
