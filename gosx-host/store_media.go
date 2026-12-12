@@ -163,6 +163,12 @@ func mediaSignature(ext string, head []byte) bool {
 	return false
 }
 func copyImportedFile(dir *os.Root, rel string, src io.Reader, length int64) (string, error) {
+	return copyCheckedImport(dir, rel, src, length, "")
+}
+
+// Compare a known source fingerprint with the bytes actually copied, before
+// the temporary file is published as an asset. No second source pass is needed.
+func copyCheckedImport(dir *os.Root, rel string, src io.Reader, length int64, expected string) (string, error) {
 	if length <= 0 || length > maxUpload {
 		return "", fmt.Errorf("use a media file smaller than 256 MiB")
 	}
@@ -186,6 +192,10 @@ func copyImportedFile(dir *os.Root, rel string, src io.Reader, length int64) (st
 	}
 	if closeErr != nil {
 		return "", closeErr
+	}
+	sum := hex.EncodeToString(digest.Sum(nil))
+	if expected != "" && sum != expected {
+		return "", fmt.Errorf("media fingerprint changed. Check the original in the Scouting library")
 	}
 	f, err = dir.Open(temp)
 	if err != nil {
@@ -216,7 +226,7 @@ func copyImportedFile(dir *os.Root, rel string, src io.Reader, length int64) (st
 	if err != nil {
 		return "", err
 	}
-	return hex.EncodeToString(digest.Sum(nil)), nil
+	return sum, nil
 }
 
 func (s *ProjectStore) ImportMedia(id, sid, kind, filename string, length int64, src io.Reader, rev int, title, notes string) (ProjectDocument, error) {
@@ -294,7 +304,7 @@ func (s *ProjectStore) copyAsset(id, sid, kind, filename string, length int64, s
 			return err
 		}
 		defer dir.Close()
-		hash, err := copyImportedFile(dir, rel, src, length)
+		hash, err := copyCheckedImport(dir, rel, src, length, sourceKey(scout).checksum)
 		if err != nil {
 			return err
 		}

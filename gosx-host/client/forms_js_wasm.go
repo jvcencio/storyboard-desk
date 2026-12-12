@@ -18,6 +18,7 @@ func mountFormState(parent context.Context, doc js.Value) *formState {
 	forms := &formState{eventScope: newEventScope(parent), doc: doc}
 	each(doc, `form[data-rejected-draft="true"]`, forms.markDirty)
 	forms.mountShotRecovery()
+	forms.mountScoutDestination()
 	for _, event := range []string{"input", "change"} {
 		forms.on(doc, event, func(e js.Value) { forms.markDirty(closest(e.Get("target"), "form[data-dirty]")) })
 	}
@@ -30,6 +31,24 @@ func mountFormState(parent context.Context, doc js.Value) *formState {
 		}
 	})
 	return forms
+}
+
+func (forms *formState) mountScoutDestination() {
+	picker := query(forms.doc, `#scouting select[name="target_shot"]`)
+	if !picker.Truthy() {
+		return
+	}
+	update := func(js.Value) {
+		id := picker.Get("value").String()
+		query(forms.doc, `#scouting .scout-filters input[name="shot"]`).Set("value", id)
+		each(forms.doc, "#scouting nav.library-count a[href]", func(link js.Value) {
+			target := js.Global().Get("URL").New(link.Get("href"))
+			target.Get("searchParams").Call("set", "shot", id)
+			link.Set("href", target.Get("href"))
+		})
+	}
+	forms.on(picker, "input", update)
+	forms.on(picker, "change", update)
 }
 
 func (forms *formState) markDirty(form js.Value) {

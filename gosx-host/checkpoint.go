@@ -314,6 +314,7 @@ func verifyCheckpointContext(ctx context.Context, z *zip.ReadCloser) (checkpoint
 		size += float64(item.Size)
 	}
 	progress := beginTransfer(ctx, "Verify checkpoint", size)
+	c.health.checkScoutIndex(files)
 	for _, item := range c.Files {
 		if e = ctx.Err(); e != nil {
 			return c, nil, e
@@ -326,7 +327,7 @@ func verifyCheckpointContext(ctx context.Context, z *zip.ReadCloser) (checkpoint
 		var output io.Writer = io.Discard
 		id, ok := strings.CutSuffix(item.Name, "/project.json")
 		project := ok && projectIDPattern.MatchString(id)
-		if project && item.Size <= maxProjectBytes {
+		if (project || item.Name == scoutIndex) && item.Size <= maxProjectBytes {
 			output = &doc
 		}
 		e = verifyStream(progress.reader(f, 1), output, item)
@@ -334,7 +335,13 @@ func verifyCheckpointContext(ctx context.Context, z *zip.ReadCloser) (checkpoint
 		if e != nil {
 			return c, nil, e
 		}
-		if project {
+		if item.Name == scoutIndex {
+			if item.Size > maxProjectBytes {
+				c.health.warn("Scouting library · index too large to check")
+			} else {
+				c.health.inspectScouts(doc.Bytes(), files)
+			}
+		} else if project {
 			if item.Size > maxProjectBytes {
 				c.health.warn(fmt.Sprintf("Project %s · project document exceeds the editor size limit", id))
 			} else {

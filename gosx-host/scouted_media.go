@@ -177,14 +177,28 @@ func (s *ProjectStore) promoteScout(id, sid, iid string, rev int) (ProjectDocume
 		return nil, err
 	}
 	defer f.Close()
-	if err = verifiedFile(f, shotText(row, "sha256")); err != nil {
-		return nil, err
+	if shotText(row, "kind") == "clip" && !validScoutFrames(row) {
+		return nil, fmt.Errorf("invalid scouting frame range")
+	}
+	if sourceKey(row).checksum == "" {
+		return nil, fmt.Errorf("cannot verify a scouting source without a saved checksum")
 	}
 	st, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
 	return s.copyAsset(id, sid, shotText(row, "kind"), shotText(row, "original_name"), st.Size(), f, rev, shotText(row, "title"), shotText(row, "notes"), nil, row)
+}
+
+func validScoutFrames(row ProjectDocument) bool {
+	n, d := number(row, "fps_num"), number(row, "fps_den")
+	start, end := number(row, "in_frame"), number(row, "out_frame")
+	for _, v := range []float64{n, d, start, end} {
+		if v != math.Trunc(v) || v > 1<<53 {
+			return false
+		}
+	}
+	return n >= 1 && d >= 1 && n/d <= 240 && start >= 0 && end > start
 }
 
 // Each indexed moment owns exactly one local media file.

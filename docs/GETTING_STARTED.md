@@ -123,6 +123,8 @@ Storyboard, Scouting library and Contact sheet can resize large stills in memory
 
 In the lab, choose a **Copy destination** and press **Copy to shot** on the moment you want. Each copy keeps its source information. The existing selection stays in place. A copy already in that shot's bin can be restored from its take card. Shared Scouting files belong to full workspace checkpoints. Single-project copies contain only the takes that you copied into that board.
 
+Use **Verify this page** to check the contents of the visible sources against the saved Scouting records. A missing or changed file stays in the list for investigation. It cannot be copied to a shot. Full workspace verification and comparison also report Scouting issues, separately from errors in a project's own media.
+
 Expand **Where this take is used** to follow saved links to other shots, clips that list a starter, or song section ranges. On placed clips, **Open original clip** returns to the source. Review any warnings in **Take bin** before binning a selected or referenced take.
 
 For a clip, pause or scrub the source video, then choose **Set in** or **Set out**. You can also type exact seconds. **Play range** previews the result. **Full clip** resets both draft points. The duration check shows the target and any shortage before you save. **Use this source elsewhere** has its own range and destination. Placing footage selects it in that shot, so check the replacement warning first.

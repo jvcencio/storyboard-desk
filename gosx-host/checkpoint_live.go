@@ -74,6 +74,24 @@ func compareInventory(ctx context.Context, out io.Writer, previous comparisonSou
 	current := comparisonSource{label: "Saved workspace", open: func(name string) (io.ReadCloser, error) {
 		return s.root.Open(filepath.FromSlash(name))
 	}}
+	c.health.checkScoutIndex(files)
+	if item, ok := files[scoutIndex]; ok {
+		if item.Size > maxProjectBytes {
+			c.health.warn("Scouting library · index too large to check")
+		} else {
+			f, err := current.open(item.Name)
+			if err != nil {
+				return err
+			}
+			var data bytes.Buffer
+			err = verifyStream(io.LimitReader(f, item.Size+1), &data, item)
+			f.Close()
+			if err != nil {
+				return fmt.Errorf("scouting library changed during comparison. Try again after saving")
+			}
+			c.health.inspectScouts(data.Bytes(), files)
+		}
+	}
 	for _, i := range docs {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -89,7 +107,7 @@ func compareInventory(ctx context.Context, out io.Writer, previous comparisonSou
 			return e
 		}
 		var data bytes.Buffer
-		e = verifyStream(f, &data, item)
+		e = verifyStream(io.LimitReader(f, item.Size+1), &data, item)
 		f.Close()
 		if e != nil {
 			return fmt.Errorf("project %s changed during comparison. Try again after saving", id)

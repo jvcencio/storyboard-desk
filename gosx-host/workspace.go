@@ -68,6 +68,7 @@ type workspacePage struct {
 	scouts                                              []ProjectDocument
 	scoutUsage                                          map[string][]scoutUse
 	scout                                               scoutQuery
+	scoutChecks                                         map[string]string
 	comparison                                          *cutComparison
 }
 
@@ -669,6 +670,9 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	}
 	if w.view == "scouting" {
 		w.scout = readScoutQuery(query)
+		if w.project == nil && w.scout.state == "Used in this project" {
+			w.scout.state = scoutStates[0]
+		}
 	}
 	w.readinessFilter = query.Get("show")
 	w.showActivity = query.Get("open") == "activity"
@@ -703,6 +707,12 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 		w.scouts, err = h.store.scoutRows()
 		if err != nil {
 			w.message = err.Error()
+			w.scouts = nil
+		} else if r.Method == http.MethodGet && query.Get("check") == "hashes" && r.Header.Get("Sec-Fetch-Site") != "cross-site" {
+			w.checkScoutPage(r.Context())
+			if r.Context().Err() != nil {
+				return
+			}
 		}
 	}
 	w.promptProvider = query.Get("provider")

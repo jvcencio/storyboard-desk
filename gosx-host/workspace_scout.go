@@ -2,10 +2,12 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"math"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 
@@ -167,16 +169,73 @@ func (w workspacePage) scoutUpload() gosx.Node {
 	return el("details", append(nodes, el("form", fields...))...)
 }
 
+func (w workspacePage) scoutPage() (scoutQuery, []ProjectDocument, int, int) {
+	f := w.scout
+	found := w.scoutMatches()
+	f.page = min(max(1, f.page), max(1, (len(found)+scoutPageSize-1)/scoutPageSize))
+	start := (f.page - 1) * scoutPageSize
+	end := min(len(found), start+scoutPageSize)
+	return f, found, start, end
+}
+
+func (w *workspacePage) checkScoutPage(ctx context.Context) {
+	_, found, start, end := w.scoutPage()
+	s := w.store
+	buf := make([]byte, 256<<10)
+	w.scoutChecks = make(map[string]string)
+	for _, row := range found[start:end] {
+		if ctx.Err() != nil {
+			return
+		}
+		id := shotText(row, "id")
+		rel, valid := scoutPath(row)
+		if !valid {
+			w.scoutChecks[id] = "Invalid source path"
+			continue
+		}
+		open := func() (*os.File, error) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if e := s.checkReader(); e != nil {
+				return nil, e
+			}
+			if e := safeProjectPath(s.root, rel, false); e != nil {
+				return nil, e
+			}
+			return s.root.Open(rel)
+		}
+		w.scoutChecks[id] = verifyLocalSource(ctx, sourceKey(row), open, buf, nil)
+	}
+	// A save during a long read can replace the index, including the path or
+	// checksum for a previously checked moment. Discard a mixed result.
+	current, e := s.scoutRows()
+	if e != nil || !sameScoutRecords(w.scouts, current) {
+		w.scoutChecks = nil
+		w.message = "Scouting records changed during verification. Refresh and try again."
+	}
+}
+
+func sameScoutRecords(before, after []ProjectDocument) bool {
+	if len(before) != len(after) {
+		return false
+	}
+	seen := map[string]bool{}
+	for i, old := range before {
+		id := shotText(old, "id")
+		if seen[id] || id != shotText(after[i], "id") || sourceKey(old) != sourceKey(after[i]) || shotText(old, "kind") != shotText(after[i], "kind") {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}
+
 func (w workspacePage) scoutShelf() gosx.Node {
 	pid, sid := shotText(w.project, "id"), shotText(w.shot, "id")
 	f := w.scout
 	states := scoutStates
 	if pid == "" {
 		states = []string{scoutStates[0], scoutStates[1], scoutStates[2], scoutStates[4]}
-		if f.state == "Used in this project" {
-			w.scout.state = scoutStates[0]
-			f = w.scout
-		}
 	}
 	rows := []any{attrs("id", "scouting"), el("h2", txt("Scouting library"))}
 	if !w.inspection() {
@@ -198,10 +257,7 @@ func (w workspacePage) scoutShelf() gosx.Node {
 	if len(w.projectIssues) > 0 {
 		rows = append(rows, cls("p", "needs-work", txt("Placement counts exclude unreadable projects.")))
 	}
-	found := w.scoutMatches()
-	f.page = min(max(1, f.page), max(1, (len(found)+scoutPageSize-1)/scoutPageSize))
-	start := (f.page - 1) * scoutPageSize
-	end := min(len(found), start+scoutPageSize)
+	f, found, start, end := w.scoutPage()
 	filters := el("form", attrs("method", "get", "action", "/#scouting", "class", "scout-filters"), hidden("view", "scouting"), hidden("project", pid), hidden("shot", sid),
 		el("label", txt("Search"), el("input", attrs("type", "search", "name", "q", "value", f.search, "placeholder", "Title, source, notes or file"))),
 		w.selectField("", "Type", "type", f.kind, scoutTypes), w.selectField("", "Placement", "state", f.state, states), button("Search"))
@@ -226,7 +282,20 @@ func (w workspacePage) scoutShelf() gosx.Node {
 	if end < len(found) {
 		nav = append(nav, pageLink("Next", f.page+1))
 	}
+	if end > start {
+		verify := base + "&" + f.params().Encode() + "&check=hashes#scouting"
+		nav = append(nav, link("Verify this page", verify, "button secondary"))
+	}
 	rows = append(rows, el("nav", nav...))
+	if w.scoutChecks != nil && end > start {
+		good := 0
+		for _, note := range w.scoutChecks {
+			if note == "" {
+				good++
+			}
+		}
+		rows = append(rows, cls("p", "fine", attrs("role", "status"), txt(fmt.Sprintf("%d of %d files match their saved checksums on this page.", good, end-start))))
+	}
 	editable := !w.inspection() && len(w.shots) > 0 && len(found) > 0
 	cards := []any{attrs("class", "scout-grid")}
 	for _, a := range found[start:end] {
@@ -255,7 +324,7 @@ func (w workspacePage) scoutCard(a ProjectDocument, editable bool) gosx.Node {
 	if valid && shotText(a, "kind") == "clip" {
 		n, d := number(a, "fps_num"), number(a, "fps_den")
 		start, end := number(a, "in_frame"), number(a, "out_frame")
-		valid = n > 0 && d > 0 && start >= 0 && end > start
+		valid = validScoutFrames(a)
 		if valid {
 			info += fmt.Sprintf(" · frames %.0f–%.0f · %.0f/%.0f fps", start, end, n, d)
 			preview = el("video", attrs("controls", "controls", "preload", "none", "playsinline", "", "src", fmt.Sprintf("%s#t=%.9f,%.9f", src, start*d/n, end*d/n)))
@@ -264,6 +333,14 @@ func (w workspacePage) scoutCard(a ProjectDocument, editable bool) gosx.Node {
 		preview = el("a", attrs("href", src, "target", "_blank", "rel", "noopener"), el("img", attrs("src", src+"&preview=grid", "loading", "lazy", "decoding", "async", "alt", shotText(a, "title"))))
 	}
 	body := []any{preview, el("h3", txt(shotText(a, "title"))), cls("p", "fine", txt(shotText(a, "source"))), el("p", txt(shotText(a, "notes"))), cls("p", "fine", txt(info))}
+	if message, checked := w.scoutChecks[id]; checked {
+		if message == "" {
+			body = append(body, cls("p", "status", txt("Contents verified")))
+		} else {
+			body = append(body, cls("p", "needs-work", txt(message)))
+			editable = false
+		}
+	}
 	uses := w.scoutUsage[id]
 	for _, binned := range []bool{false, true} {
 		var links []any

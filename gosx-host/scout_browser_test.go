@@ -44,6 +44,9 @@ func TestWorkspaceGoClientScoutShelf(t *testing.T) {
 	path := pageURL(pid, "scouting", shotText(shots[0], "id"), "") + "&type=Images&state=No+active+placements&q=valley#scouting"
 	run(chromedp.EmulateViewport(1410, 930), chromedp.Navigate(origin+path), browserReady(), chromedp.Poll("Array.from(document.querySelectorAll('.scout-card img')).filter(i=>i.naturalWidth>0).length>=3", nil), chromedp.SetValue("select[name=target_shot]", sid, chromedp.ByQuery))
 	snap("scouting")
+	nav(".library-count a[href*='check=hashes']")
+	run(chromedp.Poll(`document.querySelectorAll(".scout-card .status").length===4 && document.querySelector("select[name=target_shot]").value==="`+sid+`"`, nil))
+	snap("scout-verified")
 	nav(".scout-card button[value='" + chosen + "']")
 	run(chromedp.Poll(`document.querySelector('.scout-result a')?.textContent.includes("030") && document.querySelectorAll('.scout-card').length===3 && document.querySelector('.scout-filters [name=state]').value==="No active placements" && document.querySelector('.scout-filters [name=q]').value==="valley" && document.querySelector('select[name=target_shot]').value==="`+sid+`"`, nil))
 	saved, e := s.Load(pid)

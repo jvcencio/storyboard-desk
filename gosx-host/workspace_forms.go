@@ -63,6 +63,11 @@ func (f FormView) value(name, fallback string) string {
 }
 
 func (f FormView) attributes() gosx.AttrList {
+	// The destination picker changes navigation only until a moment's copy
+	// button is pressed. It contains no editable project data.
+	if f.Action == "/scout-promote" {
+		return attrs("method", "post", "action", f.Action)
+	}
 	if downloadForm(f.Action) {
 		return attrs("method", "post", "action", f.Action, "data-download-form", "true")
 	}

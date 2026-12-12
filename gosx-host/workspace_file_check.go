@@ -49,7 +49,12 @@ func (s *ProjectStore) checkSourceProgress(ctx context.Context, pid string, a Pr
 	if !key.valid() {
 		return "Invalid source path"
 	}
-	f, err := s.OpenMedia(pid, key.path)
+	return verifyLocalSource(ctx, key, func() (*os.File, error) { return s.OpenMedia(pid, key.path) }, buf, progress)
+}
+
+// Reopen through the same scope-specific path checks after hashing.
+func verifyLocalSource(ctx context.Context, key sourceID, open func() (*os.File, error), buf []byte, progress func(int64, int64)) string {
+	f, err := open()
 	if errors.Is(err, os.ErrNotExist) {
 		return "Missing file"
 	}
@@ -82,7 +87,7 @@ func (s *ProjectStore) checkSourceProgress(ctx context.Context, pid string, a Pr
 	}
 	// An atomic replacement can leave the original open descriptor unchanged.
 	// Check the path again after hashing as well as the inode we read.
-	current, err := s.OpenMedia(pid, key.path)
+	current, err := open()
 	if err != nil {
 		return "File changed during verification"
 	}
