@@ -81,6 +81,7 @@ func run() error {
 	shareOrigin := flag.String("share-origin", "", "room HTTPS origin when using a loopback reverse proxy")
 	verifyRelease := flag.String("verify-release", "", "verify every dependency in an exported release ZIP")
 	createBackup := flag.String("checkpoint", "", "save a verified offline ZIP of the explicitly chosen -data-dir")
+	backupProject := flag.String("checkpoint-project", "", "save one project ID or :pick to -checkpoint while the editor stays open")
 	verifyBackup := flag.String("verify-checkpoint", "", "check all files in a checkpoint ZIP")
 	restoreBackup := flag.String("restore-checkpoint", "", "verify and extract to a new -data-dir")
 	compareBackup := flag.String("compare-checkpoints", "", "compare two verified checkpoint ZIPs")
@@ -90,6 +91,12 @@ func run() error {
 	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
 	if explicit["recover-media"] && (!explicit["lab-project"] || *recoverMedia == "") {
 		return fmt.Errorf("use -recover-media with :local or a checkpoint ZIP and -lab-project")
+	}
+	if explicit["checkpoint-project"] {
+		if *dataDir == "" || !explicit["data-dir"] || *createBackup == "" || flag.NFlag() != 3 || flag.NArg() != 0 || (*backupProject != ":pick" && !projectIDPattern.MatchString(*backupProject)) {
+			return fmt.Errorf("use -checkpoint-project with a project ID or :pick, -checkpoint with a new ZIP and -data-dir with an existing workspace")
+		}
+		return saveProjectCheckpoint(*dataDir, *backupProject, *createBackup, os.Stdin, os.Stdout)
 	}
 	if explicit["compare-workspace"] {
 		if *compareLive == "" || *dataDir == "" || !explicit["data-dir"] || flag.NFlag() != 2 || flag.NArg() != 0 {
@@ -163,6 +170,9 @@ func run() error {
 		}
 		if err == nil {
 			fmt.Printf("Verified checkpoint · %q · %s\n", c.Created, countLabel(len(c.Files), "file"))
+			if c.Project != "" {
+				fmt.Printf("One project only · %s · includes media and exports\n", c.Project)
+			}
 			c.health.print(os.Stdout)
 		}
 		return err

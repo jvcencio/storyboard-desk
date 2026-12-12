@@ -42,6 +42,12 @@ func reportCheckpoints(out io.Writer, first, second string) error {
 }
 
 func reportComparison(out io.Writer, heading string, sources [2]comparisonSource) error {
+	if sources[0].manifest.Project != sources[1].manifest.Project {
+		return fmt.Errorf("choose two checkpoints of the same project or two full workspace checkpoints")
+	}
+	if id := sources[0].manifest.Project; id != "" {
+		heading += " · project " + id + " only"
+	}
 	projects := map[string][2]checkpointFile{}
 	for i, src := range sources {
 		for _, item := range src.manifest.Files {

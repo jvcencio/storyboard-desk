@@ -30,6 +30,7 @@ type checkpointFile struct {
 type checkpoint struct {
 	Format  string           `json:"format"`
 	Created string           `json:"created"`
+	Project string           `json:"project,omitempty"`
 	Files   []checkpointFile `json:"files"`
 	Folders []string         `json:"folders,omitempty"`
 	health  checkpointHealth
@@ -106,6 +107,15 @@ func createCheckpoint(dir, dest string) (checkpoint, error) {
 		return result, e
 	}
 	defer s.Close()
+	inventory, e := inventoryWorkspace(s)
+	if e != nil {
+		return result, e
+	}
+	return saveCheckpoint(s, inventory, dest)
+}
+
+func saveCheckpoint(s *ProjectStore, inventory checkpointInventory, dest string) (checkpoint, error) {
+	var result checkpoint
 	parent, e := checkpointOutputParent(dest)
 	if e != nil {
 		return result, e
@@ -113,8 +123,11 @@ func createCheckpoint(dir, dest string) (checkpoint, error) {
 	if !strings.EqualFold(filepath.Ext(dest), ".zip") {
 		return result, fmt.Errorf("choose a new .zip file")
 	}
-	inventory, e := inventoryWorkspace(s)
-	if e != nil {
+	if inventory.project != "" {
+		if err := outsideSource(s, parent); err != nil {
+			return result, err
+		}
+	} else if e = s.check(); e != nil {
 		return result, e
 	}
 	result, e = inventory.manifest()
@@ -225,11 +238,17 @@ func parseCheckpoint(z *zip.ReadCloser) (checkpoint, map[string]*zip.File, error
 		seen[name] = true
 	}
 	for name := range seen {
+		if c.Project != "" && !projectCheckpointPath(c.Project, name, entries[name] == nil) {
+			return c, nil, fmt.Errorf("unexpected entry in single-project checkpoint")
+		}
 		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
 			if entries[dir] != nil {
 				return c, nil, fmt.Errorf("checkpoint file conflicts with folder %q", dir)
 			}
 		}
+	}
+	if c.Project != "" && (!projectIDPattern.MatchString(c.Project) || entries[c.Project+"/project.json"] == nil) {
+		return c, nil, fmt.Errorf("missing project document in single-project checkpoint")
 	}
 	return c, entries, nil
 }

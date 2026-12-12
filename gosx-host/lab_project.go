@@ -75,21 +75,28 @@ func trialParent(source *ProjectStore, temp string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return base, outsideSource(source, base)
+}
+
+func outsideSource(source *ProjectStore, base string) error {
+	if !source.inspect {
+		return fmt.Errorf("use a read-only source for a project copy")
+	}
 	// Legacy folders may have no owner file. Also check identities instead of
 	// comparing names so symlinks and case-insensitive aliases cannot nest it.
 	for d := base; ; d = filepath.Dir(d) {
 		info, err := os.Stat(d)
 		if err != nil {
-			return "", err
+			return err
 		}
 		if os.SameFile(info, source.identity) {
-			return "", fmt.Errorf("temporary directory must be outside the source workspace")
+			return fmt.Errorf("choose a location outside the source workspace")
 		}
 		if d == filepath.Dir(d) {
 			break
 		}
 	}
-	return base, nil
+	return nil
 }
 
 // Copy a saved revision into a fresh private workspace. A trial is never
@@ -123,7 +130,7 @@ func copyProjectTrial(source *ProjectStore, id, temp string, out io.Writer, reco
 	if err != nil {
 		return nil, err
 	}
-	inv, err := inventoryTree(src, true)
+	inv, err := inventoryTree(src, trialScope)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +162,7 @@ func copyProjectTrial(source *ProjectStore, id, temp string, out io.Writer, reco
 	if err != nil {
 		return nil, err
 	}
-	now, err := inventoryTree(src, true)
+	now, err := inventoryTree(src, trialScope)
 	if err != nil {
 		return nil, err
 	}

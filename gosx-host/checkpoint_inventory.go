@@ -15,9 +15,11 @@ import (
 )
 
 type checkpointInventory struct {
-	folders []string
-	files   []workspaceFile
-	bytes   uint64
+	project  string
+	identity os.FileInfo
+	folders  []string
+	files    []workspaceFile
+	bytes    uint64
 }
 type workspaceFile struct {
 	name string
@@ -97,7 +99,7 @@ func checkpointSpace(parent string, required uint64) error {
 // Walk first so unsupported files, low disk space and oversized inventories
 // are detected before writing a potentially large archive.
 func inventoryWorkspace(s *ProjectStore) (checkpointInventory, error) {
-	result, e := inventoryTree(s.root, false)
+	result, e := inventoryTree(s.root, workspaceScope)
 	if e != nil {
 		return result, e
 	}
@@ -106,7 +108,15 @@ func inventoryWorkspace(s *ProjectStore) (checkpointInventory, error) {
 
 // A project trial reads just the selected board and its media. In particular
 // it never brings over worker queues, exports, ledgers or workspace settings.
-func inventoryTree(root *os.Root, projectOnly bool) (checkpointInventory, error) {
+type inventoryScope int
+
+const (
+	workspaceScope inventoryScope = iota
+	trialScope
+	projectScope
+)
+
+func inventoryTree(root *os.Root, scope inventoryScope) (checkpointInventory, error) {
 	var result checkpointInventory
 	e := fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -121,14 +131,14 @@ func inventoryTree(root *os.Root, projectOnly bool) (checkpointInventory, error)
 			}
 			return nil
 		}
-		if projectOnly && name != "project.json" && name != "media" && !strings.HasPrefix(name, "media/") {
+		if scope != workspaceScope && !includeProjectPath(name, d.IsDir(), scope) {
+			if name == "project.json" || name == "media" || scope == projectScope && name == "exports" {
+				return fmt.Errorf("unexpected file type for %q", name)
+			}
 			if d.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
-		}
-		if projectOnly && name == "media" && !d.IsDir() {
-			return fmt.Errorf("media must be a real directory")
 		}
 		if name == "runtime" && d.IsDir() {
 			return fs.SkipDir
@@ -164,7 +174,7 @@ func inventoryTree(root *os.Root, projectOnly bool) (checkpointInventory, error)
 }
 
 func (inv checkpointInventory) manifest() (checkpoint, error) {
-	c := checkpoint{Format: checkpointFormat, Created: stamp(), Folders: inv.folders, Files: make([]checkpointFile, len(inv.files))}
+	c := checkpoint{Format: checkpointFormat, Created: stamp(), Project: inv.project, Folders: inv.folders, Files: make([]checkpointFile, len(inv.files))}
 	placeholder := strings.Repeat("0", 64)
 	for i, f := range inv.files {
 		c.Files[i] = checkpointFile{f.name, f.info.Size(), placeholder}
@@ -176,7 +186,13 @@ func (inv checkpointInventory) manifest() (checkpoint, error) {
 }
 
 func (inv checkpointInventory) unchanged(s *ProjectStore) error {
-	now, e := inventoryWorkspace(s)
+	var now checkpointInventory
+	var e error
+	if inv.project != "" {
+		now, e = inventoryProject(s, inv.project)
+	} else {
+		now, e = inventoryWorkspace(s)
+	}
 	if e != nil {
 		return e
 	}
@@ -184,7 +200,7 @@ func (inv checkpointInventory) unchanged(s *ProjectStore) error {
 }
 
 func (inv checkpointInventory) compare(now checkpointInventory) error {
-	if !slices.Equal(inv.folders, now.folders) || len(inv.files) != len(now.files) {
+	if inv.project != now.project || inv.project != "" && !os.SameFile(inv.identity, now.identity) || !slices.Equal(inv.folders, now.folders) || len(inv.files) != len(now.files) {
 		return fmt.Errorf("workspace contents changed during checkpoint")
 	}
 	for i, src := range inv.files {

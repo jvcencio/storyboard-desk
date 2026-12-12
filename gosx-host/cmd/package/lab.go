@@ -109,14 +109,20 @@ For a full workspace backup, first close the original editor. Use 2
 to save a checkpoint ZIP outside the data folder. Use 6 to open a
 temporary copy of that ZIP in the lab. The lab leaves the original and
 the ZIP untouched. Each launch starts again. Temporary files can expire.
-If you want to keep a lab edit, note the temporary folder in Terminal,
-stop the lab, then use 2 to back up that folder before it is removed.
+To keep one project while the editor or lab stays open, choose 11.
+For a lab edit, select the temporary workspace printed in Terminal.
+Choose a new ZIP outside the workspace and type the project number.
+This saves the board, media and exports. Other projects, job queues
+and unsaved drafts stay out. Wait for Verified project checkpoint.
+If a save interrupts the copy, try again after saving. Use 6 to try
+the ZIP or 9 to compare it with the same saved project. Use 4 with
+two ZIPs of the same project or two full workspace checkpoints.
 
 3 verifies a ZIP. 4 compares two ZIPs, older first. 5 restores a ZIP into
 a new folder. Check available space and inspect the restored folder before
 using it. Keep any older backups until you have checked the media.
 
-Checkpoints are unencrypted. They include project records, media, exports,
+Checkpoints are unencrypted. Full backups include records, media, exports,
 scouting data and generation receipts. Keep them private. The verification
 report separates archive integrity from issues already present in a project.
 An older file without a saved checksum cannot be verified against its original.

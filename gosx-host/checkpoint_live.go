@@ -27,7 +27,7 @@ func reportWorkspace(out io.Writer, archive, dir string) error {
 		return err
 	}
 	defer reader.Close()
-	inv, err := inventoryTree(reader.root, false)
+	inv, err := comparisonInventory(reader, previous.manifest.Project)
 	if err != nil {
 		return err
 	}
@@ -91,7 +91,7 @@ func compareInventory(out io.Writer, previous comparisonSource, s *ProjectStore,
 	// A save while re-reading a changed document can also look like a
 	// checksum error. Check the inventory first to distinguish the two.
 	reportErr := reportComparison(&report, heading, [2]comparisonSource{previous, current})
-	now, e := inventoryTree(s.root, false)
+	now, e := comparisonInventory(s, inv.project)
 	if e != nil {
 		return e
 	}

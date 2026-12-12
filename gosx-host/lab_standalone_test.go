@@ -142,6 +142,23 @@ func TestStandaloneLabAndInspection(t *testing.T) {
 		t.Fatal("lab build allowed an arbitrary data folder")
 	}
 	archive := filepath.Join(tmp, "copy.zip")
+	single := filepath.Join(tmp, "single.zip")
+	if _, e = run("-checkpoint-project", id, "-checkpoint", single); e == nil {
+		t.Fatal("accepted implicit workspace")
+	}
+	if _, e = run("-checkpoint-project", id, "-data-dir", root, "-checkpoint", single, "-lab"); e == nil {
+		t.Fatal("accepted mixed arguments")
+	}
+	if out, e := run("-checkpoint-project", id, "-data-dir", root, "-checkpoint", single); e != nil || !strings.Contains(out, "Verified project checkpoint") {
+		t.Fatal(e, out)
+	}
+	if out, e := run("-verify-checkpoint", single); e != nil || !strings.Contains(out, "One project only") {
+		t.Fatal(e, out)
+	}
+	if out, e := run("-compare-workspace", single, "-data-dir", root); e != nil || !strings.Contains(out, "0 file changes") {
+		t.Fatal(e, out)
+	}
+	browse("Storyboard Lab", shotText(p, "title"), "-lab-checkpoint", single)
 	if _, e = run("-data-dir", root, "-checkpoint", archive); e == nil {
 		t.Fatal("checkpoint bypassed writer")
 	}

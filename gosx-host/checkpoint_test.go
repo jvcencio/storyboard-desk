@@ -225,7 +225,7 @@ func TestCheckpointLiveComparison(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer reader.Close()
-	inv, e := inventoryTree(reader.root, false)
+	inv, e := inventoryTree(reader.root, workspaceScope)
 	if e != nil {
 		t.Fatal(e)
 	}

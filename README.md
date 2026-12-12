@@ -25,7 +25,7 @@ The sample images work offline. Local FFmpeg with libx264 adds two short clips. 
 
 ### Inspect or back up a workspace
 
-On Mac, **Storyboard Desk Tools.command** opens a menu for read-only inspection, offline checkpoints, verification, comparison and restore. The folder picker expects the folder containing all projects. To try the new views on a saved project without making changes, choose **Inspect**. It can run beside a normal editor. A checkpoint requires the editor to be closed.
+On Mac, **Storyboard Desk Tools.command** opens a menu for read-only inspection, checkpoints, verification, comparison and restore. The folder picker expects the folder containing all projects. To try the new views on a saved project without making changes, choose **Inspect**. It can run beside a normal editor. Choose **11** to save one board, its media and its exports while the editor stays open. Only full workspace checkpoints require closing the editor.
 
 For an editable trial of one saved project, choose **7** and enter the project number in Terminal. The original editor can stay open. The trial copies the saved board and its media folder. Later changes stay separate. For a full backup including exports and workspace records, use a checkpoint.
 
@@ -39,13 +39,14 @@ The same operations are available from the lab binary or the normal command-line
 ./build/lab/storyboard-lab -lab-project :pick -data-dir /path/to/workspace -recover-media :local
 ./build/lab/storyboard-lab -lab-project :pick -data-dir /path/to/workspace -recover-media /backups/yesterday.zip
 ./build/lab/storyboard-lab -checkpoint /backups/today.zip -data-dir /path/to/workspace
+./build/lab/storyboard-lab -checkpoint-project :pick -checkpoint /backups/one-project.zip -data-dir /path/to/workspace
 ./build/lab/storyboard-lab -verify-checkpoint /backups/today.zip
 ./build/lab/storyboard-lab -lab-checkpoint /backups/today.zip
 ./build/lab/storyboard-lab -compare-checkpoints /backups/yesterday.zip /backups/today.zip
 ./build/lab/storyboard-lab -restore-checkpoint /backups/today.zip -data-dir /new/location/restored-workspace
 ```
 
-Checkpoints contain the files in the data folder, including private project records, original and alternative takes, exports, scouting data and receipts. Runtime logs and ownership locks are excluded. Keep these unencrypted ZIPs private. The tool refuses symlinks and existing destinations. It checks SHA-256 hashes against the embedded inventory and verifies the extracted files. It also compares source files against project records and warns about unreadable boards, missing media and changed checksums. Existing damage remains in the copy. Credentials and files kept elsewhere need separate handling. Review packages contain only selected material and cannot replace a full checkpoint.
+Full checkpoints contain the files in the data folder, including private project records, original and alternative takes, exports, scouting data and receipts. Runtime logs and ownership locks are excluded. Keep these unencrypted ZIPs private. The tool refuses symlinks and existing destinations. It checks SHA-256 hashes against the embedded inventory and verifies the extracted files. It also compares source files against project records and warns about unreadable boards, missing media and changed checksums. Existing damage remains in the copy. Credentials and files kept elsewhere need separate handling. Review packages contain only selected material and cannot replace a full checkpoint.
 
 ### Standard workspace
 

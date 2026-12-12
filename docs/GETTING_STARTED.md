@@ -117,9 +117,13 @@ Choose **10** in **Storyboard Desk Tools.command**. Search this project's media 
 
 The tool looks for misplaced, missing or damaged files with a recorded SHA-256 checksum. It prefers exact matches in the project copy, then checks the same project's media in the ZIP. Different filenames are fine. Conflicting records, unknown checksums or missing matches stay unresolved. The temporary folder keeps any damaged copies it sets aside in a separate `held` directory. Neither the workspace nor the ZIP is changed.
 
-Open **Review trial changes** to download individual recovered files and a text report. Each download checks the contents again. **Readiness → Verify contents** shows what still needs attention. To keep a complete recovered trial, note the temporary workspace path in Terminal, stop that lab and use **2** to create a new checkpoint of the trial. The lab never merges changes back. Keep your original backups.
+Open **Review trial changes** to download individual recovered files and a text report. Each download checks the contents again. **Readiness → Verify contents** shows what still needs attention. To keep the recovered project, open Tools in a second Terminal, choose **11** and select the temporary workspace path printed by the lab. This saves the board and its media. The separate `held` folder stays in the temporary directory. The lab never merges changes back. Keep your original backups.
 
 ### Checkpoints
+
+**Save one project without closing the editor.** Choose **11** in **Storyboard Desk Tools.command**. Select the workspace, choose a new ZIP outside it and enter a project number in Terminal. To save a trial, select the temporary workspace printed by that lab. The ZIP contains the saved board, its media and its exports. It leaves out other boards, worker queues and workspace settings. Wait for **Verified project checkpoint**. If a save interrupts copying, try again after saving. Keep this unencrypted ZIP private.
+
+Use **6** to open an independent trial from the ZIP or **5** to restore it into a new folder. **9** compares a single-project ZIP only with that project in the chosen workspace. For **4**, use two ZIPs of the same project or two full workspace checkpoints.
 
 Choose **9** in **Storyboard Desk Tools.command** to compare a checkpoint with your saved workspace while the editor stays open. Pick the ZIP, then the data folder. Terminal lists changes since that checkpoint, including changed shots, approvals, timing, files and folders. The comparison reads all files and can take time on a large workspace. It skips runtime files and locks. If a save interrupts the scan, try again after saving finishes. Unsaved drafts are outside the comparison. No files are restored.
 

@@ -25,6 +25,7 @@ printf '%s\n' 'Storyboard Desk Tools' \
   '8    Verify an exported release ZIP' \
   '9    Compare a checkpoint with the current saved workspace' \
   '10   Recover missing or damaged media in a temporary project copy' \
+  '11   Save one verified project ZIP while the editor stays open' \
   'Return to exit'
 printf '> '
 IFS= read -r choice
@@ -86,6 +87,13 @@ case "$choice" in
     workspace=$(choose_workspace) || exit 0
     exec "$app" -lab-project :pick -data-dir "$workspace" -recover-media "$from"
     ;;
+  11)
+    printf '%s\n' 'Choose the data folder, a new ZIP outside it, then the project number here.' \
+      'Includes one saved board, its media and exports. This ZIP is unencrypted. Keep it private.'
+    workspace=$(choose_workspace) || exit 0
+    target=$(/usr/bin/osascript -e 'POSIX path of (choose file name with prompt "Choose a new ZIP outside the workspace" default name "Storyboard project.zip")') || exit 0
+    exec "$app" -checkpoint-project :pick -checkpoint "$target" -data-dir "$workspace"
+    ;;
   "") exit 0 ;;
-  *) printf '%s\n' 'Choose a number from 1 to 10.' >&2; exit 1 ;;
+  *) printf '%s\n' 'Choose a number from 1 to 11.' >&2; exit 1 ;;
 esac
