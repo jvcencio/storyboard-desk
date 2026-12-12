@@ -97,6 +97,7 @@ type songDesk struct {
 	clearDraft                                   func()
 	motion                                       *songMotion
 	wave                                         *songWave
+	working                                      *workingAudio
 }
 
 func mountAudition(parent context.Context, root js.Value) func() {
@@ -111,6 +112,7 @@ func mountAudition(parent context.Context, root js.Value) func() {
 	d.bindCueFile()
 	d.bindMotion()
 	d.bindDraft()
+	d.bindWorkingAudio()
 	d.on(d.picker, "change", func(js.Value) {
 		if i := d.picker.Get("selectedIndex").Int(); i >= 0 {
 			d.jump(d.shots[i].Start)
@@ -195,6 +197,7 @@ func mountAudition(parent context.Context, root js.Value) func() {
 	})
 	return func() {
 		d.Dispose()
+		d.working.clear()
 		d.clearDraft()
 		if d.motion != nil {
 			d.motion.clear()
@@ -402,6 +405,7 @@ func (d *songDesk) activate(t *songTake) {
 		d.sync()
 	}
 	d.active = t
+	d.working.selectTake(t)
 	for _, other := range d.takes {
 		other.player.Set("hidden", other != t)
 		other.button.Call("setAttribute", "aria-pressed", strconv.FormatBool(other == t))
@@ -521,6 +525,7 @@ func (d *songDesk) caption() {
 }
 
 func (d *songDesk) renderCues() {
+	defer d.updateWorkingSheet()
 	d.pickWaveCue(-1)
 	if d.wave != nil && d.wave.visible {
 		defer d.syncWave(true)

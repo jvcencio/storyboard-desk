@@ -94,6 +94,15 @@ func (w workspacePage) auditionView() gosx.Node {
 					copyArea("suno-timing-request", "View and copy timing request", sunoTimingRequest))),
 			cls("div", "audition-results", cls("div", "audition-actions", el("h3", txt("Cue to shot")), el("a", attrs("class", "button", "data-cue-sheet", "", "download", "cue-sheet.csv", "hidden", ""), txt("Download CSV ↓"))),
 				el("div", attrs("data-cue-list", "", "aria-label", "Jump to cue"), txt("Enter cue times to see where they land.")), el("span", attrs("data-audio-match", "", "class", "fine", "role", "status")), w.reviewCueButton())),
+		cls("details", "song-wave", attrs("data-working-audio", "", "hidden", ""),
+			el("summary", txt("Make a working WAV from this MP3")),
+			cls("p", "fine", txt("Prepare a local 16-bit, 44.1 kHz copy for Music & lyrics. This keeps the full recording and its MP3 sound quality. Use the original WAV when available.")),
+			cls("div", "audition-actions",
+				el("button", attrs("type", "button", "data-prepare-wav", ""), txt("Prepare WAV")),
+				el("a", attrs("class", "button primary", "data-working-wav", "", "hidden", ""), txt("Download WAV ↓")),
+				el("a", attrs("class", "button", "data-working-csv", "", "hidden", ""), txt("Download CSV for this WAV ↓"))),
+			el("p", attrs("class", "fine", "role", "status", "data-working-status", "")),
+			el("p", attrs("class", "fine", "data-working-cues", ""))),
 		w.auditionDraft())
 }
 

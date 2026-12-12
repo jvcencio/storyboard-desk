@@ -112,18 +112,8 @@ func ClickTrack(duration int64, bpm int) ([]byte, string, error) {
 	samples := duration * rate / 1000
 	wav := make([]byte, 44+2*samples)
 	le := binary.LittleEndian
-	copy(wav, "RIFF")
-	le.PutUint32(wav[4:], uint32(len(wav)-8))
-	copy(wav[8:], "WAVEfmt ")
-	le.PutUint32(wav[16:], 16)
-	le.PutUint16(wav[20:], 1)
-	le.PutUint16(wav[22:], 1)
-	le.PutUint32(wav[24:], rate)
-	le.PutUint32(wav[28:], 2*rate)
-	le.PutUint16(wav[32:], 2)
-	le.PutUint16(wav[34:], 16)
-	copy(wav[36:], "data")
-	le.PutUint32(wav[40:], uint32(samples*2))
+	header := PCMHeader(int(samples), 1, rate)
+	copy(wav, header[:])
 	var cues strings.Builder
 	for beat := int64(0); ; beat++ {
 		start := (beat*60*rate + int64(bpm)/2) / int64(bpm)

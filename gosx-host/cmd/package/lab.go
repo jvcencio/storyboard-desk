@@ -61,6 +61,10 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    Files up to 64 MiB can include an audio fingerprint in the CSV.
    Audio matches means the recording has the same bytes. For older
    sheets and downloads without a fingerprint, check by ear.
+   For an MP3 up to six minutes and 64 MiB, Make a working WAV gives
+   you a PCM copy and a matching CSV. Download before switching takes.
+   Keep the name unchanged and check cues by ear. Use an original WAV
+   when available. Converting the MP3 cannot restore lost detail.
    With the current saved WAV, Preview new cues in lab opens a separate
    tab. Choose which new markers to keep and add them in one revision.
    Existing cues and song sections keep their timings.

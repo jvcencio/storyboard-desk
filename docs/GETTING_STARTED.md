@@ -33,6 +33,12 @@ Attach the PCM WAV to a temporary lab board in **Music & lyrics**. In **Song aud
 
 The review skips times already occupied by a cue or section in the current song. New labels can contain up to 100 characters. Uncheck any doubtful lines. **Add cues** verifies the WAV and saves the selection in one revision. The Episode map shows the result. Cue times are always relative to the start of the recording. The audition offset stays in the original tab. If the project changed, download the CSV from the audition and reopen it against the updated board before reviewing again.
 
+### If you only have an MP3
+
+Choose a local MP3 in **Song auditions**. Open **Make a working WAV from this MP3** below the cue list and choose **Prepare WAV**. The browser decodes a mono or stereo recording up to six minutes and 64 MiB into a 16-bit, 44.1 kHz WAV. This conversion keeps the full timeline. It cannot recover sound lost to MP3 compression. Prefer the original WAV when you have one.
+
+Use **Download WAV** before switching takes. If you have markers, also choose **Download CSV for this WAV**. The regular cue sheet above belongs to the MP3. Keep the WAV filename unchanged, attach it in **Music & lyrics** on a trial or new lab board, then open the matching CSV against the saved WAV. Check playback near the first and last cues since decoding can shift timing slightly. Nothing is added to a board during conversion.
+
 ### Try a tempo before generating music
 
 In **Song auditions**, open **Find a tempo and draft a Suno brief**. On the example board, 80 BPM places all five cuts at the start of a bar. Pick **030** for a musical change around six seconds and enter a sound such as “warm piano, brushed drums.” **Load click track** fills an empty take. Press play and watch where the higher clicks fall. You can put a second tempo or your own recording in the other slot.

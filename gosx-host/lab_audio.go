@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/jvcencio/storyboard-desk/gosx-host/internal/audition"
 )
 
 // Two original offline studies for the six-shot sample. Render a take only
@@ -107,19 +109,8 @@ func labScore(pulse bool) []byte {
 	}
 	// Short, offset echoes give each channel its own space. Fade the final chord.
 	pcm := make([]byte, 44+len(mix)*4)
-	put := binary.LittleEndian.PutUint32
-	copy(pcm, "RIFF")
-	put(pcm[4:], uint32(len(pcm)-8))
-	copy(pcm[8:], "WAVEfmt ")
-	put(pcm[16:], 16)
-	binary.LittleEndian.PutUint16(pcm[20:], 1)
-	binary.LittleEndian.PutUint16(pcm[22:], 2)
-	put(pcm[24:], rate)
-	put(pcm[28:], rate*4)
-	binary.LittleEndian.PutUint16(pcm[32:], 4)
-	binary.LittleEndian.PutUint16(pcm[34:], 16)
-	copy(pcm[36:], "data")
-	put(pcm[40:], uint32(len(pcm)-44))
+	header := audition.PCMHeader(len(mix), 2, rate)
+	copy(pcm, header[:])
 	for i, v := range mix {
 		fade := min(1, float64(len(mix)-i)/(.62*rate))
 		for ch, delay := range [2]int{rate * 3 / 16, rate * 9 / 32} {
