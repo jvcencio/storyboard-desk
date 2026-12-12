@@ -10,9 +10,9 @@ import (
 // Saved project comparisons operate only on the two supplied snapshots.
 // Both the ZIP report and the lab use the same timing and approval rules.
 type boardChange struct {
-	label         string
-	details       []string
-	shot, section string
+	label              string
+	details            []string
+	shot, section, cue string
 }
 
 type boardMeasure struct {
@@ -43,8 +43,8 @@ func measureBoard(p projectSnapshot) boardMeasure {
 }
 
 type boardComparison struct {
-	before, after            boardMeasure
-	project, shots, sections []boardChange
+	before, after                  boardMeasure
+	project, shots, sections, cues []boardChange
 }
 
 func compareStoredBoards(old, next projectSnapshot) boardComparison {
@@ -54,6 +54,7 @@ func compareStoredBoards(old, next projectSnapshot) boardComparison {
 		c.project = append(c.project, boardChange{label: "Project", details: fields})
 	}
 	c.compareLocks()
+	c.compareSong(a, b)
 	index := make(map[string]int, len(old.shots))
 	for i, s := range old.shots {
 		index[shotText(s, "id")] = i

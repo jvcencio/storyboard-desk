@@ -151,14 +151,14 @@ func (w workspacePage) trialView() gosx.Node {
 	if before, after := shotText(origin.document, "title"), shotText(w.project, "title"); before != after {
 		c.project = append([]boardChange{{label: "Title", details: []string{before + " → " + after}}}, c.project...)
 	}
-	if len(c.project)+len(c.shots)+len(c.sections) == 0 {
+	if len(c.project)+len(c.shots)+len(c.sections)+len(c.cues) == 0 {
 		parts = append(parts, el("p", txt("No editorial changes since this copy opened.")))
 	}
 	for _, g := range []struct {
 		name    string
 		changes []boardChange
 	}{
-		{"Project and sound", c.project}, {"Shots", c.shots}, {"Song sections", c.sections},
+		{"Project and sound", c.project}, {"Shots", c.shots}, {"Song cue changes", c.cues}, {"Song sections", c.sections},
 	} {
 		if len(g.changes) == 0 {
 			continue
@@ -170,6 +170,8 @@ func (w workspacePage) trialView() gosx.Node {
 			if change.shot != "" {
 				title = link(change.label, w.href("board", change.shot)+"#shot-editor", "ready-link")
 				end = append(end, link("Takes", w.href("library", change.shot)+"#takes", "ready-link"))
+			} else if change.cue != "" {
+				title = link(change.label, w.href("music", "")+"&cue="+url.QueryEscape(change.cue)+"#song-cues", "ready-link")
 			} else if change.section != "" {
 				title = link(change.label, sectionURL(shotText(w.project, "id"), "", "", change.section), "ready-link")
 			}

@@ -133,6 +133,8 @@ To keep an experiment, save the changes you want and open **Keep this project â†
 
 Choose **Review trial changes** in the lab banner to compare the opening revision with your saved edits. You can follow changed shots to their briefs and takes, check timing and approvals, and **Download report** to keep a text summary. This comparison uses the starting copy held in memory. Later saves in the original editor do not change it. The comparison ends when the lab closes.
 
+With the same master recording, the trial and checkpoint reports show added, removed and retimed cues. A shot number and offset show how a cue moved relative to picture, even when the song time stayed fixed. The trial links to the current cue editor. Cue rows omit the lyric text. Project, shot, file and section names can still contain private material. A change of master is reported separately because each recording has its own cue list.
+
 If you change a shot brief in a single-project trial, open the shot and expand **Compare opening brief**. Select the opening values you want to try. **Preview selected fields** shows their impact and puts them in a draft alongside the other saved trial fields. Check it before choosing **Save shot brief**. This uses the revision copied at launch, even if someone keeps working in the original editor.
 
 ### Recover media in a separate copy

@@ -145,7 +145,7 @@ func reportBoardChanges(out io.Writer, old, new projectSnapshot) {
 	fmt.Fprintf(out, "\n%s · %s · revision %d → %d\n", title, shotText(b, "id"), documentRevision(a), documentRevision(b))
 	c := compareStoredBoards(old, new)
 	fmt.Fprintf(out, "  Shots %d → %d · Running time %s → %s · Approved starters %d → %d · Shots with enough footage %d → %d\n", len(c.before.rows), len(c.after.rows), sectionSeconds(c.before.runtime), sectionSeconds(c.after.runtime), c.before.approved, c.after.approved, c.before.ready, c.after.ready)
-	for _, group := range [][]boardChange{c.project, c.shots, c.sections} {
+	for _, group := range [][]boardChange{c.project, c.shots, c.cues, c.sections} {
 		for _, line := range group {
 			fmt.Fprintf(out, "  %s · %s\n", line.label, strings.Join(line.details, ", "))
 		}
