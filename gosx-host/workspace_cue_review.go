@@ -107,8 +107,7 @@ func addReviewedCues(p ProjectDocument, rev int, v url.Values) error {
 	return nil
 }
 
-// Only this explicit lab action receives cue text. No audio or filenames
-// from the audition slots are submitted. Check the saved WAV before adding.
+// Cue review receives timings and labels only. Verify the saved WAV before adding.
 func (h *workspaceHandler) reviewSongCues(rw http.ResponseWriter, r *http.Request) {
 	if !h.store.lab {
 		http.NotFound(rw, r)

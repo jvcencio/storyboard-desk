@@ -177,6 +177,10 @@ func (s *ProjectStore) Create(title, brief, aspect string) (ProjectDocument, err
 }
 
 func (s *ProjectStore) CreateTemplate(raw ProjectDocument) (ProjectDocument, error) {
+	return s.createTemplate(raw, nil)
+}
+
+func (s *ProjectStore) createTemplate(raw ProjectDocument, song *draftAudio) (ProjectDocument, error) {
 	s.workflowMu.RLock()
 	defer s.workflowMu.RUnlock()
 	s.mu.Lock()
@@ -243,10 +247,10 @@ func (s *ProjectStore) CreateTemplate(raw ProjectDocument) (ProjectDocument, err
 	if err := validateDocument(p, id); err != nil {
 		return nil, err
 	}
-	return s.publish(p)
+	return s.publish(p, song)
 }
 
-func (s *ProjectStore) publish(p ProjectDocument) (ProjectDocument, error) {
+func (s *ProjectStore) publish(p ProjectDocument, song *draftAudio) (ProjectDocument, error) {
 	id := shotText(p, "id")
 	var err error
 	stage := ".new-" + id
@@ -256,12 +260,25 @@ func (s *ProjectStore) publish(p ProjectDocument) (ProjectDocument, error) {
 	if err = s.root.Mkdir(stage, 0700); err != nil {
 		return nil, err
 	}
-	defer func() { _ = s.root.Remove(stage + "/project.json"); _ = s.root.Remove(stage) }()
+	// Only this newly allocated, unpublished directory can be discarded.
+	defer func() {
+		if stage != "" {
+			_ = s.root.RemoveAll(stage)
+		}
+	}()
 	dir, err := s.root.OpenRoot(stage)
 	if err != nil {
 		return nil, err
 	}
-	err = writeProjectDocument(dir, p)
+	if song != nil {
+		err = song.attach(dir, p)
+		if err == nil {
+			err = validateDocument(p, id)
+		}
+	}
+	if err == nil {
+		err = writeProjectDocument(dir, p)
+	}
 	closeErr := dir.Close()
 	if err != nil {
 		return nil, err
@@ -269,12 +286,16 @@ func (s *ProjectStore) publish(p ProjectDocument) (ProjectDocument, error) {
 	if closeErr != nil {
 		return nil, closeErr
 	}
+	if song != nil && song.ctx.Err() != nil {
+		return nil, song.ctx.Err()
+	}
 	if err = s.check(); err != nil {
 		return nil, err
 	}
 	if err = replaceStoredFile(s.root, stage, id); err != nil {
 		return nil, err
 	}
+	stage = ""
 	if err = syncStorageDirectory(s.root); err != nil {
 		return nil, fmt.Errorf("project created but directory sync failed; reload before retrying: %w", err)
 	}

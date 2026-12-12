@@ -277,6 +277,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "Invalid origin", 403)
 		return
 	}
+	if r.URL.Path == "/create-song" {
+		h.createSongBoard(rw, r)
+		return
+	}
 	if r.URL.Path == "/upload" || r.URL.Path == "/recording-copy" {
 		h.upload(rw, r)
 		return

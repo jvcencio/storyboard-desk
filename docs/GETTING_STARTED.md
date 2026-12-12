@@ -31,7 +31,7 @@ The browser decodes the waveform on demand for supported mono or stereo tracks u
 
 ### Add selected cues to a lab board
 
-Attach the PCM WAV to a temporary lab board in **Music & lyrics**. In **Song auditions → Use a saved recording**, choose the current WAV. Mark cues, paste timings or open a matching CSV. Then choose **Preview new cues in lab**. This sends the timings and labels to the local lab and opens a review tab. Local MP3s, earlier masters and click tracks have no save button.
+Attach the PCM WAV to a temporary lab board in **Music & lyrics**. In **Song auditions → Use a saved recording**, choose the current WAV. Mark cues, paste timings or open a matching CSV. Then choose **Preview new cues in lab**. This sends the timings and labels to the local lab and opens a review tab. This action is available only for the current saved WAV.
 
 The review skips times already occupied by a cue or section in the current song. New labels can contain up to 100 characters. Uncheck any doubtful lines. **Add cues** verifies the WAV and saves the selection in one revision. The Episode map shows the result. Cue times are always relative to the start of the recording. The audition offset stays in the original tab. If the project changed, download the CSV from the audition and reopen it against the updated board before reviewing again.
 
@@ -45,7 +45,7 @@ On the current lab recording, choose **Edit** next to a cue. Scrub the audio pla
 
 Choose a local MP3 in **Song auditions**. Open **Make a working WAV from this MP3** below the cue list and choose **Prepare WAV**. The browser decodes a mono or stereo recording up to six minutes and 64 MiB into a 16-bit, 44.1 kHz WAV. This conversion keeps the full timeline. It cannot recover sound lost to MP3 compression. Prefer the original WAV when you have one.
 
-Use **Download WAV** before switching takes. If you have markers, also choose **Download CSV for this WAV**. The regular cue sheet above belongs to the MP3. Keep the WAV filename unchanged, attach it in **Music & lyrics** on a trial or new lab board, then open the matching CSV against the saved WAV. Check playback near the first and last cues since decoding can shift timing slightly. Nothing is added to a board during conversion.
+Use **Download WAV** before switching takes, or [start a new lab board](#make-a-separate-storyboard-from-a-song) with the WAV. If you have markers, also choose **Download CSV for this WAV**. The regular cue sheet above belongs to the MP3. Keep the WAV filename unchanged, attach it in **Music & lyrics** on a trial or new lab board, then open the matching CSV against the saved WAV. Check playback near the first and last cues since decoding can shift timing slightly. Nothing is added to a board during conversion.
 
 ### Try a tempo before generating music
 
@@ -57,9 +57,13 @@ Read the instrumental brief before choosing **Copy brief**. It contains only the
 
 ### Make a separate storyboard from a song
 
-Choose a take with timings and open **Plan a new storyboard from this take**. Pick a minimum shot length and format. Turn on **Include cue labels** only if you want text from the cues in the shot titles and sound notes. **Preview shot list** groups nearby cues and splits spans longer than ten seconds. The new board follows the entire song from zero. The audition offset belongs to the board you were comparing.
+Choose a take with timings and open **Plan a new storyboard from this take**. Pick a minimum shot length and format. Turn on **Include labels** only if you want text from the cues in the shot titles, sound notes and saved cues. **Preview shot list** groups nearby cues and splits spans longer than ten seconds. The new board follows the entire song from zero. The audition offset belongs to the board you were comparing.
 
-**Create new lab board** opens an independent project in a new tab. Your audition stays open. **Download template** saves a reusable JSON file for **A new story → Start from a template**. Both options leave out audio, other media and approvals. Attach the matching PCM WAV in **Music & lyrics** when you are ready. The temporary board can expire when the lab closes, so download the template if you want to keep the starting shot list.
+**Create new lab board** opens an independent project in a new tab. Your audition stays open. **Download template** saves a reusable JSON file for **A new story → Start from a template**. Both options leave out the audio, saved cue list, other media and approvals.
+
+For a board with sound, open **Include a WAV and cue times**. Check the filename and cue count, then choose **Copy WAV and create new lab board**. This sends the chosen file and timings to the local lab. Use a PCM WAV up to 64 MiB, either example, or a working WAV prepared from your MP3. The lab verifies the recording and its duration, then opens **Music & lyrics** on the new board. Every cue keeps its song time, even when several cues share a shot. Cues get numbers unless you opt in to labels. Saved project tracks stay with their original boards.
+
+To keep the new board with its audio, use **Keep this project → Download project ZIP** in the new tab before closing the temporary lab.
 
 ## Readiness and takes
 

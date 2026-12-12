@@ -170,16 +170,21 @@ func (w workspacePage) auditionDraft() gosx.Node {
 		cls("div", "audition-actions",
 			el("label", txt("Minimum shot length"), el("select", attrs("data-shot-min", ""), el("option", attrs("value", "1000"), txt("1 second")), el("option", attrs("value", "3000", "selected", ""), txt("3 seconds")), el("option", attrs("value", "5000"), txt("5 seconds")))),
 			FormView{}.selectField("Format", "draft_aspect", shotText(w.project, "aspect"), []string{"16:9", "9:16", "1:1"}),
-			el("label", attrs("class", "draft-labels"), el("input", attrs("type", "checkbox", "data-with-labels", "")), txt("Include cue labels in titles and sound notes")),
+			el("label", attrs("class", "draft-labels"), el("input", attrs("type", "checkbox", "data-with-labels", "", "autocomplete", "off")), txt("Include labels in titles, sound notes and saved cues")),
 			el("button", attrs("type", "button", "data-plan-shots", ""), txt("Preview shot list"))),
 		el("p", attrs("data-plan-notice", "", "role", "status")),
 		el("div", attrs("data-plan-result", "", "hidden", ""),
 			cls("div", "draft-shots", attrs("tabindex", "0", "aria-label", "Proposed shot list", "data-plan-rows", "")),
-			el("p", txt("A new board contains these shot briefs only. No audio, media or existing project details are copied. Attach the matching PCM WAV in Music & lyrics when ready.")),
+			el("p", txt("Shot list only · Download a template or open a new lab board without audio or saved cues.")),
 			el("form", attrs("action", "/create", "method", "post", "target", "_blank", "rel", "noopener", "class", "audition-actions", "data-draft-form", ""),
 				hidden("csrf", w.csrf), hidden("view", "board"), hidden("template", ""),
 				el("a", attrs("data-draft-download", "", "download", "song-timing-template.json", "class", "button"), txt("Download template ↓")),
-				el("button", attrs("type", "submit", "disabled", ""), txt("Create new lab board ↗")))))
+				el("button", attrs("type", "submit", "disabled", ""), txt("Create new lab board ↗"))),
+			el("details", attrs("class", "song-copy", "data-song-copy", ""), el("summary", txt("Include a WAV and cue times")),
+				el("p", attrs("data-copy-status", "", "role", "status")),
+				el("form", attrs("action", "/create-song", "method", "post", "enctype", "multipart/form-data", "target", "_blank", "rel", "noopener", "data-draft-form", ""),
+					hidden("csrf", w.csrf),
+					el("button", attrs("type", "submit", "disabled", ""), txt("Copy WAV and create new lab board ↗"))))))
 }
 
 func (w workspacePage) exampleAudition() gosx.Node {

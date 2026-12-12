@@ -16,6 +16,7 @@ import (
 )
 
 type workingAudio struct {
+	blob                                  js.Value
 	root, makeWAV, wav, csv, status, note js.Value
 	cancel                                context.CancelFunc
 	serial                                int
@@ -43,6 +44,7 @@ func (w *workingAudio) clear() {
 	hideDownload(w.wav)
 	hideDownload(w.csv)
 	w.duration, w.name, w.hash = 0, "", ""
+	w.blob = js.Undefined()
 	setText(w.status, "")
 	setText(w.note, "")
 	w.root.Set("hidden", true)
@@ -95,6 +97,8 @@ func (d *songDesk) bindWorkingAudio() {
 				return
 			}
 			w.hash, w.duration, w.name = sum, ms, audition.WorkingName(t.file, sum)
+			w.blob = blob
+			d.refreshSongCopy()
 			offerDownload(w.wav, blob, w.name)
 			w.makeWAV.Set("hidden", true)
 			setText(w.status, fmt.Sprintf("%s · %s s · %.1f MiB. Download before switching takes. Attach the WAV in Music & lyrics when ready.", w.name, audition.Seconds(ms), blob.Get("size").Float()/(1<<20)))

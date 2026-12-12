@@ -84,6 +84,7 @@ func (d *songDesk) checkSongFile(t *songTake) {
 		}
 		t.checking, t.fingerprint = false, sum
 		if d.active == t {
+			d.refreshSongCopy()
 			query(d.root, "[data-cue-file]").Set("disabled", false)
 			if len(t.cues) > 0 {
 				d.offerSheet(t)

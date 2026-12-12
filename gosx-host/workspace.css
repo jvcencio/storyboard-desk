@@ -500,6 +500,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .audition-draft p {margin:12px 0}
 .audition-draft .audition-actions {gap:12px 18px;align-items:end}
 .audition-draft form.audition-actions>* {margin:0}
+.audition-draft .song-copy {margin-top:18px;background:var(--paper);padding:14px;border:1px solid var(--line);border-radius:6px;overflow-wrap:anywhere}
+.audition-draft .song-copy button {margin:0;white-space:normal;max-width:100%}
 .draft-shots>div:first-child {position:sticky;top:0;background:var(--sidebar);color:var(--white);font-weight:600}
 .draft-shots>div:nth-child(even) {background:var(--paper)}
 .audition-draft .draft-labels {flex-direction:row;align-items:center;padding-bottom:8px}

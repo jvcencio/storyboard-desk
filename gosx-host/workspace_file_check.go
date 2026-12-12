@@ -25,7 +25,7 @@ type fileProblem struct{ Name, Path, Reason, Href string }
 
 type mediaReader struct {
 	ctx  context.Context
-	file *os.File
+	file io.Reader
 	read func(int)
 }
 

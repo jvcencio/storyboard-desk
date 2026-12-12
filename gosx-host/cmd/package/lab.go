@@ -89,6 +89,11 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
 7. In Plan a new storyboard from this take, preview the shot list.
    Download a template to keep it, or create a new lab board in a
    separate tab. Audio stays out of the template. Cue text is optional.
+   To keep the recording as well, choose Include a WAV and cue times,
+   check the filename and click Copy WAV and create new lab board.
+   Use an example, a local PCM WAV up to 64 MiB or a prepared working
+   WAV. Cue labels are optional. This puts a copy in the temporary lab.
+   Choose Keep this project on the new board to take a ZIP with you.
 
 Storyboard Desk Tools.command
 
