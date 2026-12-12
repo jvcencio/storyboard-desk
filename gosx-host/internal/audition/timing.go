@@ -138,6 +138,7 @@ func Mark(raw string, at, duration int64) (string, error) {
 }
 
 var header = []string{"Track", "Picture starts (s)", "Song time (s)", "Cue", "Picture time (s)", "Shot", "Title", "Into shot (s)", "Position", "Track length (s)"}
+var fingerprintHeader = append(header, "Track SHA-256")
 
 // Keep literal leading quotes distinguishable from spreadsheet protection.
 func quoted(s string) string {
@@ -147,11 +148,16 @@ func quoted(s string) string {
 	return sheet.Text(s)
 }
 
-func CSV(track string, duration, offset int64, cues []Cue, shots []Shot) string {
+func CSV(track string, duration, offset int64, cues []Cue, shots []Shot, fingerprint string) string {
 	var b strings.Builder
 	w := csv.NewWriter(&b)
 	w.UseCRLF = true
-	w.Write(header)
+	matchable := audioHash(fingerprint)
+	if matchable {
+		w.Write(fingerprintHeader)
+	} else {
+		w.Write(header)
+	}
 	for _, c := range cues {
 		ms := c.At - offset
 		i := Locate(shots, ms)
@@ -164,7 +170,11 @@ func CSV(track string, duration, offset int64, cues []Cue, shots []Shot) string 
 		} else {
 			status = Position(shots, ms)
 		}
-		w.Write([]string{quoted(track), Seconds(offset), Seconds(c.At), quoted(c.Label), Seconds(ms), number, title, into, status, Seconds(duration)})
+		row := []string{quoted(track), Seconds(offset), Seconds(c.At), quoted(c.Label), Seconds(ms), number, title, into, status, Seconds(duration)}
+		if matchable {
+			row = append(row, fingerprint)
+		}
+		w.Write(row)
 	}
 	w.Flush()
 	return b.String()

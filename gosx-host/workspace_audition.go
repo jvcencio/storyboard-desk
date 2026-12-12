@@ -87,13 +87,13 @@ func (w workspacePage) auditionView() gosx.Node {
 				el("p", attrs("data-cue-error", "", "role", "status", "class", "field-error")),
 				cls("details", "cue-import", el("summary", txt("Open a cue sheet or timing file")),
 					el("label", txt("Storyboard CSV, simple LRC or timing text"), el("input", attrs("type", "file", "data-cue-file", "", "accept", ".csv,.lrc,.txt,.tsv", "disabled", ""))),
-					cls("p", "fine", txt("CSV checks the filename and duration and restores the picture start. Text and LRC keep the current start. Check the recording by ear.")),
+					cls("p", "fine", txt("CSV checks the name, duration and any audio fingerprint before restoring picture start. Text and LRC keep the current start.")),
 					el("p", attrs("role", "status", "data-import-status", "")),
 					el("button", attrs("type", "button", "data-apply-cues", "", "hidden", ""), txt("Use these timings"))),
 				el("details", el("summary", txt("Get timings from Suno")), el("p", txt("In a separate chat with the official Suno connector, identify the exact recording and ask for available timings. Check them by ear before using them. You can also type your own markers.")),
 					copyArea("suno-timing-request", "View and copy timing request", sunoTimingRequest))),
 			cls("div", "audition-results", cls("div", "audition-actions", el("h3", txt("Cue to shot")), el("a", attrs("class", "button", "data-cue-sheet", "", "download", "cue-sheet.csv", "hidden", ""), txt("Download CSV ↓"))),
-				el("div", attrs("data-cue-list", "", "aria-label", "Jump to cue"), txt("Enter cue times to see where they land.")), w.reviewCueButton())),
+				el("div", attrs("data-cue-list", "", "aria-label", "Jump to cue"), txt("Enter cue times to see where they land.")), el("span", attrs("data-audio-match", "", "class", "fine", "role", "status")), w.reviewCueButton())),
 		w.auditionDraft())
 }
 

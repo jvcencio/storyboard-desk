@@ -7,7 +7,6 @@ import (
 	"errors"
 	"math"
 	"strconv"
-	"strings"
 	"syscall/js"
 	"time"
 
@@ -203,8 +202,6 @@ func (d *songDesk) selectWave() {
 	}()
 }
 
-// No upload. Local files and generated click tracks use the original Blob.
-// Saved recordings may be read only from the local media and sample routes.
 func decodeWave(ctx context.Context, blob js.Value, src string, duration int64) (result audition.Envelope, err error) {
 	unavailable := errors.New("Waveform unavailable in this browser. Use the audio player to seek.")
 	large := errors.New("This file is too large for the waveform. Use a mono or stereo file up to 64 MiB and 10 minutes.")
@@ -217,31 +214,11 @@ func decodeWave(ctx context.Context, blob js.Value, src string, duration int64) 
 	if ctor.Type() != js.TypeFunction {
 		return nil, unavailable
 	}
-	var data js.Value
-	if blob.Truthy() {
-		if blob.Get("size").Float() > audition.MaxWaveBytes {
-			return nil, large
-		}
-		data, err = jsutil.AwaitPromiseContext(ctx, blob.Call("arrayBuffer"))
-	} else {
-		if !strings.HasPrefix(src, "/media/") && !strings.HasPrefix(src, "/lab-audio/") {
-			return nil, unavailable
-		}
-		res, e := jsutil.AwaitPromiseContext(ctx, js.Global().Call("fetch", src, map[string]any{"mode": "same-origin", "redirect": "error"}))
-		if e != nil || !res.Get("ok").Bool() {
-			return nil, unavailable
-		}
-		size, e := strconv.ParseInt(res.Get("headers").Call("get", "Content-Length").String(), 10, 64)
-		if e != nil || size < 1 || size > audition.MaxWaveBytes {
-			res.Get("body").Call("cancel")
-			if size > audition.MaxWaveBytes {
-				return nil, large
-			}
-			return nil, unavailable
-		}
-		data, err = jsutil.AwaitPromiseContext(ctx, res.Call("arrayBuffer"))
+	data, tooLarge := songBuffer(ctx, blob, src)
+	if tooLarge {
+		return nil, large
 	}
-	if err != nil || data.Get("byteLength").Float() > audition.MaxWaveBytes {
+	if !data.Truthy() {
 		return nil, unavailable
 	}
 	audioCtx := ctor.New(1, 1, audition.WaveRate)

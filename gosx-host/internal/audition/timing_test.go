@@ -18,7 +18,7 @@ func TestCutsAndOffsets(t *testing.T) {
 	if e != nil || !reflect.DeepEqual(cues, []Cue{{0, "Intro"}, {3250, "Chorus"}, {5349, "=unsafe, \"new\""}, {8000, "End"}}) {
 		t.Fatal(e, cues)
 	}
-	rows, e := csv.NewReader(strings.NewReader(CSV("+song", 9000, 250, cues, shots))).ReadAll()
+	rows, e := csv.NewReader(strings.NewReader(CSV("+song", 9000, 250, cues, shots, ""))).ReadAll()
 	if e != nil || len(rows) != 5 {
 		t.Fatal(e, rows)
 	}

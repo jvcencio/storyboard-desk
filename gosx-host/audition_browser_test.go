@@ -3,6 +3,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -472,7 +474,7 @@ func TestWorkspaceGoClientSongAuditions(t *testing.T) {
 		js(`change("[data-offset]","0.250"); change("[data-timings]","0 | Intro\n3.250 | Chorus\n[00:06.000]Bridge","input")`),
 		until(`q("[data-cue-ms='3250'] span")?.textContent.includes("020 · The pass +0.000 s")`), click("[data-cue-ms='3250']"),
 		until(`q("[data-song-shot]").selectedIndex===1 && current().currentTime===3.25 && q("[data-current-cue]").textContent==="Chorus"`), top)
-	run(browser.SetDownloadBehavior(browser.SetDownloadBehaviorBehaviorAllow).WithDownloadPath(dir), click("[data-cue-sheet]"))
+	run(browser.SetDownloadBehavior(browser.SetDownloadBehaviorBehaviorAllow).WithDownloadPath(dir), until(`q('[data-audio-match]').textContent.includes("fingerprint")`), click("[data-cue-sheet]"))
 	var csv []byte
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
 		csv, e = os.ReadFile(filepath.Join(dir, "cue-sheet-A.csv"))
@@ -481,7 +483,7 @@ func TestWorkspaceGoClientSongAuditions(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if !strings.Contains(string(csv), "Valley.wav,0.250,3.250,Chorus,3.000,20,The pass,0.000,In picture") {
+	if !strings.Contains(string(csv), "Valley.wav,0.250,3.250,Chorus,3.000,20,The pass,0.000,In picture") || strings.Count(string(csv), fmt.Sprintf("%x", sha256.Sum256(fixtureWAV(20)))) != 3 {
 		t.Fatalf("download mismatch %s %v", csv, e)
 	}
 	run(top)
@@ -518,7 +520,7 @@ func TestWorkspaceGoClientSongAuditions(t *testing.T) {
 	}
 	run(js(`change("[data-song-shot]","4")`), until(`current().currentTime===15 && q("[data-song-art]").hidden && !q("[data-song-gap]").hidden`),
 		click(".cue-import summary"), chooseSheet("cue-sheet-A.csv"),
-		until(`!q("[data-apply-cues]").hidden && q("[data-import-status]").textContent.includes("3 cues") && q("[data-offset]").valueAsNumber===3 && q("[data-cue-ms='4875']")`),
+		until(`!q("[data-apply-cues]").hidden && q("[data-import-status]").textContent.includes("Audio matches") && q("[data-import-status]").textContent.includes("3 cues") && q("[data-offset]").valueAsNumber===3 && q("[data-cue-ms='4875']")`),
 		js(`q(".audition-cues").scrollIntoView()`))
 	snap("cue-import")
 	run(click("[data-apply-cues]"), until(`q("[data-offset]").valueAsNumber===.25 && !q("[data-cue-ms='4875']") && q("[data-cue-ms='3250'] span").textContent.includes("020 · The pass +0.000 s")`),
@@ -527,6 +529,16 @@ func TestWorkspaceGoClientSongAuditions(t *testing.T) {
 		chooseSheet("cue-sheet-A.csv"), until(`q("[data-import-status]").textContent.includes("different filename") && q("[data-apply-cues]").hidden && q("[data-offset]").valueAsNumber===6`),
 		chooseSheet("lyrics.lrc"), until(`!q("[data-apply-cues]").hidden`), click("[data-apply-cues]"),
 		until(`q("[data-cue-ms='4800']") && q("[data-offset]").valueAsNumber===6`), click("[data-track=A] [data-listen]"),
+		click("[data-track=B] [data-clear-track]"))
+	alternate := filepath.Join(t.TempDir(), "Valley.wav")
+	changed := fixtureWAV(20)
+	changed[150] ^= 1
+	if e = os.WriteFile(alternate, changed, 0600); e != nil {
+		t.Fatal(e)
+	}
+	run(file("B", alternate), until(`!q("[data-track=B] [data-listen]").disabled`), click("[data-track=B] [data-listen]"),
+		until(`current().duration===20 && !q('[data-cue-file]').disabled`), chooseSheet("cue-sheet-A.csv"),
+		until(`q("[data-import-status]").textContent.includes("audio differs") && q("[data-apply-cues]").hidden && !q('[data-timings]').value`),
 		click("[data-track=B] [data-clear-track]"), file("B", bad),
 		until(`q("[data-track=B] [data-fit]").textContent.includes("Can’t play") && current()===window.takeA`),
 		click("[data-track=A] [data-clear-track]"), until(`!current() && q("[data-timings]").disabled && !q("[data-cue-sheet]").hasAttribute("href") && !q("[data-current-cue]").textContent`))

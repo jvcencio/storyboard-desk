@@ -30,7 +30,7 @@ func (d *songDesk) bindCueFile() {
 	}
 	d.resetImport = func() {
 		clear()
-		input.Set("disabled", d.active == nil)
+		input.Set("disabled", d.active == nil || d.active.checking)
 		input.Set("value", "")
 	}
 	d.on(input, "change", func(js.Value) {
@@ -56,7 +56,7 @@ func (d *songDesk) bindCueFile() {
 		data := js.Global().Get("Uint8Array").New(reader.Get("result"))
 		b := make([]byte, data.Length())
 		js.CopyBytesToGo(b, data)
-		result, e := audition.ReadSheet(string(b), filename, t.file, t.duration, t.offset)
+		result, e := audition.ReadSheet(string(b), filename, t.file, t.duration, t.offset, t.fingerprint)
 		if e != nil {
 			setText(status, e.Error()+" Your cues are unchanged.")
 			return
@@ -66,7 +66,11 @@ func (d *songDesk) bindCueFile() {
 		if preview.Count == 1 {
 			label = "cue"
 		}
-		setText(status, fmt.Sprintf("%s · %d %s · Picture starts at %s s. This will replace the timings for take %s only.", filename, preview.Count, label, audition.Seconds(preview.Offset), t.name))
+		match := "Check by ear. "
+		if result.MatchedAudio {
+			match = "Audio matches. "
+		}
+		setText(status, match+fmt.Sprintf("%s · %d %s · Picture starts at %s s. This will replace the timings for take %s only.", filename, preview.Count, label, audition.Seconds(preview.Offset), t.name))
 		apply.Set("hidden", false)
 	})
 	d.on(apply, "click", func(js.Value) {

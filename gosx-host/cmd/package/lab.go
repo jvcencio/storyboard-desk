@@ -58,6 +58,9 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    Pick a cue and use Match a song moment to a cut to line up a shot.
    Download CSV before leaving. Open the same recording later and use
    Open a cue sheet or timing file to restore the offset and markers.
+   Files up to 64 MiB can include an audio fingerprint in the CSV.
+   Audio matches means the recording has the same bytes. For older
+   sheets and downloads without a fingerprint, check by ear.
    With the current saved WAV, Preview new cues in lab opens a separate
    tab. Choose which new markers to keep and add them in one revision.
    Existing cues and song sections keep their timings.

@@ -41,6 +41,8 @@ func mountCueChoices(ctx context.Context, form js.Value) func() {
 
 type songTake struct {
 	name, file, source, raw                 string
+	fingerprint                             string
+	checking                                bool
 	duration, offset                        int64
 	slot, player, button, clear, input, fit js.Value
 	cues                                    []audition.Cue
@@ -55,6 +57,7 @@ func (t *songTake) reset() {
 		releaseObjectURL(t.source)
 	}
 	t.file, t.source, t.raw = "", "", ""
+	t.checking, t.fingerprint = false, ""
 	t.cues = nil
 	t.wave = takeWave{generation: t.wave.generation + 1}
 	t.offset, t.duration = 0, 0
@@ -365,6 +368,9 @@ func (d *songDesk) bindTrack(t *songTake) {
 			fail()
 			return
 		}
+		if t.duration == 0 {
+			d.checkSongFile(t)
+		}
 		t.duration = audition.Millis(seconds)
 		t.button.Set("disabled", false)
 		t.measure(d.shots[len(d.shots)-1].End)
@@ -530,6 +536,7 @@ func (d *songDesk) renderCues() {
 	d.csvURL = ""
 	d.sheet.Set("hidden", true)
 	d.sheet.Call("removeAttribute", "href")
+	setText(query(d.root, "[data-audio-match]"), "")
 	list := query(d.root, "[data-cue-list]")
 	errNode := query(d.root, "[data-cue-error]")
 	setText(errNode, "")
@@ -569,7 +576,21 @@ func (d *songDesk) renderCues() {
 		frag.Call("appendChild", b)
 	}
 	list.Call("appendChild", frag)
-	csv := audition.CSV(t.file, t.duration, t.offset, t.cues, d.shots)
+	d.offerSheet(t)
+}
+
+func (d *songDesk) offerSheet(t *songTake) {
+	note := query(d.root, "[data-audio-match]")
+	if t.checking {
+		setText(note, "Checking recording…")
+		return
+	}
+	if t.fingerprint == "" {
+		setText(note, "CSV will check the filename and length only.")
+	} else {
+		setText(note, "CSV includes an audio fingerprint.")
+	}
+	csv := audition.CSV(t.file, t.duration, t.offset, t.cues, d.shots, t.fingerprint)
 	blob := js.Global().Get("Blob").New([]any{csv}, map[string]any{"type": "text/csv;charset=utf-8"})
 	d.csvURL = js.Global().Get("URL").Call("createObjectURL", blob).String()
 	d.sheet.Set("download", "cue-sheet-"+t.name+".csv")
