@@ -19,6 +19,8 @@ func (d *songDesk) bindSession(pairs func() []audition.CuePair, restore func(aud
 	input, preview, lines := find("file"), find("preview"), find("lines")
 	apply, cancel, undo := find("apply"), find("cancel"), find("undo")
 	info, download, status := find("info"), find("download"), find("status")
+	fit := query(panel, "[data-live-fit]")
+	payload := query(fit, "[name=timings]")
 	reader := js.Global().Get("FileReader").New()
 	track := func(t *songTake) audition.TakeState {
 		return audition.TakeState{Name: t.file, SHA256: t.fingerprint, Duration: t.duration, Start: t.offset, Timings: t.raw}
@@ -72,6 +74,8 @@ func (d *songDesk) bindSession(pairs func() []audition.CuePair, restore func(aud
 			return
 		}
 		shown = &s
+		fit.Set("hidden", true)
+		payload.Set("value", "")
 		hideDownload(download)
 		switch {
 		case s.A.Duration == 0 || s.B.Duration == 0:
@@ -84,6 +88,14 @@ func (d *songDesk) bindSession(pairs func() []audition.CuePair, restore func(aud
 			if err != nil {
 				setText(info, err.Error())
 				return
+			}
+			if s.A.SHA256 != s.B.SHA256 {
+				a, _ := audition.Parse(s.A.Timings, s.A.Duration)
+				b, _ := audition.Parse(s.B.Timings, s.B.Duration)
+				if n := len(audition.Compare(a, b, s.Manual).Pairs); n >= 3 && n <= 100 {
+					payload.Set("value", string(data))
+					fit.Set("hidden", false)
+				}
 			}
 			blob := js.Global().Get("Blob").New([]any{string(data)}, map[string]any{"type": "application/json"})
 			offerDownload(download, blob, "song-comparison.json")

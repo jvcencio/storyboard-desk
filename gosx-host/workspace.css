@@ -416,6 +416,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .audition-layout,.audition-cues {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(360px,1fr);gap:26px}
 .audition-layout {margin-top:20px}
 .song-tempo {border-block:1px solid var(--line);padding:12px 0}
+.fit-panel {border-bottom:0}
+.fit-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px;margin-block:14px}
+.fit-grid>* {min-width:0}
+.fit-grid input,.fit-grid textarea {max-width:100%;min-width:0;width:100%}
+.fit-grid details,.fit-actions {margin-block:12px}
+.fit-grid p {margin-block:5px 10px}
+.fit-actions select {width:auto}
+.fit-grid>form {padding:15px;background:var(--paper);border:1px solid var(--line);border-radius:9px;align-self:start}
 .tempo-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:26px;margin-top:12px}
 .tempo-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .song-tempo .audition-actions label {flex-direction:row;align-items:center}

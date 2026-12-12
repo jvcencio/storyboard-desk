@@ -285,6 +285,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "Invalid origin", 403)
 		return
 	}
+	if r.URL.Path == "/song-fit" {
+		h.songFit(rw, r)
+		return
+	}
 	if r.URL.Path == "/create-song" {
 		h.createSongBoard(rw, r)
 		return

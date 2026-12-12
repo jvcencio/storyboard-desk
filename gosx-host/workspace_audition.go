@@ -60,6 +60,7 @@ func (w workspacePage) auditionView() gosx.Node {
 	return cls("section", "paper audition", attrs("id", "audition", "data-audition", "", "data-example-start", w.example),
 		cls("span", "eyebrow", txt(fmt.Sprintf("Lab · %d shots · %s of picture", len(w.shots), sectionSeconds(elapsed)))), heading,
 		el("p", txt("Compare two Suno downloads or local tracks against the same shots. Your saved song stays unchanged. Download timings or create a new board before leaving this tab.")),
+		w.fitPanel(),
 		tempoPanel(w.example == "tempo"),
 		cls("div", "audition-layout",
 			cls("div", "audition-screen",
@@ -111,16 +112,17 @@ func (w workspacePage) auditionView() gosx.Node {
 				el("a", attrs("class", "button", "data-working-csv", "", "hidden", ""), txt("Download CSV for this WAV ↓"))),
 			el("p", attrs("class", "fine", "role", "status", "data-working-status", "")),
 			el("p", attrs("class", "fine", "data-working-cues", ""))),
-		cueComparison(w.example == "songs"), auditionSession(), w.auditionDraft())
+		cueComparison(w.example == "songs"), w.auditionSession(), w.auditionDraft())
 }
 
-func auditionSession() gosx.Node {
+func (w workspacePage) auditionSession() gosx.Node {
 	return cls("details", "compare-cues audition-session", attrs("data-session", ""),
 		el("summary", txt("Save or resume an A/B comparison")),
 		el("p", txt("Keep both picture starts, cue lists and manual pairs together. The JSON includes filenames, audio fingerprints and cue text. Audio and storyboard files stay separate.")),
 		cls("div", "audition-actions",
 			el("a", attrs("class", "button", "data-session-download", "", "hidden", "", "download", "song-comparison.json"), txt("Save comparison file ↓")),
 			cls("span", "fine", attrs("data-session-info", ""))),
+		w.liveFit(),
 		el("label", txt("Open a saved comparison"), el("input", attrs("type", "file", "data-session-file", "", "accept", ".json,application/json"))),
 		el("div", attrs("data-session-preview", "", "hidden", ""),
 			cls("div", "session-tracks", el("div", attrs("data-session-a", "")), el("div", attrs("data-session-b", ""))),

@@ -93,6 +93,10 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    and press play. All five cuts match bar starts. For a change at six
    seconds, pick shot 030. Only timing and the sound you type are in
    the brief. Check actual recordings by ear.
+   Open Check song compatibility before downloading and choose Try a
+   sample comparison. Expand a take to check its timing against each
+   shot. Switch to As supplied to see the effect of locking one cue.
+   Use a timing CSV or saved comparison to check your own recordings.
 6. In Song auditions, try a pair of local WAV or MP3 files. Jump to a
    shot and switch takes. Set a separate picture start on each take.
    On a lab copy with a master, choose Readiness → Audition current master.

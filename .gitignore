@@ -23,6 +23,8 @@
 !/gosx-host/*.gsx
 !/gosx-host/workspace.css
 !/gosx-host/picture_sheet.html
+!/gosx-host/song_fit.html
+!/gosx-host/song_fit.css
 !/gosx-host/gosx.config.json
 !/gosx-host/client/
 /gosx-host/client/*

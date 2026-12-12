@@ -33,7 +33,7 @@ func TestInspectionNoLockNoWrites(t *testing.T) {
 		"/create", "/upload", "/scene-audio-mode", "/scene-audio-cuts", "/scene-audio-lock", "/scene-voice-price",
 		"/section-edit", "/coverage-edit", "/section-undo", "/section-save", "/section-export", "/project", "/export",
 		"/preview/save", "/draw", "/planning-send", "/cloud-submit", "/release-save", "/release-link", "/release-package",
-		"/create-song", "/switch-song", "/undo-song", "/review-cues", "/add-cues", "/edit-cue", "/music-cue",
+		"/create-song", "/song-fit", "/switch-song", "/undo-song", "/review-cues", "/add-cues", "/edit-cue", "/music-cue",
 		"/recording-copy", "/keep-project", "/match-import", "/plan-sections", "/preview/plan", "/plan",
 		"/adjust-cut", "/undo-cut", "/place", "/clip-range", "/select", "/review-clip", "/bin", "/undo-take",
 	} {

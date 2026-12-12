@@ -2,6 +2,12 @@
 
 ## Song auditions in Storyboard Lab
 
+**Check a recording before downloading.** Open **Check song compatibility before downloading**. On the sample board choose **Try a sample comparison**. For Suno, copy the request into a connected chat, identify the recordings there, then paste or open the resulting timing CSV. Lab makes no Suno calls. You can also open a saved A/B comparison, or compare the loaded pair under **Save or resume an A/B comparison** after matching at least three cues.
+
+The first column after `cue` is the master. Use one to eight alternatives. Include `duration_s` on row two and 3–100 shared cues in increasing seconds. Mark one cue with `*` to align it. **As supplied** uses that alignment, starts at zero without a mark, or keeps saved starts from a comparison. **Best single start** finds one trim per alternative with the most matches without adding gaps. Ties favor lower total timing error, then an earlier start. Neither view changes the edit.
+
+Expand a take to see where each word lands. Check highlighted shot changes even for close matches. **Save offline report** includes the board title, shot titles, timing labels, recording names and any supplied Suno song links. Keep private reports local. Timing estimates alone cannot verify how different a take sounds.
+
 **Fast start.** On the fresh **Crossing at Dawn** board, choose **Compare two songs** under **Try the sample**. Both local examples load with the chorus selected. Choose **Apply to B** and follow the link to **Play A then B**. Press the button to listen. The other sample shortcuts open a Suno timing brief, two alternate stills and the missing clips list.
 
 **Try it without a song.** From the fresh **Crossing at Dawn** board, open **Song auditions → Try two example tracks**. Select B, click the **7.500 s · Chorus** cue, then use **Match a song moment to a cut** to choose shot **030** and click **Match cut**. Picture now starts 1.500 seconds into B. Switch to A and the chorus starts on the same shot at 6.000 seconds. Press play to listen. The lab creates both instrumental examples on your Mac. No account or downloads are needed. Clear both slots to try your own files.

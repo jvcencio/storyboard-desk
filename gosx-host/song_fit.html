@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>{{.Title}} · Song compatibility</title><style>{{.CSS}}</style></head>
+<body><main>
+<header><b>Storyboard Lab</b><span>Song compatibility</span></header>
+<h1>{{.Title}}</h1>
+<p class="meta">{{clock .End}} of picture · {{.Shots}} shots · Revision {{.Revision}}</p>
+<div class="ref"><div><small>Reference</small><strong>{{.Master.Name}}</strong></div>
+<div>{{clock .Master.Duration}} {{if .Master.BPM}} · {{.Master.BPM}} BPM{{end}}{{with .Master.Key}} · {{.}}{{end}}{{if .Master.Start}} · Start {{sec .Master.Start}} s in{{end}}</div>
+<div>{{if .Verified}}Fingerprint matches board{{else}}Reference unverified{{end}}</div></div>
+<input type="radio" name="mode" id="trim" checked><label for="trim">Best single start</label>
+<input type="radio" name="mode" id="lock"><label for="lock">As supplied</label>
+{{range .Modes}}
+<section id="{{.ID}}">
+<p class="note">{{.Explanation}}</p>
+<div class="legend"><b>{{$.Count}} cues in order</b><span><i class="hit"></i>Within ±{{sec $.Tolerance}} s</span><span><i class="early"></i>Early</span><span><i class="late"></i>Late</span></div>
+{{range .Rows}}
+<details><summary>
+<span class="num">{{.Rank}}</span>
+<span class="name"><strong>{{.Track.Name}}</strong><em>{{clock .Track.Duration}}{{if .Track.BPM}} · {{.Track.BPM}} BPM{{end}}{{with .Track.Key}} · {{.}}{{end}}</em></span>
+<span class="score"><strong>{{.Hits}} / {{$.Count}} on cue</strong><span class="strip">{{range .Moments}}<i class="{{.Class}}" title="{{.Label}} · {{.Delta}}"></i>{{end}}</span></span>
+<span class="start"><b>{{.Start}}</b>{{if .Short}}<em class="warn">{{sec .Short}} s uncovered</em>{{else if .Extra}}<em>{{sec .Extra}} s spare</em>{{else}}<em>Exact length</em>{{end}}</span>
+<span class="miss"><b>{{.Crossed}} shot change{{if ne .Crossed 1}}s{{end}}</b><em>{{sec .Worst}} s worst miss</em></span><span class="open" aria-hidden="true"></span>
+</summary>
+<div class="body"><p>Mean absolute error {{.Mean}} s. {{if .RefBoundaries}}{{.Boundaries}} of {{.RefBoundaries}} reference section changes land within 1 s of a change in this take ({{.NewBoundaries}} total).{{end}} {{with .Track.ID}}<a href="https://suno.com/song/{{.}}" target="_blank" rel="noopener noreferrer">Listen on Suno ↗</a>{{end}}</p>
+<table><thead><tr><th>Cue</th><th>Reference shot</th><th>Take shot</th><th>Timing</th></tr></thead>
+<tbody>{{range .Moments}}<tr{{if .Changed}} class="changed"{{end}}><th scope="row">{{.Label}}</th><td>{{.Reference}}</td><td>{{.Take}}{{if .Changed}} <b class="warn">Changed</b>{{end}}</td><td><i class="{{.Class}}"></i>{{.Delta}}</td></tr>{{end}}</tbody></table></div></details>
+{{end}}</section>{{end}}
+<footer>Open any take for cue times and shot changes. More cues within tolerance rank higher. Ties favor less uncovered picture, then lower mean absolute error. A cue outside the picture always misses. Shot changes count separately, even on a close match. Tempo and section estimates give context. Listen before choosing a recording.</footer>
+</main></body></html>
