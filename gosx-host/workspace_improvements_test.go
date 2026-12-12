@@ -20,7 +20,7 @@ func TestInspectionNoLockNoWrites(t *testing.T) {
 	}
 	defer reader.Close()
 	h := &workspaceHandler{store: reader, csrf: "token"}
-	for _, view := range []string{"board", "readiness", "episode", "scene-audio", "review", "library", "sections", "music", "exports", "scouting"} {
+	for _, view := range []string{"board", "readiness", "episode", "scene-audio", "review", "library", "sections", "music", "exports", "scouting", "references", "overview"} {
 		body := labPage(t, h, pageURL(id, view, "", ""), 200)
 		if strings.Contains(body, `method="post"`) || !strings.Contains(body, "Read-only inspection") {
 			t.Fatalf("editing controls on inspection %s", view)
@@ -29,7 +29,14 @@ func TestInspectionNoLockNoWrites(t *testing.T) {
 	for _, view := range []string{"generate", "planning", "audition"} {
 		labPage(t, h, pageURL(id, view, "", ""), 403)
 	}
-	for _, route := range []string{"/create", "/upload", "/scene-audio-mode", "/scene-audio-cuts", "/scene-audio-lock", "/scene-voice-price", "/section-edit", "/coverage-edit", "/section-undo", "/section-save", "/section-export", "/project", "/export", "/preview/save", "/draw", "/planning-send", "/cloud-submit", "/release-save", "/release-link", "/release-package"} {
+	for _, route := range []string{
+		"/create", "/upload", "/scene-audio-mode", "/scene-audio-cuts", "/scene-audio-lock", "/scene-voice-price",
+		"/section-edit", "/coverage-edit", "/section-undo", "/section-save", "/section-export", "/project", "/export",
+		"/preview/save", "/draw", "/planning-send", "/cloud-submit", "/release-save", "/release-link", "/release-package",
+		"/create-song", "/switch-song", "/undo-song", "/review-cues", "/add-cues", "/edit-cue", "/music-cue",
+		"/recording-copy", "/keep-project", "/match-import", "/plan-sections", "/preview/plan", "/plan",
+		"/adjust-cut", "/undo-cut", "/place", "/clip-range", "/select", "/review-clip", "/bin", "/undo-take",
+	} {
 		if r := workspacePost(h, route, url.Values{"csrf": {"token"}, "project": {id}}); r.Code != 403 {
 			t.Errorf("inspection accepted %s: %d", route, r.Code)
 		}
