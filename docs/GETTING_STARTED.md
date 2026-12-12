@@ -139,6 +139,8 @@ For a clip, pause or scrub the source video, then choose **Set in** or **Set out
 
 Use **Preview impact** before a broad change. Review the affected shots and scenes, then return to the draft and save if you want those changes. Changes to sequence timing, actions, continuity or transitions can invalidate direction reviews in other shots. Readiness links to those outdated reviews. For music projects, check the current song markers that would land on a different shot or beyond the last cut. Saving checks the submitted revision again. If you edit after previewing, preview again to refresh the result.
 
+In the lab, open **Plans & handoffs → Refine the plan**. Paste a revision of the downloaded plan JSON and choose **Preview impact**. Expand rows to compare the saved and proposed values. Check individual project fields and whole shots, then choose **Preview selection**. Check how many shot starts would shift, even when the total runtime stays the same. **Apply checked changes** saves just that preview in one revision. Expand **Edit original plan JSON** to change the source and rebuild the full preview. A plan can update each existing shot ID once. It cannot reorder shots, choose media or switch project modes.
+
 If a second window saves while you are editing a shot in the lab, **Review your draft** shows all differences with the saved brief, including fields that changed in the other window. Choose **Use saved** or **Keep draft** for each one. **Prepare reviewed draft** updates only the form. Check the result and choose **Save shot brief** to commit your changes. Another intervening save will prompt you to review again. This comparison is available while the same shot still exists.
 
 ### Read-only inspection

@@ -222,6 +222,26 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .impact h3 {margin:16px 0 4px}
 .lab-notice {display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:#4e4025;background:#f5eacb;padding:8px 14px;margin-top:12px;border-left:3px solid #987131}
 .impact p {margin:5px 0}
+.draft-fields {margin:14px 0}
+.draft-fields summary {font-size:14px}
+.draft-values {margin:10px 0;display:grid;gap:8px}
+.field-comparison {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;font-size:13px;overflow-wrap:anywhere}
+.field-comparison strong {grid-column:1/-1}
+.field-comparison div {padding:10px 12px;background:#f2efe8;white-space:pre-wrap;border-radius:4px;line-height:1.5}
+.field-comparison div:last-child {background:#e2ebd9}
+.field-comparison small {display:block;color:var(--muted);margin-bottom:3px;font-weight:600}
+.plan-preview {overflow-wrap:anywhere}
+.plan-preview .impact {font-size:14px;margin-top:15px}
+.plan-options {margin:12px 0;max-height:52vh;overflow:auto;border-block:1px solid var(--line)}
+.plan-options > .plan-option {display:grid;grid-template-columns:24px minmax(0,1fr);align-items:start;gap:11px;padding:11px 4px}
+.plan-options > .plan-option+.plan-option {border-top:1px solid var(--line)}
+.plan-options > .plan-option input {margin:0}
+.plan-options > .plan-option summary {font-size:14px;line-height:1.5}
+.plan-options > .plan-option .fine {font-weight:400;display:block;margin-left:14px}
+.plan-source {margin-top:20px}
+.plan-source label {margin-bottom:12px}
+.plan-source textarea {min-height:200px}
+@media(max-width:600px){.field-comparison{grid-template-columns:minmax(0,1fr)}.plan-preview{padding:14px}.plan-preview .impact{padding:12px}.plan-options{max-height:58vh}}
 .lab-notice a {margin-left:auto}
 .keep-project {margin-left:auto}
 .keep-project summary {font-size:12px}

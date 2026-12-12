@@ -46,6 +46,8 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    which shots would need attention. Preview leaves the draft unsaved.
    If a second window saves while editing a brief, Review your draft
    lets you choose each changed field. Save the result when ready.
+   In Plans & handoffs, preview a revised plan. Choose project fields
+   and shots, then Preview selection before applying checked changes.
 4. In Readiness, try filtering by scene and downloading the shot list.
    Review from here jumps to a shot. Use the slider to check cut points.
    Printable storyboard saves an offline HTML file with small pictures

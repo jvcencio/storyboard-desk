@@ -287,7 +287,11 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		h.upload(rw, r)
 		return
 	}
-	r.Body = http.MaxBytesReader(rw, r.Body, 2<<20)
+	limit := int64(2 << 20)
+	if h.store.lab && (r.URL.Path == "/preview/plan" || r.URL.Path == "/plan") {
+		limit = 4 << 20 // A 1 MiB plan can triple in size after form encoding.
+	}
+	r.Body = http.MaxBytesReader(rw, r.Body, limit)
 	if err := r.ParseForm(); err != nil {
 		http.Error(rw, "Invalid form", 400)
 		return
@@ -519,6 +523,11 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 			case "/review-clip":
 				updated, err = h.store.ReviewClip(id, sid, values.Get("asset"), rev, values.Get("status"), values.Get("setup"), values.Get("phase"), values.Get("note"))
 			case "/plan":
+				if h.store.lab {
+					view = "handoff"
+					updated, err = h.store.applyLabPlan(formValues(values))
+					break
+				}
 				var plan ProjectDocument
 				plan, err = decodeDocument(values.Get("plan"))
 				if err == nil {
@@ -881,7 +890,7 @@ func (w workspacePage) render() gosx.Node {
 	if len(w.submission.Result.Data) > 0 {
 		var impact changeImpact
 		if json.Unmarshal(w.submission.Result.Data, &impact) == nil {
-			main = append(main, impact.panel())
+			main = append(main, impact.panel(w))
 		}
 	}
 	if w.canReviewShot() {
@@ -1057,10 +1066,18 @@ func (w workspacePage) references() gosx.Node {
 
 func (w workspacePage) handoffs() gosx.Node {
 	children := w.controls("/plan")
-	children = append(children, el("h2", txt("Refine the plan")), el("p", txt("Import revisions to existing shots. Shot identities, saved media and selected takes stay with the project.")), link("Download plan JSON ↓", "/download/plan?project="+url.QueryEscape(shotText(w.project, "id")), "button secondary"), jsonFileField("plan"), w.field("/plan", "Revised plan JSON", "plan", "", "textarea"), button("Apply reviewed plan"), previewButton("/plan"))
+	children = append(children, el("h2", txt("Refine the plan")), el("p", txt("Import revisions to existing shots. Shot identities, saved media and selected takes stay with the project.")), link("Download plan JSON ↓", "/download/plan?project="+url.QueryEscape(shotText(w.project, "id")), "button secondary"), jsonFileField("plan"), w.field("/plan", "Revised plan JSON", "plan", "", "textarea"))
+	if !w.labMode() {
+		children = append(children, button("Apply reviewed plan"))
+	}
+	children = append(children, previewButton("/plan"))
+	planForm := el("form", children...)
+	if w.labMode() && w.submission.Name == "/plan" && len(w.submission.Result.Data) > 0 {
+		planForm = link("Return to plan preview", "#plan-review", "ready-link")
+	}
 	pack := w.controls("/claude")
 	pack = append(pack, w.selectField("/claude", "Review scope", "scope", "shot", []string{"shot", "scene", "episode"}), button("Download images & review brief ZIP"))
-	return cls("section", "paper", el("h2", txt("Manual direction review")), copyArea("claude-brief", "Current-shot review brief", w.handoffClaude), copyArea("planning-intake", "Planning intake", w.handoffIntake), el("form", pack...), el("form", children...))
+	return cls("section", "paper", el("h2", txt("Manual direction review")), copyArea("claude-brief", "Current-shot review brief", w.handoffClaude), copyArea("planning-intake", "Planning intake", w.handoffIntake), el("form", pack...), planForm)
 }
 
 var fieldLabels = map[string]string{"scene": "Scene / sequence", "story_status": "Story source", "title": "Shot title", "purpose": "Story purpose", "composition": "Composition & starting pose", "action": "Subject action & timing", "camera": "Camera behavior", "sound": "Sound", "continuity": "Continuity", "feedback": "Feedback for the next take", "transition": "Ending / cut", "dialogue": "Dialogue", "narration": "Narration / voiceover", "audience": "What the audience notices", "jorge": "Character’s interpretation", "anomaly": "Intentional anomaly", "start_state": "Start state", "end_state": "End state", "screen_direction": "Screen direction / eye line", "assets_needed": "Required assets / missing inputs", "reference_notes": "Reference application & source status", "blocking": "Blocking diagram", "local_prompt": "Local drawing prompt", "local_negative_prompt": "Drawing exclusions"}

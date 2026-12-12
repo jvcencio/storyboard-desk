@@ -18,6 +18,7 @@ func mountFormState(parent context.Context, doc js.Value) *formState {
 	forms := &formState{eventScope: newEventScope(parent), doc: doc}
 	each(doc, `form[data-rejected-draft="true"]`, forms.markDirty)
 	forms.mountShotRecovery()
+	forms.mountPlanReview()
 	forms.mountScoutDestination()
 	for _, event := range []string{"input", "change"} {
 		forms.on(doc, event, func(e js.Value) { forms.markDirty(closest(e.Get("target"), "form[data-dirty]")) })
@@ -31,6 +32,57 @@ func mountFormState(parent context.Context, doc js.Value) *formState {
 		}
 	})
 	return forms
+}
+
+func (forms *formState) mountPlanReview() {
+	form := query(forms.doc, "#plan-review")
+	if !form.Truthy() {
+		return
+	}
+	source := query(form, "textarea[name=plan]")
+	apply := query(form, "button.primary")
+	preview := query(form, "button[name=scope]")
+	if !preview.Truthy() {
+		return
+	}
+	var options []js.Value
+	each(form, ".plan-option input", func(input js.Value) { options = append(options, input) })
+	refresh := func(js.Value) {
+		changed, any := false, false
+		for _, input := range options {
+			on := input.Get("checked").Bool()
+			changed = changed || on != input.Get("defaultChecked").Bool()
+			any = any || on
+		}
+		edited := source.Get("value").String() != source.Get("defaultValue").String()
+		message := "The checked changes match this preview."
+		switch {
+		case edited:
+			message = "The JSON changed. Preview the full plan again."
+		case !any:
+			message = "Select at least one change."
+		case changed:
+			message = "Preview the new selection before applying it."
+		}
+		setText(query(form, "[data-plan-status]"), message)
+		if apply.Truthy() {
+			apply.Set("disabled", changed || !any || edited)
+		}
+		preview.Set("disabled", edited || !any)
+	}
+	each(form, "[data-choose-plan]", func(btn js.Value) {
+		btn.Set("hidden", false)
+		forms.on(btn, "click", func(js.Value) {
+			for _, input := range options {
+				input.Set("checked", attr(btn, "data-choose-plan") == "all")
+			}
+			forms.markDirty(form)
+			refresh(js.Undefined())
+		})
+	})
+	forms.on(form, "input", refresh)
+	forms.on(form, "change", refresh)
+	refresh(js.Undefined())
 }
 
 func (forms *formState) mountScoutDestination() {

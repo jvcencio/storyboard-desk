@@ -15,6 +15,8 @@ type changeImpact struct {
 	Starters, Performances, Footage, Directions, Markers []string
 	Delta                                                float64
 	Revision                                             int
+	Plan                                                 *planReview
+	Fields                                               []fieldDifference
 }
 
 func previewButton(endpoint string) gosx.Node {
@@ -40,7 +42,12 @@ func (h *workspaceHandler) previewChanges(rw http.ResponseWriter, r *http.Reques
 		http.Error(rw, "Project unavailable", 404)
 		return
 	}
-	impact, err := previewEdit(before, endpoint, values)
+	var impact changeImpact
+	if h.store.lab && endpoint == "/plan" {
+		impact, _, err = previewLabPlan(before, values, false)
+	} else {
+		impact, err = previewEdit(before, endpoint, values)
+	}
 	if err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, ErrRevision) {
@@ -93,7 +100,20 @@ func previewEdit(before ProjectDocument, endpoint string, v map[string]string) (
 	if err = validateDocument(after, id); err != nil {
 		return impact, err
 	}
-	return compareImpact(before, after), nil
+	impact = compareImpact(before, after)
+	switch endpoint {
+	case "/save":
+		old, updated := list(before, "shots"), list(after, "shots")
+		for i, s := range old {
+			if shotText(s, "id") == v["shot"] {
+				impact.Fields = compareFields(s, updated[i], false)
+				break
+			}
+		}
+	case "/project":
+		impact.Fields = compareFields(before, after, true)
+	}
+	return impact, nil
 }
 
 func compareImpact(before, after ProjectDocument) changeImpact {
@@ -145,8 +165,18 @@ func compareImpact(before, after ProjectDocument) changeImpact {
 	return impact
 }
 
-func (c changeImpact) panel() gosx.Node {
+func (c changeImpact) panel(w workspacePage) gosx.Node {
+	if w.labMode() && c.Plan != nil {
+		return w.reviewLabPlan(c)
+	}
 	items := []any{attrs("class", "paper impact", "role", "status"), cls("p", "eyebrow", txt(fmt.Sprintf("Preview only · revision %d · unsaved", c.Revision))), el("h2", txt("Impact of this draft"))}
+	if w.labMode() && (w.submission.Name == "/save" || w.submission.Name == "/project") {
+		if len(c.Fields) == 0 {
+			items = append(items, el("p", txt("No field values changed.")))
+		} else {
+			items = append(items, cls("details", "draft-fields", el("summary", txt("Compare "+countLabel(len(c.Fields), "changed field"))), differenceList(c.Fields)))
+		}
+	}
 	items = append(items, c.details(), cls("p", "fine", txt("Your draft is below. Preview again after making further edits, or use the existing save button to apply it.")))
 	return el("section", items...)
 }
