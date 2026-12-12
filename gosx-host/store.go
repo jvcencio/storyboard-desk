@@ -37,25 +37,26 @@ type projectSnapshot struct {
 // latest document under mu and patches only fields it owns. The OS lock is also
 // honored by the Python Store and is released automatically after a crash.
 type ProjectStore struct {
-	workflowMu  sync.RWMutex
-	featuresMu  sync.Mutex
-	settings    *AppSettings
-	cloud       *CloudService
-	drawing     *DrawingService
-	planner     *planningService
-	mu          sync.Mutex
-	root        *os.Root
-	path        string
-	identity    os.FileInfo
-	owner       *os.File
-	legacyOwner *os.File
-	sidebar     map[string]sidebarEntry
-	closed      bool
-	lab         bool
-	labSample   string
-	labNote     string
-	labBaseline projectSnapshot
-	inspect     bool
+	workflowMu   sync.RWMutex
+	featuresMu   sync.Mutex
+	settings     *AppSettings
+	cloud        *CloudService
+	drawing      *DrawingService
+	planner      *planningService
+	mu           sync.Mutex
+	root         *os.Root
+	path         string
+	identity     os.FileInfo
+	owner        *os.File
+	legacyOwner  *os.File
+	sidebar      map[string]sidebarEntry
+	closed       bool
+	lab          bool
+	labSample    string
+	labNote      string
+	labBaseline  projectSnapshot
+	labRecovered []recoveredFile
+	inspect      bool
 }
 
 func OpenProjectStore(path string, create bool) (*ProjectStore, error) {

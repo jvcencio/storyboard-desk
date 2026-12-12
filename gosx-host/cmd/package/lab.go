@@ -44,6 +44,10 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    With measured footage, turn on Play selected clips. The song continues
    across gaps. Clips play muted within their trims.
    The lab synthesizes these examples locally. Clear both slots when done.
+   Try Find a tempo and draft a Suno brief. Load an 80 BPM click track
+   and press play. All five cuts match bar starts. For a change at six
+   seconds, pick shot 030. Only timing and the sound you type are in
+   the brief. Check actual recordings by ear.
 6. In Song auditions, try a pair of local WAV or MP3 files. Jump to a
    shot and switch takes. Set a separate picture start on each take.
    If the project has saved soundtracks, choose Use a saved recording to
@@ -65,8 +69,9 @@ Choose 1 to inspect an existing workspace while leaving the editor open.
 Choose the data folder containing the projects. Inspection only reads saved
 versions. Open All projects · Overview to compare saved boards and
 follow links to footage gaps or pending work. Refresh to see a newer save.
-For songs, choose a section name
-in Readiness to see preferred footage, gaps and the rough assembly.
+In Scene audio, set a cue beside a line and play different takes from it.
+For songs, choose a section name in Readiness to see preferred footage,
+gaps and the rough assembly.
 Previewing a saved range leaves the timing and original files alone.
 Exports lists saved downloads, latest first. Verify ZIP checks a release
 against its own manifest. Use 8 to check a release stored elsewhere.
@@ -85,6 +90,13 @@ the copy, try again when the save finishes. The trial never syncs back.
 Exports, settings, account records and pending jobs stay in the original.
 Choose Review trial changes in the lab banner to compare your saved edits
 with the starting revision. Download report saves a text summary.
+
+Choose 10 for a media recovery trial. Search the project's own media
+or add a verified checkpoint ZIP. The lab keeps the latest saved board
+and uses exact SHA-256 matches from the same project in a new trial.
+Any damaged copies it sets aside stay under held in the temporary
+folder. Review trial changes lets you download recovered files. Check
+Readiness for unresolved issues. No changes go back to the original.
 
 For a full workspace backup, first close the original editor. Use 2
 to save a checkpoint ZIP outside the data folder. Use 6 to open a

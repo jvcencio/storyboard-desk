@@ -336,15 +336,19 @@ func checkArchive(archive, destination string) (checkpoint, error) {
 }
 
 func restoreCheckpointFile(root *os.Root, item checkpointFile, f *zip.File) error {
-	name := filepath.FromSlash(item.Name)
-	if err := root.MkdirAll(filepath.FromSlash(path.Dir(item.Name)), 0700); err != nil {
-		return err
-	}
 	src, e := f.Open()
 	if e != nil {
 		return e
 	}
 	defer src.Close()
+	return restoreVerifiedFile(root, item, src)
+}
+
+func restoreVerifiedFile(root *os.Root, item checkpointFile, src io.Reader) error {
+	name := filepath.FromSlash(item.Name)
+	if err := root.MkdirAll(filepath.FromSlash(path.Dir(item.Name)), 0700); err != nil {
+		return err
+	}
 	out, e := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if e != nil {
 		return e

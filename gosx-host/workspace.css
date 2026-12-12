@@ -194,6 +194,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .trial-panel h3 {margin-top:28px}
 .trial-line {display:grid;grid-template-columns:minmax(130px,1fr) minmax(0,2fr) 50px;gap:16px;align-items:baseline;border-top:1px solid var(--line);font-size:13px;padding:13px 0}
 .trial-line a:last-child {text-align:right}
+@media(min-width:761px){.recovered-file {grid-template-columns:minmax(140px,1fr) minmax(0,2fr) 110px}}
 .trial-totals {display:grid;grid-template-columns:repeat(4,1fr);background:#edf0e3;border-radius:6px;gap:20px;padding:16px}
 .trial-totals dt {font-size:12px}
 .trial-totals dd {margin:7px 0 0;font-variant-numeric:tabular-nums;font-size:17px}

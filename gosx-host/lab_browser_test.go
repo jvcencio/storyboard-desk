@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/browser"
 	"github.com/chromedp/chromedp"
 	"m31labs.dev/gosx/desktop"
 )
@@ -39,6 +40,43 @@ func labScreens(t *testing.T, ctx context.Context, inspect bool) func(string) {
 		if overflow || inspect && editing {
 			t.Errorf("%s overflow=%t inspection=%t edits=%t", name, overflow, inspect, editing)
 		}
+	}
+}
+
+func TestWorkspaceGoClientRecoveredFiles(t *testing.T) {
+	f := newRecoveryFixture(t)
+	trial := f.trial(t, f.archive)
+	dir := t.TempDir()
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: trial, csrf: "test"})
+	snap := labScreens(t, ctx, false)
+	run := func(actions ...chromedp.Action) {
+		t.Helper()
+		if err := chromedp.Run(ctx, actions...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	top := chromedp.Evaluate(`document.querySelector("#trial").scrollIntoView()`, nil)
+	run(chromedp.EmulateViewport(1410, 960), chromedp.Navigate(origin+pageURL(f.id, "trial", "", "")+"#trial"), browserReady(),
+		browserText("#trial h3", "Recovered media · 5"), top)
+	snap("recovered-media")
+	run(chromedp.EmulateViewport(390, 844), top)
+	snap("recovered-media-mobile")
+	run(browser.SetDownloadBehavior(browser.SetDownloadBehaviorBehaviorAllow).WithDownloadPath(dir), chromedp.Click(".recovered-file a[download]", chromedp.ByQuery))
+	name := trial.labRecovered[0].item.Name
+	path := filepath.Join(dir, filepath.Base(name))
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		data, e := os.ReadFile(path)
+		if e == nil && bytes.Equal(data, f.original[name]) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("recovered download %s %v", name, e)
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+	if !reflect.DeepEqual(f.before, storeHashes(t, f.root)) {
+		t.Fatal("download touched the source workspace")
 	}
 }
 

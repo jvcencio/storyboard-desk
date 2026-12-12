@@ -24,6 +24,7 @@ printf '%s\n' 'Storyboard Desk Tools' \
   '7    Try edits on a copy of one saved project while the editor stays open' \
   '8    Verify an exported release ZIP' \
   '9    Compare a checkpoint with the current saved workspace' \
+  '10   Recover missing or damaged media in a temporary project copy' \
   'Return to exit'
 printf '> '
 IFS= read -r choice
@@ -72,6 +73,19 @@ case "$choice" in
     workspace=$(choose_workspace) || exit 0
     exec "$app" -compare-workspace "$source" -data-dir "$workspace"
     ;;
+  10)
+    printf '%s\n' 'Only exact matches for this project go into a new trial. No changes go back to your workspace.' \
+      '1    Search this project’s media' '2    Also search a verified checkpoint ZIP' 'Return to cancel'
+    printf '> '
+    IFS= read -r scope
+    case "$scope" in
+      1) from=:local ;;
+      2) from=$(choose_archive) || exit 0 ;;
+      *) exit 0 ;;
+    esac
+    workspace=$(choose_workspace) || exit 0
+    exec "$app" -lab-project :pick -data-dir "$workspace" -recover-media "$from"
+    ;;
   "") exit 0 ;;
-  *) printf '%s\n' 'Choose a number from 1 to 9.' >&2; exit 1 ;;
+  *) printf '%s\n' 'Choose a number from 1 to 10.' >&2; exit 1 ;;
 esac

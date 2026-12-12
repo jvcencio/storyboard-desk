@@ -122,6 +122,9 @@ func (w workspacePage) fileChecks(base string) gosx.Node {
 			message = "No source files are attached."
 		}
 		children = append(children, el("p", txt(message)))
+		if report.checked > report.matched+report.unknown && (w.inspection() || w.labMode()) {
+			children = append(children, cls("p", "fine", txt("For missing or damaged media with a saved checksum, choose 10 in Storyboard Desk Tools. It looks for exact matches in the same project or a checkpoint and opens a separate recovery trial.")))
+		}
 		for _, issue := range report.problems {
 			var title gosx.Node = el("span", txt(issue.name))
 			if issue.href != "" {

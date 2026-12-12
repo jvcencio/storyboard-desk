@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-func startProjectLab(open bool, root, id string) error {
+func startProjectLab(open bool, root, id, recoverMedia string) error {
 	clearLabEnvironment()
 	source, err := openInspection(root)
 	if err != nil {
@@ -26,7 +26,7 @@ func startProjectLab(open bool, root, id string) error {
 			return err
 		}
 	}
-	trial, err := projectLab(source, id, os.TempDir(), os.Stdout)
+	trial, err := copyProjectTrial(source, id, os.TempDir(), os.Stdout, recoverMedia)
 	source.Close()
 	if err != nil {
 		return err
@@ -95,6 +95,10 @@ func trialParent(source *ProjectStore, temp string) (string, error) {
 // Copy a saved revision into a fresh private workspace. A trial is never
 // linked back to the original. There is no merge or write-back path.
 func projectLab(source *ProjectStore, id, temp string, out io.Writer) (*ProjectStore, error) {
+	return copyProjectTrial(source, id, temp, out, "")
+}
+
+func copyProjectTrial(source *ProjectStore, id, temp string, out io.Writer, recoverMedia string) (*ProjectStore, error) {
 	base, err := trialParent(source, temp)
 	if err != nil {
 		return nil, err
@@ -180,6 +184,16 @@ func projectLab(source *ProjectStore, id, temp string, out io.Writer) (*ProjectS
 	if documentRevision(copied.document) != rev {
 		return nil, ErrRevision
 	}
+	var recovered []recoveredFile
+	recoveryNote := ""
+	if recoverMedia != "" {
+		recovered, err = recoverTrialMedia(parent, id, copied, files, recoverMedia, out)
+		if err != nil {
+			return nil, err
+		}
+		recoveryNote = " · " + countLabel(len(recovered), "file") + " recovered in this trial"
+		fmt.Fprintln(out, "Recovery finished in the temporary copy only"+recoveryNote)
+	}
 	var health checkpointHealth
 	health.inspectSnapshot(id, copied, files)
 	health.print(out)
@@ -188,7 +202,8 @@ func projectLab(source *ProjectStore, id, temp string, out io.Writer) (*ProjectS
 		return nil, err
 	}
 	lab.labBaseline = copied
-	lab.labNote = fmt.Sprintf("Independent copy from revision %d · no sync to original", rev)
+	lab.labRecovered = recovered
+	lab.labNote = fmt.Sprintf("Independent copy from revision %d · no sync to original", rev) + recoveryNote
 	if health.issues > 0 {
 		lab.labNote += " · " + countLabel(health.issues, "source issue") + " at copy time. Check Readiness."
 	}

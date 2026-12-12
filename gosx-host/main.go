@@ -61,6 +61,7 @@ func run() error {
 	inspect := flag.Bool("inspect", false, "browse an explicit -data-dir without locks, workers or edits")
 	labCheckpoint := flag.String("lab-checkpoint", "", "try edits in a temporary copy of a verified checkpoint")
 	labProject := flag.String("lab-project", "", "copy one saved project by ID or :pick from -data-dir for temporary editing")
+	recoverMedia := flag.String("recover-media", "", "for -lab-project only, recover exact media from :local or a verified checkpoint ZIP")
 	raw := flag.String("url", "http://127.0.0.1:4492/", "Go workspace URL for -check")
 	check := flag.Bool("check", false, "check the running Go workspace without opening a window")
 	board := flag.Bool("board-preview", false, "write a read-only GoSX storyboard preview")
@@ -87,6 +88,9 @@ func run() error {
 	flag.Parse()
 	explicit := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	if explicit["recover-media"] && (!explicit["lab-project"] || *recoverMedia == "") {
+		return fmt.Errorf("use -recover-media with :local or a checkpoint ZIP and -lab-project")
+	}
 	if explicit["compare-workspace"] {
 		if *compareLive == "" || *dataDir == "" || !explicit["data-dir"] || flag.NFlag() != 2 || flag.NArg() != 0 {
 			return fmt.Errorf("use -compare-workspace with a checkpoint ZIP and -data-dir with an existing workspace")
@@ -121,14 +125,14 @@ func run() error {
 	}
 	if explicit["lab-project"] {
 		for name := range explicit {
-			if name != "lab-project" && name != "data-dir" && name != "no-open" {
-				return fmt.Errorf("use -lab-project with -data-dir and optionally -no-open")
+			if name != "lab-project" && name != "data-dir" && name != "no-open" && name != "recover-media" {
+				return fmt.Errorf("use -lab-project with -data-dir and optionally -recover-media or -no-open")
 			}
 		}
 		if *dataDir == "" || flag.NArg() != 0 || (*labProject != ":pick" && !projectIDPattern.MatchString(*labProject)) {
 			return fmt.Errorf("choose a project ID or :pick and an existing -data-dir")
 		}
-		return startProjectLab(!*noOpen, *dataDir, *labProject)
+		return startProjectLab(!*noOpen, *dataDir, *labProject, *recoverMedia)
 	}
 	backupMode := explicit["checkpoint"] || explicit["verify-checkpoint"] || explicit["restore-checkpoint"] || explicit["compare-checkpoints"]
 	if *lab || explicit["lab-checkpoint"] || labBuild == "1" && !backupMode {

@@ -200,6 +200,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(rw, scriptText(p))
 		return
 	}
+	if r.Method == http.MethodGet && r.URL.Path == "/download/recovered" {
+		h.recoveredDownload(rw, r)
+		return
+	}
 	if r.Method == http.MethodGet && r.URL.Path == "/download/trial" {
 		h.trialReport(rw, r)
 		return

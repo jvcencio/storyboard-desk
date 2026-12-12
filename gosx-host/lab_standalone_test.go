@@ -127,6 +127,12 @@ func TestStandaloneLabAndInspection(t *testing.T) {
 	browse("Storyboard Lab", "Crossing at Dawn")
 	browse("Read-only inspection", shotText(p, "title"), "-inspect", "-data-dir", root)
 	browse("Storyboard Lab", "Independent copy from revision", "-lab-project", id, "-data-dir", root)
+	browse("Storyboard Lab", "0 files recovered in this trial", "-lab-project", id, "-data-dir", root, "-recover-media", ":local")
+	for _, args := range [][]string{{"-recover-media", ":local"}, {"-lab-project", id, "-data-dir", root, "-recover-media", ""}, {"-recover-media", ":local", "-inspect", "-data-dir", root}} {
+		if _, e = run(args...); e == nil {
+			t.Fatal("recovery was not restricted to project trials")
+		}
+	}
 	for _, args := range [][]string{{"-lab-project", id}, {"-lab-project", "../invalid", "-data-dir", root}, {"-lab-project", id, "-data-dir", root, "-lab"}, {"-lab-project", id, "-data-dir", root, "-checkpoint", filepath.Join(tmp, "invalid.zip")}} {
 		if _, err := run(args...); err == nil {
 			t.Fatal("accepted invalid project copy command")
@@ -159,6 +165,7 @@ func TestStandaloneLabAndInspection(t *testing.T) {
 		t.Fatal("compared a default workspace")
 	}
 	browse("Storyboard Lab", shotText(p, "title"), "-lab-checkpoint", archive)
+	browse("Storyboard Lab", "0 files recovered in this trial", "-lab-project", id, "-data-dir", root, "-recover-media", archive)
 	dest := filepath.Join(tmp, "restored")
 	if out, e := run("-restore-checkpoint", archive, "-data-dir", dest); e != nil {
 		t.Fatalf("restore: %v %s", e, out)

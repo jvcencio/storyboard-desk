@@ -93,6 +93,14 @@ The trial includes `project.json` and the project's `media` folder. Allow enough
 
 Choose **Review trial changes** in the lab banner to compare the opening revision with your saved edits. You can follow changed shots to their briefs and takes, check timing and approvals, and **Download report** to keep a text summary. This comparison uses the starting copy held in memory. Later saves in the original editor do not change it. The comparison ends when the lab closes.
 
+### Recover media in a separate copy
+
+Choose **10** in **Storyboard Desk Tools.command**. Search this project's media alone, or add a checkpoint ZIP. Choose the workspace and enter the project number in Terminal. You can leave the original editor open. The lab copies the current saved revision and its media first. An optional checkpoint is fully verified and must contain the same project.
+
+The tool looks for misplaced, missing or damaged files with a recorded SHA-256 checksum. It prefers exact matches in the project copy, then checks the same project's media in the ZIP. Different filenames are fine. Conflicting records, unknown checksums or missing matches stay unresolved. The temporary folder keeps any damaged copies it sets aside in a separate `held` directory. Neither the workspace nor the ZIP is changed.
+
+Open **Review trial changes** to download individual recovered files and a text report. Each download checks the contents again. **Readiness → Verify contents** shows what still needs attention. To keep a complete recovered trial, note the temporary workspace path in Terminal, stop that lab and use **2** to create a new checkpoint of the trial. The lab never merges changes back. Keep your original backups.
+
 ### Checkpoints
 
 Choose **9** in **Storyboard Desk Tools.command** to compare a checkpoint with your saved workspace while the editor stays open. Pick the ZIP, then the data folder. Terminal lists changes since that checkpoint, including changed shots, approvals, timing, files and folders. The comparison reads all files and can take time on a large workspace. It skips runtime files and locks. If a save interrupts the scan, try again after saving finishes. Unsaved drafts are outside the comparison. No files are restored.
