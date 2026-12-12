@@ -95,6 +95,8 @@ the copy, try again when the save finishes. The trial never syncs back.
 Exports, settings, account records and pending jobs stay in the original.
 Choose Review trial changes in the lab banner to compare your saved edits
 with the starting revision. Download report saves a text summary.
+For a changed shot, open Compare opening brief and select individual
+fields. Preview selected fields prepares a draft. Check it before saving.
 
 Choose 10 for a media recovery trial. Search the project's own media
 or add a verified checkpoint ZIP. The lab keeps the latest saved board

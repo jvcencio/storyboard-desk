@@ -576,6 +576,86 @@ func TestWorkspaceGoClientSongSectionsLab(t *testing.T) {
 	}
 }
 
+func TestWorkspaceGoClientTrialBrief(t *testing.T) {
+	source := testStore(t)
+	source.lab = true
+	p, e := seedLab(source, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	id := shotText(p, "id")
+	opening, e := source.Load(id)
+	if e != nil {
+		t.Fatal(e)
+	}
+	rows := list(opening, "shots")
+	sid := shotText(rows[0], "id")
+	old := shotText(rows[0], "purpose")
+	before := storeHashes(t, source.path)
+	reader, e := openInspection(source.path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	trial, e := projectLab(reader, id, t.TempDir(), io.Discard)
+	reader.Close()
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer trial.Close()
+	p, e = trial.UpdateShot(id, sid, documentRevision(p), ProjectDocument{"title": rawValue("Across the ridge"), "duration": rawValue(4.125), "purpose": rawValue("Wait for the stronger light."), "sound": rawValue("Morning wind")})
+	if e != nil {
+		t.Fatal(e)
+	}
+	saved := storeHashes(t, trial.path)
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: trial, csrf: "lab"})
+	run := func(a ...chromedp.Action) {
+		t.Helper()
+		if e := chromedp.Run(ctx, a...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	click := func(sel string) chromedp.Action { return chromedp.Click(sel, chromedp.ByQuery) }
+	next := func(sel string, want int64) {
+		t.Helper()
+		res, e := chromedp.RunResponse(ctx, click(sel))
+		if e != nil || res == nil || res.Status != want {
+			t.Fatalf("%s %v %v", sel, res, e)
+		}
+		run(browserReady())
+	}
+	snap := labScreens(t, ctx, false)
+	top := chromedp.Evaluate(`document.querySelector('.trial-brief').scrollIntoView()`, nil)
+	run(chromedp.EmulateViewport(1410, 960), chromedp.Navigate(origin+pageURL(id, "board", sid, "")+"#shot-editor"), browserReady(),
+		click(".trial-brief summary"), click(".trial-brief [name=purpose]"), click(".trial-brief [name=sound]"), click(".trial-brief [name=duration]"), top)
+	snap("trial-brief")
+	run(chromedp.EmulateViewport(390, 844), top)
+	snap("trial-brief-mobile")
+	next(".trial-brief button", 200)
+	var ok bool
+	run(chromedp.Evaluate(`(()=>{const f=document.querySelector('#shot-editor form[action="/save"]');return !document.querySelector('.trial-brief') && document.querySelector('.impact').textContent.includes('-1.125') && f.elements.duration.value==='3' && f.elements.title.value==='Across the ridge' && f.elements.sound.value==='' && f.elements.purpose.value==='Establish the route at sunrise.'})()`, &ok))
+	if !ok || !reflect.DeepEqual(saved, storeHashes(t, trial.path)) {
+		t.Fatal("preview lost a field or wrote the draft")
+	}
+	next("#shot-editor form[action='/save'] button", 200)
+	updated, e := trial.Load(id)
+	if e != nil {
+		t.Fatal(e)
+	}
+	got := list(updated, "shots")[0]
+	if documentRevision(updated) != documentRevision(p)+1 || shotText(got, "title") != "Across the ridge" || number(got, "duration") != 3 || shotText(got, "sound") != "" || shotText(got, "purpose") != old || !bytes.Equal(got["assets"], rows[0]["assets"]) {
+		t.Fatal("trial revision, shot values or saved asset records differ")
+	}
+	after := storeHashes(t, trial.path)
+	delete(after, filepath.Join(id, "project.json"))
+	delete(saved, filepath.Join(id, "project.json"))
+	if !reflect.DeepEqual(saved, after) {
+		t.Fatal("saving a brief changed trial media bytes")
+	}
+	if !reflect.DeepEqual(before, storeHashes(t, source.path)) {
+		t.Fatal("trial changed its source")
+	}
+}
+
 func TestWorkspaceGoClientLabTrial(t *testing.T) {
 	source := testStore(t)
 	source.lab = true

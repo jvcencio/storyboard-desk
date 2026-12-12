@@ -192,6 +192,15 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .lab-notice a {margin-left:auto}
 .trial-panel {scroll-margin-top:12px;overflow-wrap:anywhere}
 .trial-panel h3 {margin-top:28px}
+.trial-brief {margin-block:14px;padding:12px;background:#f1f4e9;border-radius:6px;font-size:13px;overflow-wrap:anywhere}
+.trial-brief summary {font-size:14px}
+.trial-brief form>label {display:flex;flex-direction:row;align-items:flex-start;padding:10px;background:var(--white);border-radius:4px;gap:10px;cursor:pointer;color:var(--ink)}
+.trial-brief label:has(:checked) {outline:2px solid var(--accent)}
+.trial-brief input[type=checkbox] {height:17px;width:17px;margin:0;flex:none;accent-color:var(--accent)}
+.trial-brief span {min-width:0;white-space:pre-wrap;font-weight:400;font-size:14px;line-height:1.45}
+.trial-brief small,.trial-brief strong {display:block}
+.trial-brief small {color:var(--muted);margin-top:6px}
+.trial-brief form:not(:has(:checked)) button {display:none}
 .trial-line {display:grid;grid-template-columns:minmax(130px,1fr) minmax(0,2fr) 50px;gap:16px;align-items:baseline;border-top:1px solid var(--line);font-size:13px;padding:13px 0}
 .trial-line a:last-child {text-align:right}
 @media(min-width:761px){.recovered-file {grid-template-columns:minmax(140px,1fr) minmax(0,2fr) 110px}}

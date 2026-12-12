@@ -17,6 +17,51 @@ func (w workspacePage) hasTrial() bool {
 	return w.labMode() && w.store.labBaseline.document != nil && shotText(w.store.labBaseline.document, "id") == shotText(w.project, "id")
 }
 
+// Reuse the partial shot preview. Only checked fields enter the draft,
+// never media, approvals, order or the rest of the starting document.
+func (w workspacePage) trialBrief(current map[string]string) gosx.Node {
+	if !w.hasTrial() || w.shared || w.shot == nil || w.submission.Name == "/save" {
+		return gosx.Fragment()
+	}
+	var start ProjectDocument
+	for _, s := range w.store.labBaseline.shots {
+		if shotText(s, "id") == shotText(w.shot, "id") {
+			start = s
+			break
+		}
+	}
+	if start == nil {
+		return gosx.Fragment()
+	}
+	show := func(text string) string {
+		if text == "" {
+			return "(empty)"
+		}
+		return text
+	}
+	var fields []any
+	for _, key := range append([]string{"duration"}, shotFields...) {
+		prior, label := shotText(start, key), fieldLabels[key]
+		if key == "duration" {
+			prior, label = fmt.Sprint(number(start, "duration")), "Target duration (seconds)"
+		}
+		if sameFormText(prior, current[key]) {
+			continue
+		}
+		fields = append(fields, el("label", el("input", attrs("type", "checkbox", "name", key, "value", prior, "autocomplete", "off", "aria-label", "Use opening value for "+label)),
+			el("span", el("strong", txt(label)), el("small", txt("Opening brief")), txt(show(prior)), el("small", txt("Saved trial")), txt(show(current[key])))))
+	}
+	if len(fields) == 0 {
+		return gosx.Fragment()
+	}
+	f := w.controls("/preview/save")
+	f = append(f, fields...)
+	f = append(f, button("Preview selected fields"))
+	return cls("details", "trial-brief", el("summary", txt("Compare opening brief · "+countLabel(len(fields), "field"))),
+		el("p", txt("Select opening values to try in this draft. The preview keeps other saved fields. Only Save shot brief changes this trial.")),
+		el("form", f...))
+}
+
 // A link addresses only a result from this trial. Verify the open file
 // again immediately before sending any of its contents to the browser.
 func (h *workspaceHandler) recoveredDownload(rw http.ResponseWriter, r *http.Request) {

@@ -86,6 +86,15 @@ func TestTrialChangesOnlyUseBaseline(t *testing.T) {
 		t.Fatal("baseline visible on wrong board")
 	}
 	sourceBefore, copyBefore := storeHashes(t, s.path), storeHashes(t, trial.path)
+	brief := labPage(t, h, pageURL(id, "board", sid, ""), 200)
+	if !strings.Contains(brief, "Compare opening brief · 3 fields") || !strings.Contains(brief, "Preview selected fields") || strings.Contains(brief, "Later edit in original") {
+		t.Fatal("opening brief did not stay isolated")
+	}
+	for _, target := range []string{pageURL(id, "board", shotText(list(p, "shots")[1], "id"), ""), pageURL(shotText(other, "id"), "board", "", "")} {
+		if strings.Contains(labPage(t, h, target, 200), "Compare opening brief") {
+			t.Fatal("wrong shot or project saw opening brief")
+		}
+	}
 	html := labPage(t, h, path, 200)
 	download := "/download/trial?project=" + id + "&revision="
 	report := labPage(t, h, download+strconv.Itoa(documentRevision(p)), 200)

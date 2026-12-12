@@ -35,7 +35,8 @@ func (w workspacePage) shotForm() gosx.Node {
 			base = shotBriefVersion(w.shot)
 		}
 	}
-	return ShotEditor(ShotEditorProps{Save: save, Insert: w.form("/insert"), Values: values, Base: base, Navigation: w.briefNavigation(), Recovery: w.shotRecovery(values)})
+	review := gosx.Fragment(w.shotRecovery(values), w.trialBrief(values))
+	return ShotEditor(ShotEditorProps{Save: save, Insert: w.form("/insert"), Values: values, Base: base, Navigation: w.briefNavigation(), Recovery: review})
 }
 
 // ShotEditor renders a shot brief using explicit values and action state. It
