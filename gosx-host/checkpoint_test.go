@@ -55,6 +55,12 @@ func TestCheckpointRoundTripAndCompare(t *testing.T) {
 	if !reflect.DeepEqual(a, b) || !reflect.DeepEqual(before, storeHashes(t, root)) || !reflect.DeepEqual(before, storeHashes(t, copyDir)) {
 		t.Fatal("checkpoint round trip changed data")
 	}
+	if _, e = checkArchive(archive, filepath.Join(copyDir, "nested")); e == nil {
+		t.Fatal("nested restore allowed before the first editor launch")
+	}
+	if _, e = createCheckpoint(copyDir, filepath.Join(target, "fresh.zip")); e != nil {
+		t.Fatal("newly restored workspace could not be checkpointed", e)
+	}
 	next, e := OpenProjectStore(copyDir, false)
 	if e != nil {
 		t.Fatal(e)
@@ -122,6 +128,33 @@ func TestCheckpointRoundTripAndCompare(t *testing.T) {
 	summary.Reset()
 	if e = reportCheckpoints(&summary, archive, broken); e == nil || summary.Len() != 0 {
 		t.Fatal("showed an unverified report")
+	}
+}
+
+func TestCheckpointLegacyDestinations(t *testing.T) {
+	legacy, id := legacyFixtureCopy(t)
+	before := storeHashes(t, legacy)
+	s := testStore(t)
+	createTestProject(t, s)
+	s.Close()
+	out := t.TempDir()
+	archive := filepath.Join(out, "source.zip")
+	if _, e := createCheckpoint(s.path, archive); e != nil {
+		t.Fatal(e)
+	}
+	for _, dir := range []string{legacy, filepath.Join(legacy, id), filepath.Join(legacy, id, "media"), filepath.Join(legacy, "cloud", "jobs")} {
+		if _, e := checkArchive(archive, filepath.Join(dir, "nested")); e == nil || !strings.Contains(e.Error(), "outside") {
+			t.Fatalf("unsafe restore in %s: %v", dir, e)
+		}
+		if _, e := createCheckpoint(s.path, filepath.Join(dir, "nested.zip")); e == nil || !strings.Contains(e.Error(), "outside") {
+			t.Fatalf("unsafe checkpoint in %s: %v", dir, e)
+		}
+	}
+	if !reflect.DeepEqual(before, storeHashes(t, legacy)) {
+		t.Fatal("modified a legacy project")
+	}
+	if _, e := os.Lstat(filepath.Join(legacy, storageLockName)); !os.IsNotExist(e) {
+		t.Fatal("claimed legacy workspace")
 	}
 }
 

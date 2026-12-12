@@ -37,16 +37,50 @@ func checkpointParent(target string) (string, error) {
 		return "", e
 	}
 	for d := parent; ; d = filepath.Dir(d) {
-		if _, err := os.Lstat(filepath.Join(d, storageLockName)); err == nil {
-			return "", fmt.Errorf("choose a location outside existing Storyboard Desk workspaces")
-		} else if !os.IsNotExist(err) {
-			return "", err
+		for _, marker := range []string{storageLockName, "project.json"} {
+			if _, err := os.Lstat(filepath.Join(d, marker)); err == nil {
+				return "", fmt.Errorf("choose a location outside existing Storyboard Desk workspaces")
+			} else if !os.IsNotExist(err) {
+				return "", err
+			}
 		}
 		if d == filepath.Dir(d) {
 			break
 		}
 	}
 	return parent, nil
+}
+
+// Older workspaces may predate the ownership file. Check the selected output
+// folder for the original project layout without opening any project document.
+// Do not enumerate unrelated ancestors or the system temporary directory.
+func checkpointOutputParent(target string) (string, error) {
+	parent, e := checkpointParent(target)
+	if e != nil {
+		return "", e
+	}
+	for dir := parent; ; dir = filepath.Dir(dir) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return "", err
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() || !projectIDPattern.MatchString(entry.Name()) {
+				continue
+			}
+			project := filepath.Join(dir, entry.Name())
+			if _, err := os.Lstat(filepath.Join(project, "project.json")); err == nil {
+				if media, err := os.Lstat(filepath.Join(project, "media")); err == nil && media.IsDir() {
+					return "", fmt.Errorf("choose a location outside existing Storyboard Desk workspaces")
+				}
+			}
+		}
+		switch filepath.Base(dir) {
+		case "cloud", "jobs", "runtime":
+			continue
+		}
+		return parent, nil
+	}
 }
 
 func checkpointSpace(parent string, required uint64) error {

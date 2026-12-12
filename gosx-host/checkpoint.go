@@ -106,7 +106,7 @@ func createCheckpoint(dir, dest string) (checkpoint, error) {
 		return result, e
 	}
 	defer s.Close()
-	parent, e := checkpointParent(dest)
+	parent, e := checkpointOutputParent(dest)
 	if e != nil {
 		return result, e
 	}
@@ -299,7 +299,7 @@ func checkArchive(archive, destination string) (checkpoint, error) {
 	if e != nil {
 		return c, e
 	}
-	parent, e := checkpointParent(dest)
+	parent, e := checkpointOutputParent(dest)
 	if e != nil {
 		return c, e
 	}
@@ -322,6 +322,22 @@ func checkArchive(archive, destination string) (checkpoint, error) {
 		return c, e
 	}
 	defer root.Close()
+	// Reserve the new workspace before bringing in its first file. Neither a
+	// second restore nor an editor should operate on a partial extraction.
+	owner, e := root.OpenFile(storageLockName, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if e != nil {
+		return c, e
+	}
+	defer owner.Close()
+	if e = lockStorage(owner); e != nil {
+		return c, e
+	}
+	if _, e = owner.WriteAt([]byte{0}, 0); e != nil {
+		return c, e
+	}
+	if e = owner.Sync(); e != nil {
+		return c, e
+	}
 	for _, folder := range c.Folders {
 		if err := root.MkdirAll(filepath.FromSlash(folder), 0700); err != nil {
 			return c, fmt.Errorf("incomplete restore in %s: %w", dest, err)
