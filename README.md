@@ -6,6 +6,38 @@ GoSX and Go own the application, including browser interaction compiled from Go 
 
 ## Start Storyboard Desk
 
+### Try the isolated lab
+
+On Mac, double-click **Start Storyboard Lab.command**. Each launch creates a fresh temporary workspace with an example storyboard and opens a local browser on a new port. The lab ignores the normal data folder and blocks provider calls and local drawing. It prints the temporary path in Terminal. Quit with Control-C. The OS can remove temporary files, so keep production work elsewhere.
+
+The lab launcher builds its own executable under `build/lab` if missing. To rebuild after changing source, run
+
+```sh
+go -C gosx-host run ./cmd/client
+go -C gosx-host build -trimpath -ldflags '-X main.labBuild=1' -o ../build/lab/storyboard-lab .
+```
+
+The sample images work offline. Local FFmpeg with libx264 adds two short clips. Try **Readiness** to find missing or short footage, then **Media Library** to pin and compare takes. **Preview impact** in a shot brief, project appearance, scene cut times or plan import leaves the draft unsaved and shows approvals, audio locks and clip lengths affected by the edit. See [using the new views and tools](docs/GETTING_STARTED.md#readiness-and-takes).
+
+### Inspect or back up a workspace
+
+On Mac, **Storyboard Desk Tools.command** opens a menu for read-only inspection, offline checkpoints, verification, comparison and restore. The folder picker expects the folder containing all projects. To try the new views on a saved project without making changes, choose **Inspect**. It can run beside a normal editor. A checkpoint requires the editor to be closed.
+
+The same operations are available from the lab binary or the normal command-line build. Supply the source and destination explicitly.
+
+```sh
+./build/lab/storyboard-lab -inspect -data-dir /path/to/workspace
+./build/lab/storyboard-lab -checkpoint /backups/today.zip -data-dir /path/to/workspace
+./build/lab/storyboard-lab -verify-checkpoint /backups/today.zip
+./build/lab/storyboard-lab -lab-checkpoint /backups/today.zip
+./build/lab/storyboard-lab -compare-checkpoints /backups/yesterday.zip /backups/today.zip
+./build/lab/storyboard-lab -restore-checkpoint /backups/today.zip -data-dir /new/location/restored-workspace
+```
+
+Checkpoints contain the files in the data folder, including private project records, original and alternative takes, exports, scouting data and receipts. Runtime logs and ownership locks are excluded. Keep these unencrypted ZIPs private. The tool refuses symlinks and existing destinations. It checks SHA-256 hashes against the embedded inventory and verifies the extracted files. This checks the copy for corruption. A damaged original remains damaged, and credentials and files kept elsewhere need separate handling. Review packages contain only selected material and cannot replace a full checkpoint.
+
+### Standard workspace
+
 For a source checkout, install Go 1.26+ and build:
 
 ```sh

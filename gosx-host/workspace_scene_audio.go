@@ -114,7 +114,7 @@ func (w workspacePage) sceneAudioView() gosx.Node {
 			el("input", attrs("type", "file", "name", "file", "accept", ".wav,.mp3,.m4a,.mp4,.mov,.webm", "required", "required"))),
 		button("Import performance"))
 	headings := el("thead", el("tr", el("th", txt("Cut at (scene seconds)")), el("th", txt("Shot")), el("th", txt("Dialogue / sound"))))
-	timings := append(cuts.controls(), el("table", headings, el("tbody", rows...)), button("Save cut times"))
+	timings := append(cuts.controls(), el("table", headings, el("tbody", rows...)), button("Save cut times"), previewButton("/scene-audio-cuts"))
 	var compare []any
 	if len(cards) > 0 {
 		compare = append(compare, cls("div", "paper", attrs("id", "compare-performances"), el("h2", txt("Compare performances")),

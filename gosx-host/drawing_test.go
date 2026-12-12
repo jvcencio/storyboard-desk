@@ -44,7 +44,7 @@ func drawingFixture(t *testing.T) (*ProjectStore, *DrawingService, string, strin
 	p := createTestProject(t, s)
 	id := shotText(p, "id")
 	sid := shotText(list(p, "shots")[0], "id")
-	d, err := newDrawingService(s, AppSettings{DrawCLI: os.Args[0], ModelsDir: t.TempDir(), Model: "fixture.ckpt"})
+	d, err := newDrawingService(s, AppSettings{DrawCLI: os.Args[0], ModelsDir: t.TempDir(), Model: "fixture.ckpt"}, id)
 	if err != nil {
 		t.Fatal(err)
 	}

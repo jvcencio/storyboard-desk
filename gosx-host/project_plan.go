@@ -64,7 +64,11 @@ func projectPlan(p ProjectDocument) ProjectDocument {
 // ApplyPlan refines existing shot identities. Media and opaque fields are never
 // reconstructed from a planning tool's response.
 func (s *ProjectStore) ApplyPlan(id string, rev int, plan ProjectDocument) (ProjectDocument, error) {
-	return s.mutate(id, rev, func(p ProjectDocument) error {
+	return s.mutate(id, rev, editPlan(id, plan))
+}
+
+func editPlan(id string, plan ProjectDocument) func(ProjectDocument) error {
+	return func(p ProjectDocument) error {
 		source := ProjectDocument{}
 		for k, v := range p {
 			source[k] = v
@@ -156,5 +160,5 @@ func (s *ProjectStore) ApplyPlan(id string, rev int, plan ProjectDocument) (Proj
 			return err
 		}
 		return validateCoverageReservations(p)
-	})
+	}
 }

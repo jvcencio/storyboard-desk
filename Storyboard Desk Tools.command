@@ -1,0 +1,59 @@
+#!/bin/sh
+# Separate utility. A plain launch never opens a writable project.
+set -eu
+cd "$(dirname "$0")"
+app=./build/lab/storyboard-lab
+if [ ! -x "$app" ]; then
+  go -C gosx-host run ./cmd/client
+  go -C gosx-host build -trimpath -ldflags '-X main.labBuild=1' -o ../build/lab/storyboard-lab .
+fi
+
+choose_workspace() {
+  /usr/bin/osascript -e 'POSIX path of (choose folder with prompt "Choose the Storyboard Desk data folder containing the projects")'
+}
+choose_archive() {
+  /usr/bin/osascript -e 'POSIX path of (choose file of type {"zip"} with prompt "Choose a Storyboard Desk checkpoint ZIP")'
+}
+printf '%s\n' 'Storyboard Desk Tools' \
+  '1    Inspect a workspace in read-only mode' \
+  '2    Create a checkpoint of a closed workspace' \
+  '3    Verify a checkpoint' \
+  '4    Compare two checkpoints' \
+  '5    Restore into a new folder' \
+  '6    Try edits on a temporary copy of a checkpoint' \
+  'Return to exit'
+printf '> '
+IFS= read -r choice
+case "$choice" in
+  1)
+    workspace=$(choose_workspace) || exit 0
+    exec "$app" -inspect -data-dir "$workspace"
+    ;;
+  2)
+    printf '%s\n' 'Close the editor first. The ZIP includes all projects, media and provider receipts. Keep it private.'
+    workspace=$(choose_workspace) || exit 0
+    target=$(/usr/bin/osascript -e 'POSIX path of (choose file name with prompt "Choose a new ZIP outside the workspace" default name "Storyboard checkpoint.zip")') || exit 0
+    exec "$app" -checkpoint "$target" -data-dir "$workspace"
+    ;;
+  3)
+    source=$(choose_archive) || exit 0
+    exec "$app" -verify-checkpoint "$source"
+    ;;
+  4)
+    printf '%s\n' 'Select the earlier checkpoint, then the later checkpoint.'
+    first=$(choose_archive) || exit 0
+    second=$(choose_archive) || exit 0
+    exec "$app" -compare-checkpoints "$first" "$second"
+    ;;
+  5)
+    source=$(choose_archive) || exit 0
+    target=$(/usr/bin/osascript -e 'POSIX path of (choose file name with prompt "Name a NEW folder for the restored workspace" default name "Restored Storyboard Desk")') || exit 0
+    exec "$app" -restore-checkpoint "$source" -data-dir "$target"
+    ;;
+  6)
+    source=$(choose_archive) || exit 0
+    exec "$app" -lab-checkpoint "$source"
+    ;;
+  "") exit 0 ;;
+  *) printf '%s\n' 'Choose a number from 1 to 6.' >&2; exit 1 ;;
+esac

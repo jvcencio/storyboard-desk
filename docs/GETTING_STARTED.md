@@ -1,5 +1,29 @@
 # First session in Storyboard Desk
 
+## Readiness and takes
+
+**Check source files** on Readiness is optional. Use **Quick check** to spot missing or resized files. **Verify contents** reads files with saved checksums, so allow extra time on a large project. Both check the current soundtrack, scene audio takes, visual references and every shot take, including binned ones. The report links shot issues back to their takes. Older files without checksums appear separately. The report describes the revision you opened and never repairs, replaces or moves media. Generated posters, unlisted files and historical soundtracks are outside this check.
+
+Open **Readiness** for a project overview. Choose a count to filter shots. The shot title opens the brief. The starter and footage columns open the corresponding library. Durations come from saved trim points and source metadata. A clip with no measured end is listed separately until you open the clip and save a range. A starter is optional for imported footage. Approvals refer to image generation.
+
+For music projects, the coverage bars compare preferred source ranges included in the handoff with section length. They exclude unavailable selections, changed source identifiers and invalid ranges. Export still checks the actual files. In audio-first projects the scene list identifies missing or outdated locks. Open findings include saved cuts.
+
+In **Media Library**, choose a shot, a scope and a status. Search by filename, shot, scene, take number, review notes or angle. Press **Apply filters**. The destination named above the file picker is where an upload will go. The library shows up to 12 takes per page. **Pin for comparison** keeps a take while you browse other shots. Choose **Compare with pinned take** to see the pair without changing either selection. Two playable clips share a muted transport and scrubber aligned to the saved in points. Playback ends at the shorter range. **Clear comparison** removes the pair from the view.
+
+Choose **Contact sheet** for up to 36 thumbnails per page without loading the video players. Open a thumbnail to jump to that take's detailed controls. Use **Type** to limit results to clips, keyframes or sketches.
+
+Use **Preview impact** before a broad change. Review the affected shots and scenes, then return to the draft and save if you want those changes. Saving checks the submitted revision again. If you edit after previewing, preview again to refresh the result.
+
+### Read-only inspection
+
+Choose **Inspect** from **Storyboard Desk Tools.command** and select a workspace folder. Storyboard, Readiness, Episode map, Review sequence and Media Library are available without starting background workers or taking the writer lock. Refresh to see newly saved revisions. All edits are disabled and the inspector cannot make paid requests. A warning identifies unreadable projects. Their files remain in place.
+
+### Checkpoints
+
+To try the updated editor on your own material, choose **Try edits on a temporary copy of a checkpoint**. The lab verifies the ZIP and extracts it into a fresh private folder. Each launch starts again from the archive. The lab blocks provider calls and leaves the ZIP and original data folder unchanged. Allow enough free space for the extracted files. Keep any work you want by making a new checkpoint of the temporary folder after closing the lab.
+
+Close the workspace before choosing **Create a checkpoint**. Choose a new ZIP outside the data directory. Leave enough space for a full copy of the files. Use **Verify** to check the ZIP later. **Compare** verifies both ZIPs and shows changes in project settings, shot order, duration, take selection and starter approvals, followed by a list of changed files. Choose the older ZIP first. A project with unreadable JSON still appears in the file list. **Restore** requires a new folder outside an existing workspace. If restoration is interrupted, keep the original ZIP and use another new folder. Inspect the restored copy before choosing it as a working location.
+
 ## Plan a song on Mac
 
 1. Double-click **Start Christmas Song Pilot.command** in the repository to reopen your song. For a new song, enter its title, starting idea and any lyrics under **Start a song**. Use **A new story → Start song planning** for additional songs. In **Creator notes**, save an idea and choose **Use as direction** to include it as the accepted concept in future requests.

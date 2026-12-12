@@ -25,7 +25,7 @@ func mediaURL(id, rel string) string {
 func (s *ProjectStore) OpenMedia(id, rel string) (*os.File, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.check(); err != nil {
+	if err := s.checkReader(); err != nil {
 		return nil, err
 	}
 	if !(strings.HasPrefix(rel, "media/") || strings.HasPrefix(rel, "exports/")) {
@@ -153,7 +153,15 @@ func (w workspacePage) uploadForm(kind string) gosx.Node {
 func (w workspacePage) assetPreview(a ProjectDocument) gosx.Node {
 	src := mediaURL(shotText(w.project, "id"), shotText(a, "path"))
 	if shotText(a, "kind") == "clip" {
-		return el("video", attrs("src", src, "controls", "controls", "preload", "metadata", "muted", "muted", "playsinline", "playsinline"))
+		preload := "metadata"
+		if w.view == "library" && number(a, "duration_seconds") > 0 {
+			preload = "none"
+		}
+		video := attrs("src", src, "controls", "controls", "preload", preload, "muted", "muted", "playsinline", "playsinline")
+		if poster := shotText(a, "poster_path"); poster != "" {
+			video = append(video, gosx.Attr("poster", mediaURL(shotText(w.project, "id"), poster)))
+		}
+		return el("video", video)
 	}
 	return el("img", attrs("src", src, "alt", shotText(a, "original_name"), "loading", "lazy"))
 }
@@ -219,37 +227,25 @@ func (w workspacePage) cardArt(s ProjectDocument, projectID, href, title string)
 	}
 	return el("a", attrs("href", href, "class", "card-art"), el("img", attrs("src", mediaURL(projectID, path), "alt", title, "loading", "lazy")))
 }
-func (w workspacePage) mediaLibrary() gosx.Node {
-	panels := []any{cls("div", "paper", el("h2", txt("Import images & footage")), el("p", txt("Choose the destination shot, then copy an image or clip into the project. Originals stay in place; new takes arrive unselected.")))}
-	selector := []any{attrs("method", "get", "action", "/"), hidden("project", shotText(w.project, "id")), hidden("view", "library"), w.shotSelector("shot", shotText(w.shot, "id")), w.selectField("", "Prompt destination", "provider", w.promptProvider, []string{"grok", "flow", "gemini", "other"}), button("Choose shot")}
-	panels = append(panels, el("form", selector...), cls("div", "paper", el("h3", txt("Import to "+shotText(w.shot, "title"))), w.uploadForm("")))
-	cards := []any{}
-	for _, s := range w.shots {
-		for _, a := range list(s, "assets") {
-			c := w
-			c.shot = s
-			cards = append(cards, c.takeCard(a))
-		}
-	}
-	panels = append(panels, w.prompts(), w.localDrawing(), w.localJobs(), cls("div", "media-grid", fragment(cards...)))
-	undo := w.controls("/undo-placement")
-	undo = append(undo, button("Undo last footage placement"))
-	panels = append(panels, el("form", undo...))
-	return el("section", panels...)
-}
 func (w workspacePage) shotSelector(name, selected string) gosx.Node {
 	options := []any{attrs("name", name)}
+	found := false
 	for _, s := range w.shots {
 		a := []any{attrs("value", shotText(s, "id"))}
 		if shotText(s, "id") == selected {
 			a = append(a, attrs("selected", "selected"))
+			found = true
 		}
 		options = append(options, el("option", append(a, txt(shotText(s, "title")))...))
+	}
+	if !found && selected != "" {
+		options = append(options, el("option", attrs("value", selected, "selected", "selected"), txt("Unavailable shot")))
 	}
 	return el("label", txt("Shot"), el("select", options...))
 }
 func (w workspacePage) takeCard(a ProjectDocument) gosx.Node {
 	w = w.scoped("asset", shotText(a, "id")).scoped("shot", shotText(w.shot, "id"))
+	w = w.scoped("source_asset", shotText(a, "id")).scoped("source_shot", shotText(w.shot, "id"))
 	kind, aid := shotText(a, "kind"), shotText(a, "id")
 	binned := shotText(a, "binned_at") != ""
 	label := fmt.Sprintf("%s · take %g · %s", kind, number(a, "take"), shotText(w.shot, "title"))
@@ -259,7 +255,17 @@ func (w workspacePage) takeCard(a ProjectDocument) gosx.Node {
 	if shotText(w.shot, "selected_"+kind) == aid {
 		label += " · selected"
 	}
-	children := []any{attrs("data-asset", aid), el("h3", txt(label)), w.assetPreview(a), cls("p", "fine", txt(shotText(a, "original_name"))), cls("p", "fine", txt(shotText(a, "probe_error")))}
+	children := []any{attrs("data-asset", aid, "id", "take-"+(libraryTake{w.shot, a}).key()), el("h3", txt(label)), w.assetPreview(a), cls("p", "fine", txt(shotText(a, "original_name"))), cls("p", "fine", txt(shotText(a, "probe_error")))}
+	children = append(children, w.compareTakeLink(a))
+	if w.inspection() {
+		if kind == "keyframe" && shotText(w.shot, "selected_keyframe") == aid && imageApproved(w.project, w.shot) {
+			children = append(children, cls("p", "status", txt("Approved starting image")))
+		}
+		if review := object(a, "editorial_review"); review != nil {
+			children = append(children, el("p", txt(shotText(review, "status")+" · "+shotText(review, "note"))))
+		}
+		return cls("article", "paper take-card", children...)
+	}
 	if !binned {
 		selects := w.controls("/select")
 		selects = append(selects, hidden("asset", aid), hidden("kind", kind), button("Select this take"))
@@ -287,13 +293,13 @@ func (w workspacePage) takeCard(a ProjectDocument) gosx.Node {
 		trim = append(trim, hidden("asset", aid), hidden("measured", fmt.Sprint(number(a, "duration_seconds"))), w.field("/clip-range", "Source in (seconds)", "start", fmt.Sprint(number(a, "in_seconds")), "number"), w.field("/clip-range", "Source out (seconds)", "end", end, "number"), button("Save source range"))
 		children = append(children, el("form", trim...))
 		place := w.controls("/place")
-		place = append(place, hidden("asset", aid), hidden("measured", fmt.Sprint(number(a, "duration_seconds"))), w.shotSelector("target", shotText(w.shot, "id")), w.field("/place", "Source in", "start", fmt.Sprint(number(a, "in_seconds")), "number"), w.field("/place", "Source out", "end", end, "number"), button("Place footage in shot"))
-		children = append(children, el("details", el("summary", txt("Use this source elsewhere")), el("form", place...)))
+		place = append(place, hidden("asset", aid), hidden("measured", fmt.Sprint(number(a, "duration_seconds"))), w.shotSelector("target", w.form("/place").value("target", shotText(w.shot, "id"))), w.field("/place", "Source in", "start", fmt.Sprint(number(a, "in_seconds")), "number"), w.field("/place", "Source out", "end", end, "number"), button("Place footage in shot"))
+		children = append(children, w.takeDetails("/place", "Use this source elsewhere", el("form", place...)))
 		if object(a, "source_ref") == nil {
 			review := object(a, "editorial_review")
 			f := w.controls("/review-clip")
 			f = append(f, hidden("asset", aid), w.selectField("/review-clip", "Review status", "status", shotText(review, "status"), []string{"pending", "candidate", "avoid"}), w.field("/review-clip", "Setup / angle", "setup", shotText(review, "setup"), "text"), w.field("/review-clip", "Story phase", "phase", shotText(review, "phase"), "text"), w.field("/review-clip", "Review notes", "note", shotText(review, "note"), "textarea"), button("Save review"))
-			children = append(children, el("details", el("summary", txt("Editorial review")), el("form", f...)))
+			children = append(children, w.takeDetails("/review-clip", "Editorial review", el("form", f...)))
 		}
 	}
 	bin := w.controls("/bin")
@@ -303,6 +309,6 @@ func (w workspacePage) takeCard(a ProjectDocument) gosx.Node {
 	} else {
 		bin = append(bin, w.field("/bin", "Reason · optional", "reason", "", "text"), button("Move take to bin"))
 	}
-	children = append(children, el("details", el("summary", txt("Take bin")), el("form", bin...)))
+	children = append(children, w.takeDetails("/bin", "Take bin", el("form", bin...)))
 	return cls("article", "paper take-card", children...)
 }

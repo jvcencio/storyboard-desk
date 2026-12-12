@@ -57,6 +57,9 @@ func checkService(raw string) error {
 }
 
 func run() error {
+	lab := flag.Bool("lab", false, "open a fresh temporary example workspace with provider calls disabled")
+	inspect := flag.Bool("inspect", false, "browse an explicit -data-dir without locks, workers or edits")
+	labCheckpoint := flag.String("lab-checkpoint", "", "try edits in a temporary copy of a verified checkpoint")
 	raw := flag.String("url", "http://127.0.0.1:4492/", "Go workspace URL for -check")
 	check := flag.Bool("check", false, "check the running Go workspace without opening a window")
 	board := flag.Bool("board-preview", false, "write a read-only GoSX storyboard preview")
@@ -75,7 +78,61 @@ func run() error {
 	shareProject := flag.String("share-project", "", "host an invite-only browser room for an existing project ID")
 	shareOrigin := flag.String("share-origin", "", "room HTTPS origin when using a loopback reverse proxy")
 	verifyRelease := flag.String("verify-release", "", "verify every dependency in an exported release ZIP")
+	createBackup := flag.String("checkpoint", "", "save a verified offline ZIP of the explicitly chosen -data-dir")
+	verifyBackup := flag.String("verify-checkpoint", "", "check all files in a checkpoint ZIP")
+	restoreBackup := flag.String("restore-checkpoint", "", "verify and extract to a new -data-dir")
+	compareBackup := flag.String("compare-checkpoints", "", "compare two verified checkpoint ZIPs")
 	flag.Parse()
+	explicit := map[string]bool{}
+	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	if *inspect {
+		for name := range explicit {
+			if name != "inspect" && name != "data-dir" && name != "no-open" {
+				return fmt.Errorf("use -inspect with -data-dir and optionally -no-open")
+			}
+		}
+		if *dataDir == "" || flag.NArg() != 0 {
+			return fmt.Errorf("choose an existing folder with -data-dir")
+		}
+		store, err := openInspection(*dataDir)
+		if err != nil {
+			return err
+		}
+		defer store.Close()
+		return serveWorkspace(store, 0, !*noOpen, false, false, "Read-only inspection")
+	}
+	backupMode := explicit["checkpoint"] || explicit["verify-checkpoint"] || explicit["restore-checkpoint"] || explicit["compare-checkpoints"]
+	if *lab || explicit["lab-checkpoint"] || labBuild == "1" && !backupMode {
+		for name := range explicit {
+			if name != "lab" && name != "lab-checkpoint" && name != "no-open" {
+				return fmt.Errorf("choose -lab or -lab-checkpoint and optionally -no-open")
+			}
+		}
+		if flag.NArg() != 0 || explicit["lab-checkpoint"] && (*labCheckpoint == "" || explicit["lab"]) {
+			return fmt.Errorf("use -lab for a sample or -lab-checkpoint with one checkpoint ZIP")
+		}
+		return startLab(!*noOpen, *labCheckpoint)
+	}
+	if backupMode {
+		var c checkpoint
+		var err error
+		switch {
+		case *createBackup != "" && *dataDir != "" && flag.NFlag() == 2 && flag.NArg() == 0:
+			c, err = createCheckpoint(*dataDir, *createBackup)
+		case *restoreBackup != "" && *dataDir != "" && flag.NFlag() == 2 && flag.NArg() == 0:
+			c, err = checkArchive(*restoreBackup, *dataDir)
+		case *verifyBackup != "" && flag.NFlag() == 1 && flag.NArg() == 0:
+			c, err = checkArchive(*verifyBackup, "")
+		case *compareBackup != "" && flag.NFlag() == 1 && flag.NArg() == 1 && flag.Arg(0) != "":
+			return reportCheckpoints(os.Stdout, *compareBackup, flag.Arg(0))
+		default:
+			return fmt.Errorf("choose one checkpoint operation and supply -data-dir only for creation or restore")
+		}
+		if err == nil {
+			fmt.Printf("Verified checkpoint · %s · %d files\n", c.Created, len(c.Files))
+		}
+		return err
+	}
 	if *verifyRelease != "" {
 		if flag.NFlag() != 1 || flag.NArg() != 0 {
 			return fmt.Errorf("use -verify-release with the path to one SBD release ZIP")
@@ -86,8 +143,6 @@ func run() error {
 		}
 		return err
 	}
-	explicit := map[string]bool{}
-	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
 	if flag.NArg() != 0 {
 		return fmt.Errorf("unexpected argument %q", flag.Arg(0))
 	}

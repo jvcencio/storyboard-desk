@@ -1,24 +1,69 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"os"
+)
 
-func (h *workspaceHandler) workspaceProjects(id string, usage map[string][]scoutUse) ([]ProjectDocument, projectSnapshot, error) {
-	var selected projectSnapshot
-	projects, err := h.store.listProjects(func(p projectSnapshot) {
-		if usage != nil {
-			indexScoutUses(usage, p)
+// Cache only sidebar text. Editing, active project reads, and cross-project
+// scouting always use freshly validated data, never cached project contents.
+type sidebarEntry struct {
+	file    os.FileInfo
+	summary ProjectDocument
+}
+
+func (e sidebarEntry) matches(info os.FileInfo) bool {
+	return info.Mode().IsRegular() && os.SameFile(e.file, info) && e.file.Size() == info.Size() && e.file.ModTime().Equal(info.ModTime()) && e.file.Mode() == info.Mode()
+}
+
+type workspaceIndex struct {
+	id       string
+	usage    map[string][]scoutUse
+	next     map[string]sidebarEntry
+	selected projectSnapshot
+	issues   []string
+}
+
+func (b *workspaceIndex) skip(id string, err error) {
+	b.issues = append(b.issues, fmt.Sprintf("%s · %v", id, err))
+}
+
+func (b *workspaceIndex) record(p projectSnapshot, info os.FileInfo) {
+	d := p.document
+	id := shotText(d, "id")
+	b.next[id] = sidebarEntry{info, ProjectDocument{"id": d["id"], "title": d["title"], "created_at": d["created_at"]}}
+	if b.usage != nil {
+		indexScoutUses(b.usage, p)
+	}
+	if id == b.id || b.id == "" && (b.selected.document == nil || projectBefore(d, b.selected.document)) {
+		b.selected = p
+	}
+}
+
+func (s *ProjectStore) workspaceProjects(b *workspaceIndex) ([]ProjectDocument, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b.next = map[string]sidebarEntry{}
+	projects, err := s.scanProjects(b)
+	if err != nil {
+		return nil, err
+	}
+	for b.id == "" && len(projects) > 0 && shotText(projects[0], "id") != shotText(b.selected.document, "id") {
+		id := shotText(projects[0], "id")
+		selected, e := s.loadSnapshot(id)
+		if e == nil {
+			b.selected = selected
+			break
 		}
-		if id != "" {
-			if shotText(p.document, "id") == id {
-				selected = p
-			}
-			return
-		}
-		if selected.document == nil || projectBefore(p.document, selected.document) {
-			selected = p
-		}
-	})
-	return projects, selected, err
+		delete(b.next, id)
+		b.skip(id, e)
+		projects = projects[1:]
+	}
+	if err = s.checkReader(); err != nil {
+		return nil, err
+	}
+	s.sidebar = b.next
+	return projects, nil
 }
 
 func (w *workspacePage) selectShot(id string) {
@@ -63,12 +108,10 @@ func (h *workspaceHandler) loadPageFeatures(w *workspacePage) {
 	case "planning":
 		service, err := h.store.Planning()
 		if err == nil {
-			// Initializing the service may have recovered a previous session.
 			var p ProjectDocument
-			p, err = h.store.Load(id)
+			p, w.planning, err = service.preview(id)
 			if err == nil {
 				w.project = p
-				w.planning, err = readPlanning(p)
 			}
 			w.planningVerified = service.providers[w.backend.Name].verified.Load()
 			w.planningError = service.saveError(id)
@@ -86,7 +129,7 @@ func (h *workspaceHandler) loadPageFeatures(w *workspacePage) {
 		} else {
 			w.exportFiles = files
 		}
-	case "generate", "scene-audio":
+	case "generate", "scene-audio", "readiness":
 		cloud, err := h.store.Cloud()
 		if err != nil {
 			w.cloudError = err.Error()
@@ -120,7 +163,7 @@ func (h *workspaceHandler) loadPageFeatures(w *workspacePage) {
 			}
 		}
 	case "library":
-		d, err := h.store.Drawing()
+		d, err := h.store.Drawing(id)
 		if err != nil {
 			w.drawError = err.Error()
 		} else {

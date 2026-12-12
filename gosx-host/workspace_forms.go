@@ -178,7 +178,13 @@ func (f FormView) selectField(label, name, value string, options []string) gosx.
 
 // Existing feature views share the same form contract while they migrate to
 // explicit component props one feature at a time.
-func (w workspacePage) controls(endpoint string) []any { return w.form(endpoint).controls() }
+func (w workspacePage) controls(endpoint string) []any {
+	fields := w.form(endpoint).controls()
+	if w.view == "library" && libraryAction(endpoint) {
+		fields = append(fields, hidden("library_query", w.library.params().Encode()), hidden("browse_shot", w.library.origin), hidden("browse_provider", w.promptProvider))
+	}
+	return fields
+}
 func (w workspacePage) formAttrs(endpoint string) gosx.AttrList {
 	return w.form(endpoint).attributes()
 }

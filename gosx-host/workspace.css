@@ -79,3 +79,85 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 [data-record-clock] {font-variant-numeric:tabular-nums}
 [data-record-result] audio,[data-performance] audio {display:block;margin:10px 0}
 [data-audition-cue] {max-width:9rem}
+
+.library-tools form {display:flex;align-items:end;gap:12px;flex-wrap:wrap;max-width:none}
+.library-tools form>label {flex:1 1 120px;min-width:0;margin:0}
+.library-tools form>label:first-of-type,.library-tools form>label:has(input) {flex:2 1 180px}
+.library-tools :is(input,select,button) {height:42px}
+.library-import {margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
+.library-import form {max-width:740px}
+.library-import .fine {margin:6px 0 0}
+.library-count {display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:16px 0;font-variant-numeric:tabular-nums}
+.library-count strong,.library-count h2 {margin:0 auto 0 0}
+#takes .take-card,.library-import,.library-count {overflow-wrap:anywhere}
+#takes .media-grid {margin-bottom:20px}
+#takes .take-card>a.button {font-size:12px}
+.pair-controls {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.pair-controls input {flex:1 1 150px;padding:0;accent-color:var(--accent)}
+.pair-controls output {font-variant-numeric:tabular-nums;font-size:13px}
+.pair-controls [aria-pressed=true] {color:white;background:var(--ink)}
+.contact-sheet {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:14px;margin-bottom:22px}
+.sheet-take {display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere;border:1px solid var(--line);background:var(--white);border-radius:7px}
+.open-take {display:flex;flex-direction:column;text-decoration:none;flex:1}
+.open-take:hover strong {text-decoration:underline}
+.open-take img,.thumb-empty {display:grid;place-items:center;width:100%;aspect-ratio:16/9;object-fit:contain;background:var(--sidebar);color:var(--white);border-radius:6px 6px 0 0}
+.open-take strong,.open-take .fine,.sheet-tags {margin:0 12px}
+.open-take strong {margin-top:10px;font-size:13px}
+.sheet-tags {font-size:12px;color:#46633d;font-weight:600}
+.sheet-take .button {margin:10px;font-size:12px;padding:7px}
+.take-card:target {outline:3px solid var(--accent);outline-offset:3px;scroll-margin-top:12px}
+@media(max-width:600px){.contact-sheet{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}}
+@media(max-width:760px){.pair-controls input{order:3;flex-basis:100%}}
+.readiness {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.file-checks {border-block:1px solid var(--line);padding:13px 0;margin-top:18px;scroll-margin-top:12px}
+.file-checks summary {font-weight:600;cursor:pointer}
+.file-actions,.file-problem {display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.file-problem {border-top:1px solid var(--line);justify-content:space-between;padding:10px 0}
+.file-problem strong {color:#944322;font-size:14px}
+.project-bar {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:8px 0}
+.project-bar form {margin:0}
+.tabs {flex-wrap:wrap;gap:0 21px;padding-block:5px}
+.tabs .tab {padding:8px 0}
+#readiness,#takes {scroll-margin-top:12px}
+@media(max-width:760px){
+ .tabs {flex-wrap:nowrap}
+ .library-tools .library-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .library-tools .library-filters>label:first-of-type,.library-tools .library-filters>label:has(input) {grid-column:1/-1}
+}
+.impact {padding:16px 22px;border-left:4px solid var(--accent);background:#edf0e3;overflow-wrap:anywhere;margin-bottom:18px}
+.impact h3 {margin:16px 0 4px}
+.lab-notice {display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:#4e4025;background:#f5eacb;padding:8px 14px;margin-top:12px;border-left:3px solid #987131}
+.impact p {margin:5px 0}
+.preview-impact {margin:5px 0 5px 8px}
+@media(max-width:760px){.preview-impact{margin-inline:0}}
+.readiness-head,.readiness-review {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.readiness-head h2 {margin:0}
+.readiness-review {justify-content:flex-start;gap:8px 28px;margin-top:12px}
+.readiness-counts {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--white);border:1px solid var(--line);border-radius:7px;overflow:hidden;margin:16px 0 10px}
+.readiness-count {display:flex;flex-direction:column;justify-content:space-between;padding:14px 16px;line-height:1.3;font-size:13px;text-decoration:none;border-bottom:3px solid transparent}
+.readiness-count:focus-visible {outline-offset:-4px}
+.readiness-count:hover {background:#ebeee5}
+.readiness-count[aria-current] {color:white;background:var(--sidebar);border-color:#a6b46f}
+.readiness-count strong {font:32px Georgia,serif;margin-top:10px}
+.readiness-shot,.coverage-line {display:grid;grid-template-columns:minmax(0,2fr) 1fr 1.15fr 80px;gap:12px;align-items:center;border-top:1px solid var(--line);padding:13px 0}
+.readiness-legend {margin-top:20px;font-size:12px;color:#526053;border-top:none}
+.ready-link {font-size:13px;text-underline-offset:4px;text-decoration-color:#8f9e82}
+.ready-link:hover {color:var(--accent)}
+.needs-work {color:var(--danger);text-decoration-color:#b87c70}
+.coverage-line {grid-template-columns:1fr 2fr 125px 140px;font-size:13px;margin-top:12px}
+.coverage-line progress {width:100%;height:12px;accent-color:var(--accent)}
+@media(max-width:1120px){.readiness-counts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){
+ .readiness-counts {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .readiness-count {padding:12px}
+ .readiness-count strong {font-size:26px}
+ .readiness-shot,.coverage-line {grid-template-columns:1fr 1fr}
+ .readiness-shot>:first-child {font-weight:600;grid-column:1/-1}
+ .readiness-shot>span:last-child::before {content:"Target "}
+ .readiness-legend {display:none}
+ .readiness .readiness-head {margin-bottom:12px}
+}
+@media(max-width:760px){
+ .library-tools form>label,.library-tools form>label:first-of-type,.library-tools form>label:has(input) {flex-basis:100%}
+ .library-tools button {width:100%}
+}

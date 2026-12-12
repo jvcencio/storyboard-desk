@@ -23,8 +23,13 @@ func serveWorkspace(store *ProjectStore, port int, open, native, planning bool, 
 	if _, err := editorManifest(); err != nil {
 		return err
 	}
-	if _, err := store.State(); err != nil {
-		return err
+	// Each page validates its active project. One unreadable sibling must
+	// not prevent the workspace from starting.
+	store.mu.Lock()
+	storeErr := store.checkReader()
+	store.mu.Unlock()
+	if storeErr != nil {
+		return storeErr
 	}
 	token := make([]byte, 32)
 	if _, err := rand.Read(token); err != nil {

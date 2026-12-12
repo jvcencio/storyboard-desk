@@ -53,6 +53,10 @@ func decodeProjectEdit(values map[string]string) (ProjectEditCommand, map[string
 }
 
 func (command ProjectEditCommand) apply(store *ProjectStore) (ProjectDocument, error) {
+	return store.UpdateProject(command.ProjectID, command.Revision, command.patch())
+}
+
+func (command ProjectEditCommand) patch() ProjectDocument {
 	patch := ProjectDocument{"music_video": rawValue(command.MusicVideo)}
 	for name, value := range command.Text {
 		patch[name] = rawValue(value)
@@ -63,7 +67,7 @@ func (command ProjectEditCommand) apply(store *ProjectStore) (ProjectDocument, e
 	if command.RuntimeLimit != nil {
 		patch["runtime_limit_seconds"] = rawValue(*command.RuntimeLimit)
 	}
-	return store.UpdateProject(command.ProjectID, command.Revision, patch)
+	return patch
 }
 
 func (h *workspaceHandler) saveProjectAction(ctx *action.Context) error {

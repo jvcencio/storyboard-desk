@@ -23,6 +23,11 @@ func (h *workspaceHandler) planningCommand(r *http.Request, id string, rev int) 
 	if !ok {
 		return fmt.Errorf("choose Claude or OpenAI for this request")
 	}
+	if r.URL.Path != "/planning-check" {
+		if err = p.recoverProject(id); err != nil {
+			return err
+		}
+	}
 	switch r.URL.Path {
 	case "/planning-check":
 		if _, err = h.store.Load(id); err != nil {

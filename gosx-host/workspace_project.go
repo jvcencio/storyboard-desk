@@ -34,6 +34,6 @@ func ProjectEditor(props ProjectEditorProps) gosx.Node {
 		}
 		children = append(children, form.field(field[1], field[0], props.Values[field[0]], kind))
 	}
-	children = append(children, form.selectField("Format", "aspect", props.Values["aspect"], []string{"9:16", "16:9", "1:1"}), form.field("Episode budget in seconds", "runtime_limit_seconds", props.Values["runtime_limit_seconds"], "number"), form.field("Music video", "music_video", props.Values["music_video"], "checkbox"), button("Save project"))
+	children = append(children, form.selectField("Format", "aspect", props.Values["aspect"], []string{"9:16", "16:9", "1:1"}), form.field("Episode budget in seconds", "runtime_limit_seconds", props.Values["runtime_limit_seconds"], "number"), form.field("Music video", "music_video", props.Values["music_video"], "checkbox"), button("Save project"), previewButton("/project"))
 	return cls("section", "paper", el("form", children...))
 }

@@ -9,7 +9,7 @@ import (
 )
 
 func (h *workspaceHandler) drawingCommand(path, id, sid string, rev int, values url.Values) error {
-	service, err := h.store.Drawing()
+	service, err := h.store.Drawing(id)
 	if err != nil {
 		return err
 	}

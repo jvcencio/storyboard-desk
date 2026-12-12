@@ -13,6 +13,9 @@ type ShotEditorProps struct {
 }
 
 func (w workspacePage) shotForm() gosx.Node {
+	if w.inspection() {
+		return w.inspectShot()
+	}
 	if w.shot == nil {
 		return el("div")
 	}
@@ -62,6 +65,9 @@ func ShotEditor(props ShotEditorProps) gosx.Node {
 		}
 	}
 	children = append(children, button("Save shot brief"))
+	if props.Base == "" {
+		children = append(children, previewButton("/save"))
+	}
 	insert := props.Insert.controls()
 	insert = append(insert, el("button", attrs("name", "position", "value", "before"), txt("＋ Insert before")), el("button", attrs("name", "position", "value", "after"), txt("＋ Insert after")))
 	return cls("aside", "paper shot-editor", attrs("id", "shot-editor"), el("form", children...), el("form", insert...))

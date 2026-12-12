@@ -281,7 +281,11 @@ func stripDerivedShots(shots []ProjectDocument) {
 }
 
 func (s *ProjectStore) UpdateProject(id string, revision int, patch ProjectDocument) (ProjectDocument, error) {
-	return s.mutate(id, revision, func(p ProjectDocument) error {
+	return s.mutate(id, revision, editProject(patch))
+}
+
+func editProject(patch ProjectDocument) func(ProjectDocument) error {
+	return func(p ProjectDocument) error {
 		for name, value := range patch {
 			if !containsField(projectTextFields, name) && name != "aspect" && name != "music_video" && name != "audio_first" && name != "runtime_limit_seconds" && name != "references" {
 				return fmt.Errorf("unsupported project field %q", name)
@@ -300,7 +304,7 @@ func (s *ProjectStore) UpdateProject(id string, revision int, patch ProjectDocum
 		stripDerivedShots(shots)
 		p["shots"] = rawValue(shots)
 		return nil
-	})
+	}
 }
 
 func (s *ProjectStore) UpdateShot(id, shotID string, revision int, patch ProjectDocument) (ProjectDocument, error) {

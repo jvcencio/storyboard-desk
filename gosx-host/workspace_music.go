@@ -77,10 +77,20 @@ func (h *workspaceHandler) musicCommand(path, id string, rev int, values url.Val
 	}
 	return nil, "", fmt.Errorf("unknown music operation")
 }
-func (w workspacePage) sectionSelector(name string) gosx.Node {
-	options := []any{attrs("name", name)}
+func (w workspacePage) sectionSelector(endpoint string) gosx.Node {
+	options := []any{attrs("name", "section")}
+	selected := w.form(endpoint).value("section", "")
+	found := false
 	for _, s := range list(w.project, "music_sections") {
-		options = append(options, el("option", attrs("value", shotText(s, "id")), txt(shotText(s, "label"))))
+		a := attrs("value", shotText(s, "id"))
+		if selected != "" && selected == shotText(s, "id") {
+			a = append(a, gosx.Attr("selected", "selected"))
+			found = true
+		}
+		options = append(options, el("option", a, txt(shotText(s, "label"))))
+	}
+	if selected != "" && !found {
+		options = append(options, el("option", attrs("value", selected, "selected", "selected"), txt("Unavailable section")))
 	}
 	return el("label", txt("Song section"), el("select", options...))
 }
@@ -127,7 +137,7 @@ func (w workspacePage) sections() gosx.Node {
 func (w workspacePage) sectionCard(s ProjectDocument) gosx.Node {
 	w = w.scoped("section", shotText(s, "id"))
 	sid := shotText(s, "id")
-	content := []any{el("h2", txt(shotText(s, "label"))), el("p", txt(fmt.Sprintf("%.3f–%.3fs · %s", number(s, "start_seconds"), number(s, "end_seconds"), shotText(s, "kind"))))}
+	content := []any{attrs("id", "section-"+sid), el("h2", txt(shotText(s, "label"))), el("p", txt(fmt.Sprintf("%.3f–%.3fs · %s", number(s, "start_seconds"), number(s, "end_seconds"), shotText(s, "kind"))))}
 	edit := w.controls("/section-save")
 	edit = append(edit, hidden("section", sid), w.field("/section-save", "Label", "label", shotText(s, "label"), "text"), w.selectField("/section-save", "Tag", "kind", shotText(s, "kind"), musicKinds), w.field("/section-save", "Song start", "start_seconds", fmt.Sprint(number(s, "start_seconds")), "number"), w.field("/section-save", "Song end", "end_seconds", fmt.Sprint(number(s, "end_seconds")), "number"), w.field("/section-save", "Story scene for reservations", "story_scene", shotText(s, "story_scene"), "text"), w.field("/section-save", "Section note", "note", shotText(s, "note"), "textarea"), button("Save section"))
 	content = append(content, el("details", el("summary", txt("Section timing & notes")), el("form", edit...)))
@@ -182,8 +192,8 @@ func (w workspacePage) sectionCard(s ProjectDocument) gosx.Node {
 func hasFalse(p ProjectDocument, k string) bool { _, ok := p[k]; return ok && !boolean(p, k) }
 func (w workspacePage) collectForm(a ProjectDocument) gosx.Node {
 	f := w.controls("/coverage-add")
-	f = append(f, hidden("source_shot", shotText(w.shot, "id")), hidden("source_asset", shotText(a, "id")), hidden("duration_seconds", fmt.Sprint(number(a, "duration_seconds"))), w.sectionSelector("section"), w.field("/coverage-add", "Preferred source in", "in_seconds", fmt.Sprint(number(a, "in_seconds")), "number"), w.field("/coverage-add", "Preferred source out", "out_seconds", fmt.Sprint(rangeEnd(a)), "number"), button("Collect in coverage bin"))
+	f = append(f, hidden("source_shot", shotText(w.shot, "id")), hidden("source_asset", shotText(a, "id")), hidden("duration_seconds", fmt.Sprint(number(a, "duration_seconds"))), w.sectionSelector("/coverage-add"), w.field("/coverage-add", "Preferred source in", "in_seconds", fmt.Sprint(number(a, "in_seconds")), "number"), w.field("/coverage-add", "Preferred source out", "out_seconds", fmt.Sprint(rangeEnd(a)), "number"), button("Collect in coverage bin"))
 	assembly := w.controls("/section-edit")
-	assembly = append(assembly, hidden("operation", "add"), hidden("source_shot", shotText(w.shot, "id")), hidden("source_asset", shotText(a, "id")), hidden("duration_seconds", fmt.Sprint(number(a, "duration_seconds"))), hidden("position", "end"), w.sectionSelector("section"), w.field("/section-edit", "Source in", "in_seconds", fmt.Sprint(number(a, "in_seconds")), "number"), w.field("/section-edit", "Source out", "out_seconds", fmt.Sprint(rangeEnd(a)), "number"), button("Append to rough assembly"))
-	return el("details", el("summary", txt("Collect for a song section")), el("form", f...), el("form", assembly...))
+	assembly = append(assembly, hidden("operation", "add"), hidden("source_shot", shotText(w.shot, "id")), hidden("source_asset", shotText(a, "id")), hidden("duration_seconds", fmt.Sprint(number(a, "duration_seconds"))), hidden("position", "end"), w.sectionSelector("/section-edit"), w.field("/section-edit", "Source in", "in_seconds", fmt.Sprint(number(a, "in_seconds")), "number"), w.field("/section-edit", "Source out", "out_seconds", fmt.Sprint(rangeEnd(a)), "number"), button("Append to rough assembly"))
+	return w.takeDetails("/coverage-add", "Collect for a song section", el("form", f...), el("form", assembly...))
 }

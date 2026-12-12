@@ -42,7 +42,7 @@ jobs:
         run: go test -race ./...
       - if: runner.os == 'Linux'
         working-directory: gosx-host
-        run: go test -tags browser -run '^TestWorkspaceGoClient' -timeout 3m -json . > ../build/verification/go-browser-tests.jsonl
+        run: go test -tags browser -run '^Test(WorkspaceGoClient|WorkspaceScoutingBeforeProject|WorkspaceSceneAudioBeforePicture|SceneRecord)' -timeout 4m -json . > ../build/verification/go-browser-tests.jsonl
         env:
           STORYBOARD_REQUIRE_BROWSER: '1'
           STORYBOARD_REQUIRE_FFMPEG: '1'
@@ -55,4 +55,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: verification-${{ runner.os }}
-          path: build/verification/*.jsonl
+          path: |
+            build/verification/*.jsonl
+            build/verification/lab/*.png

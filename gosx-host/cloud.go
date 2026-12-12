@@ -31,6 +31,7 @@ type CloudService struct {
 	falConnected      bool
 	catalog           ProjectDocument
 	jobs              map[string]ProjectDocument
+	pendingRecovery   map[string]bool
 	loaded, connected bool
 	message           string
 }
@@ -64,6 +65,9 @@ func newCloudService(s *ProjectStore, provider generationProvider) (*CloudServic
 	}
 	return &CloudService{store: s, voices: voices, provider: provider, fal: newFalProvider(), falEntry: falEntry(), catalog: saved, jobs: map[string]ProjectDocument{}, message: "OpenRouter connection has not been checked."}, nil
 }
+
+// Read recovery states without committing anything. Browsing one project must
+// not change another project's receipts or authorize any provider request.
 func (c *CloudService) load() error {
 	if c.loaded {
 		return nil
@@ -72,6 +76,8 @@ func (c *CloudService) load() error {
 	if err != nil {
 		return err
 	}
+	recovery := map[string]bool{}
+	saved := map[string]ProjectDocument{}
 	for _, j := range jobs {
 		id := shotText(j, "id")
 		var reserved float64
@@ -93,23 +99,43 @@ func (c *CloudService) load() error {
 			// approvals and the prices it was checked against are stale now.
 			j["status"], j["ended_at"] = rawValue("cancelled"), rawValue(stamp())
 			j["message"] = rawValue("The app stopped before this request was sent. Nothing was sent or charged. Prepare the request again.")
-			if err = c.save(j); err != nil {
-				return err
-			}
+			recovery[id] = true
 		}
 		if shotText(j, "status") == "submitting" && shotText(j, "remote_id") == "" && shotText(j, "result_file") == "" {
 			j["status"], j["message"] = rawValue("unknown"), rawValue("Interrupted during submission. Reconcile provider activity before creating another request.")
-			if err = c.save(j); err != nil {
-				return err
-			}
+			recovery[id] = true
 		}
-		c.jobs[id] = j
+		if _, duplicate := saved[id]; duplicate {
+			return fmt.Errorf("duplicate generation receipt; check saved jobs before generating")
+		}
+		saved[id] = j
 	}
+	c.jobs = saved
+	c.pendingRecovery = recovery
 	c.loaded = true
 	return nil
 }
+
+// The service mutex guards both job state and recovery acknowledgements.
+func (c *CloudService) recoverProject(project string) error {
+	for id := range c.pendingRecovery {
+		j := c.jobs[id]
+		if shotText(j, "project_id") == project {
+			if err := c.save(j); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (c *CloudService) save(j ProjectDocument) error {
-	return c.store.writeAuxJSON("", "cloud/jobs/"+shotText(j, "id")+".json", j)
+	id := shotText(j, "id")
+	if err := c.store.writeAuxJSON("", "cloud/jobs/"+id+".json", j); err != nil {
+		return err
+	}
+	delete(c.pendingRecovery, id)
+	return nil
 }
 
 // update saves the patched job, then changes the job in memory. A failed save
@@ -264,6 +290,9 @@ func (c *CloudService) Allowance(id string, value float64) error {
 	}
 	if value < 0 || value > 1000 || exceedsAllowance(c.spent(id), value) {
 		return fmt.Errorf("allowance must be between existing charges/reservations and $1,000")
+	}
+	if err := c.recoverProject(id); err != nil {
+		return err
 	}
 	return c.store.writeAuxJSON(id, "cloud/config.json", ProjectDocument{"allowance_usd": rawValue(value), "at": rawValue(stamp())})
 }
@@ -634,6 +663,9 @@ func (c *CloudService) Submit(qid string, confirmed bool) (ProjectDocument, erro
 	}
 	q["refs"] = rawValue(refs)
 	q["status"], q["message"], q["actual_cost_usd"] = rawValue("queued"), rawValue("Confirmed request queued for one provider submission."), rawValue(nil)
+	if err = c.recoverProject(id); err != nil {
+		return nil, err
+	}
 	if err = c.save(q); err != nil {
 		return nil, err
 	}

@@ -37,9 +37,13 @@ type workspacePage struct {
 	drawJobs, voiceQuotes                               []ProjectDocument
 	quoteID                                             string
 	projects                                            []ProjectDocument
+	projectIssues                                       []string
 	project, shot                                       ProjectDocument
 	csrf, view, scene, message                          string
 	promptProvider                                      string
+	library                                             libraryQuery
+	readinessFilter                                     string
+	files                                               *fileReport
 	submission                                          action.View
 	nativeSave                                          bool
 	shared                                              bool
@@ -137,6 +141,14 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspaceHeaders(rw, "'self'")
+	if h.store != nil && h.store.inspect && !inspectionRequest(r) {
+		http.Error(rw, "Read-only inspection", http.StatusForbidden)
+		return
+	}
+	if h.store != nil && h.store.lab && r.Method == http.MethodPost && !labAction(r.URL.Path) {
+		http.Error(rw, "Provider requests and local drawing are disabled in the lab. Return to the example project to keep working.", http.StatusForbidden)
+		return
+	}
 	if r.Method == "GET" && r.URL.Path == "/planning-events" {
 		h.planningEvents(rw, r)
 		return
@@ -228,6 +240,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 	if subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")), []byte(h.csrf)) != 1 {
 		http.Error(rw, "Invalid token", 403)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/preview/") {
+		h.previewChanges(rw, r)
 		return
 	}
 	if handler := h.coreAction(r.URL.Path); handler != nil {
@@ -427,6 +443,9 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		q.Set("project", id)
 		q.Set("shot", sid)
 		q.Set("view", view)
+		if view == "library" && values.Get("library_query") != "" {
+			q = libraryReturnQuery(id, values)
+		}
 		if view == "scene-audio" {
 			q.Set("quote", values.Get("comparison_quote"))
 		}
@@ -454,6 +473,9 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	target := "/"
 	if values.Has("view") {
 		target = pageURL(id, view, sid, values.Get("scene_filter"))
+	}
+	if view == "library" && values.Get("library_query") != "" {
+		target = "/?" + libraryReturnQuery(id, values).Encode() + "#takes"
 	}
 	if view == "scene-audio" && preparedJobID.MatchString(values.Get("comparison_quote")) {
 		target += "&quote=" + url.QueryEscape(values.Get("comparison_quote")) + "#scene-voice"
@@ -494,19 +516,27 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	if query.Get("view") == "scouting" {
 		scoutUsage = map[string][]scoutUse{}
 	}
-	projects, project, err := h.workspaceProjects(id, scoutUsage)
+	index := workspaceIndex{id: id, usage: scoutUsage}
+	projects, err := h.store.workspaceProjects(&index)
+	project := index.selected
 	if err != nil {
 		http.Error(rw, err.Error(), 500)
 		return
 	}
-	if project.document == nil && id != "" && len(projects) > 0 {
-		http.Error(rw, "Project not found", 404)
+	if project.document == nil && id != "" {
+		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+		rw.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(rw, gosx.RenderHTML(el("main", el("h1", txt("Project unavailable")), el("p", txt("The project could not be opened. Its files have been left in place.")), link("Open other projects", "/", "button"))))
 		return
 	}
 	w := workspacePage{store: h.store, nativeSave: h.saveFile != nil, quoteID: query.Get("quote"),
-		projects: projects, project: project.document, shots: project.shots, csrf: h.csrf,
+		projects: projects, projectIssues: index.issues, project: project.document, shots: project.shots, csrf: h.csrf,
 		view: query.Get("view"), scene: query.Get("scene"), message: submission.Message(), submission: submission}
 	w.scoutSearch = query.Get("q")
+	w.readinessFilter = query.Get("show")
+	if w.view == "library" {
+		w.library = readLibraryQuery(query)
+	}
 	w.scoutUsage = scoutUsage
 	if w.view == "scouting" {
 		w.scouts, err = h.store.scoutRows()
@@ -526,7 +556,19 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 		w.view = "board"
 	}
 	w.selectShot(query.Get("shot"))
-	h.loadPageFeatures(&w)
+	if w.view == "readiness" && w.project != nil && r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Site") != "cross-site" {
+		if mode := query.Get("check"); mode == "files" || mode == "hashes" {
+			w.files = w.checkFiles(r.Context(), mode == "hashes")
+			if r.Context().Err() != nil {
+				return
+			}
+		}
+	}
+	if w.inspection() {
+		w.loadInspection()
+	} else {
+		h.loadPageFeatures(&w)
+	}
 	rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 	rw.WriteHeader(status)
 	fmt.Fprint(rw, gosx.RenderHTML(editorDocument(runtime, w, r, status)))
@@ -545,16 +587,41 @@ func (w workspacePage) render() gosx.Node {
 		}
 		nav = append(nav, link(shotText(p, "title"), pageURL(shotText(p, "id"), view, "", ""), class))
 	}
-	sidebar := cls("aside", "sidebar", link("▤  STORYBOARD DESK", "/", "brand"), cls("p", "eyebrow", txt("YOUR PROJECTS")), el("nav", attrs("aria-label", "Projects"), fragment(nav...)), link("＋ New project", "#new-project", "button secondary"), link("Scouting library", w.href("scouting", shotText(w.shot, "id")), "project-link"), cls("p", "local-status", txt("● Saved on your computer")))
+	side := []any{link("▤  STORYBOARD DESK", "/", "brand"), cls("p", "eyebrow", txt("YOUR PROJECTS")), el("nav", attrs("aria-label", "Projects"), fragment(nav...))}
 	saveStatus := "Saved locally"
+	if w.inspection() {
+		saveStatus = "Read only"
+		side = append(side, cls("p", "local-status", txt("Read-only inspection")))
+	} else {
+		side = append(side, link("＋ New project", "#new-project", "button secondary"), link("Scouting library", w.href("scouting", shotText(w.shot, "id")), "project-link"), cls("p", "local-status", txt("● Saved on your computer")))
+	}
+	sidebar := cls("aside", "sidebar", side...)
 	if w.submission.Submitted() && !downloadForm(w.submission.Name) {
 		saveStatus = "Unsaved changes"
 	}
 	main := []any{cls("header", "topbar", txt("WORKBENCH / "+shotText(w.project, "title")), cls("span", "fine", attrs("id", "download-status", "role", "status")), cls("span", "status", attrs("id", "save-status"), txt(saveStatus)))}
+	if w.store != nil && w.store.lab {
+		main = append(main, cls("div", "lab-notice", el("strong", txt("Storyboard Lab")), txt("Temporary workspace · provider requests disabled")))
+	}
+	if len(w.projectIssues) > 0 {
+		issues := []any{el("summary", txt(fmt.Sprintf("Unavailable projects (%d)", len(w.projectIssues)))), el("p", txt("These items could not be opened. Check the original folder or restore a verified copy to a separate location."))}
+		for _, issue := range w.projectIssues {
+			issues = append(issues, el("p", txt(issue)))
+		}
+		main = append(main, cls("details", "error", issues...))
+	}
+	if len(w.submission.Result.Data) > 0 {
+		var impact changeImpact
+		if json.Unmarshal(w.submission.Result.Data, &impact) == nil {
+			main = append(main, impact.panel())
+		}
+	}
 	if w.message != "" {
 		main = append(main, cls("div", "error", attrs("role", "alert"), txt(w.message+". Your submitted values remain below.")))
 	}
-	if w.view == "scouting" && w.project == nil {
+	if w.inspection() && w.project == nil {
+		main = append(main, cls("section", "paper", el("h1", txt("No readable projects found"))))
+	} else if w.view == "scouting" && w.project == nil {
 		main = append(main, w.scoutShelf())
 	} else if w.project == nil {
 		main = append(main, cls("section", "paper welcome", cls("p", "eyebrow", txt("FROM AN IDEA TO A SEQUENCE")), el("h1", txt("A place for your next story.")), el("p", txt("Plan the shots, collect takes and shape the sequence."))), w.songKickoff())
@@ -567,13 +634,18 @@ func (w workspacePage) render() gosx.Node {
 		stats := fmt.Sprintf("%d shots · %.1f seconds · %s · revision %d", len(w.shots), seconds, shotText(w.project, "aspect"), documentRevision(w.project))
 		main = append(main, heading)
 		if w.view != "planning" {
-			main = append(main, cls("div", "project-bar", txt(stats)))
-			export := w.controls("/export")
-			export = append(export, button("Export review package ↓"))
-			main = append(main, el("form", export...))
+			bar := []any{el("span", txt(stats))}
+			if !w.inspection() {
+				export := append(w.controls("/export"), button("Export review package ↓"))
+				bar = append(bar, el("form", export...))
+			}
+			main = append(main, cls("div", "project-bar", bar...))
 		}
 		tabs := []any{}
-		for _, tab := range [][2]string{{"board", "Storyboard"}, {"planning", "Song planning"}, {"episode", "Episode map"}, {"scene-audio", "Scene audio"}, {"review", "Review sequence"}, {"compare", "Compare cuts"}, {"library", "Media Library"}, {"generate", "Generate"}, {"music", "Music & lyrics"}, {"sections", "Song sections"}, {"direction", "Brief & appearance"}, {"references", "References"}, {"handoff", "Plans & handoffs"}, {"exports", "Exports"}} {
+		for _, tab := range [][2]string{{"board", "Storyboard"}, {"readiness", "Readiness"}, {"planning", "Song planning"}, {"episode", "Episode map"}, {"scene-audio", "Scene audio"}, {"review", "Review sequence"}, {"compare", "Compare cuts"}, {"library", "Media Library"}, {"generate", "Generate"}, {"music", "Music & lyrics"}, {"sections", "Song sections"}, {"direction", "Brief & appearance"}, {"references", "References"}, {"handoff", "Plans & handoffs"}, {"exports", "Exports"}} {
+			if w.inspection() && !inspectionView(tab[0]) {
+				continue
+			}
 			class := "tab"
 			if w.view == tab[0] {
 				class += " active"
@@ -582,6 +654,8 @@ func (w workspacePage) render() gosx.Node {
 		}
 		main = append(main, cls("nav", "tabs", attrs("aria-label", "Workspace views"), fragment(tabs...)))
 		switch w.view {
+		case "readiness":
+			main = append(main, w.readiness())
 		case "planning":
 			main = append(main, w.planningWorkspace())
 		case "scouting":
@@ -617,7 +691,10 @@ func (w workspacePage) render() gosx.Node {
 			main = append(main, w.board())
 		}
 	}
-	main = append(main, w.createForm(), cls("footer", "fine", txt("Local project files · "), txt("Storyboard Desk")))
+	if !w.inspection() {
+		main = append(main, w.createForm())
+	}
+	main = append(main, cls("footer", "fine", txt("Local project files · Storyboard Desk")))
 	return gosx.Fragment(sidebar, cls("main", "workspace", fragment(main...)))
 }
 
@@ -658,12 +735,12 @@ func (w workspacePage) references() gosx.Node {
 	if add.Rejected != nil {
 		addDetails = append(addDetails, attrs("open", "open"))
 	}
-	return el("section", cls("div", "paper", el("h2", txt("Appearance images")), w.uploadForm("reference")), cls("div", "reference-grid", fragment(cards...)), cls("details", "paper", addDetails...), cls("details", "paper", el("summary", txt("Advanced reference JSON")), el("form", children...)))
+	return el("section", cls("div", "paper", el("h2", txt("Appearance images")), w.referenceImpact(), w.uploadForm("reference")), cls("div", "reference-grid", fragment(cards...)), cls("details", "paper", addDetails...), cls("details", "paper", el("summary", txt("Advanced reference JSON")), el("form", children...)))
 }
 
 func (w workspacePage) handoffs() gosx.Node {
 	children := w.controls("/plan")
-	children = append(children, el("h2", txt("Refine the plan")), el("p", txt("Import revisions to existing shots. Shot identities, saved media and selected takes stay with the project.")), link("Download plan JSON ↓", "/download/plan?project="+url.QueryEscape(shotText(w.project, "id")), "button secondary"), jsonFileField("plan"), w.field("/plan", "Revised plan JSON", "plan", "", "textarea"), button("Apply reviewed plan"))
+	children = append(children, el("h2", txt("Refine the plan")), el("p", txt("Import revisions to existing shots. Shot identities, saved media and selected takes stay with the project.")), link("Download plan JSON ↓", "/download/plan?project="+url.QueryEscape(shotText(w.project, "id")), "button secondary"), jsonFileField("plan"), w.field("/plan", "Revised plan JSON", "plan", "", "textarea"), button("Apply reviewed plan"), previewButton("/plan"))
 	pack := w.controls("/claude")
 	pack = append(pack, w.selectField("/claude", "Review scope", "scope", "shot", []string{"shot", "scene", "episode"}), button("Download images & review brief ZIP"))
 	return cls("section", "paper", el("h2", txt("Manual direction review")), copyArea("claude-brief", "Current-shot review brief", w.handoffClaude), copyArea("planning-intake", "Planning intake", w.handoffIntake), el("form", pack...), el("form", children...))
@@ -718,7 +795,9 @@ func (w workspacePage) board() gosx.Node {
 		title := shotText(s, "title")
 		edit := link("Edit shot ↗", editHref, "button secondary")
 		var footer gosx.Node
-		if rejectedMove {
+		if w.inspection() {
+			footer = el("div", cardFooter, link("View shot", editHref+"#shot-editor", "button secondary"))
+		} else if rejectedMove {
 			// Only the rejected shot's controls carry its submitted revision.
 			controls := moveControls
 			card := w.scoped("shot", shotID)
@@ -740,7 +819,7 @@ func (w workspacePage) board() gosx.Node {
 	}
 	filters := []any{attrs("method", "get", "action", "/", "class", "scene-filter"), hidden("project", shotText(w.project, "id")), hidden("view", "board"), w.selectField("", "Scene / sequence", "scene", w.scene, scenes), button("Filter")}
 	var moveForm gosx.Node
-	if !rejectedMove && len(cards) != 0 {
+	if !w.inspection() && !rejectedMove && len(cards) != 0 {
 		fields := []any{attrs("id", moveFormID, "hidden", "hidden")}
 		fields = append(fields, moveControls.beforeShot[:]...)
 		fields = append(fields, moveControls.afterShot[:]...)

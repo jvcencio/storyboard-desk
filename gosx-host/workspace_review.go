@@ -8,6 +8,11 @@ import (
 func (w workspacePage) review() gosx.Node {
 	rows := []any{}
 	elapsed := 0.0
+	playback := playbackForShots(w.project, w.shots)
+	action := "Choose a take ↗"
+	if w.inspection() {
+		action = "View takes ↗"
+	}
 	for _, s := range w.shots {
 		a := selectedAsset(s, "clip", "keyframe", "sketch")
 		kind := "gap"
@@ -24,8 +29,8 @@ func (w workspacePage) review() gosx.Node {
 		}
 		start, sceneSrc := elapsed, ""
 		if audioFirst(w.project) {
-			timing := timingForScene(w.project, s)
-			master := lockedPerformance(w.project, s, timing)
+			timing := playback[shotText(s, "id")]
+			master := timing.take
 			if master != nil {
 				start = timing.start
 				sceneSrc = mediaURL(shotText(w.project, "id"), shotText(master, "path"))
@@ -35,7 +40,7 @@ func (w workspacePage) review() gosx.Node {
 				}
 			}
 		}
-		rows = append(rows, cls("article", "review-shot", attrs("data-review-shot", "true", "data-scene-src", sceneSrc, "data-duration", fmt.Sprint(number(s, "duration")), "data-song-start", fmt.Sprint(start), "data-start", fmt.Sprint(number(a, "in_seconds")), "data-available", fmt.Sprint(available), "data-kind", kind), el("h2", txt(shotText(s, "title"))), preview, el("p", txt(shotText(s, "purpose"))), link("Choose a take ↗", w.href("library", shotText(s, "id")), "button secondary")))
+		rows = append(rows, cls("article", "review-shot", attrs("data-review-shot", "true", "data-scene-src", sceneSrc, "data-duration", fmt.Sprint(number(s, "duration")), "data-song-start", fmt.Sprint(start), "data-start", fmt.Sprint(number(a, "in_seconds")), "data-available", fmt.Sprint(available), "data-kind", kind), el("h2", txt(shotText(s, "title"))), preview, el("p", txt(shotText(s, "purpose"))), link(action, w.href("library", shotText(s, "id")), "button secondary")))
 		elapsed += number(s, "duration")
 	}
 	description := "Playback follows storyboard order and target durations, stops at missing footage, and never stretches a source take. Clips are muted; the original song supplies music."

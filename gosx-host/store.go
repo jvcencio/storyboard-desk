@@ -49,7 +49,10 @@ type ProjectStore struct {
 	identity    os.FileInfo
 	owner       *os.File
 	legacyOwner *os.File
+	sidebar     map[string]sidebarEntry
 	closed      bool
+	lab         bool
+	inspect     bool
 }
 
 func OpenProjectStore(path string, create bool) (*ProjectStore, error) {
@@ -175,6 +178,13 @@ func (s *ProjectStore) Close() error {
 }
 
 func (s *ProjectStore) check() error {
+	if s.inspect {
+		return fmt.Errorf("inspection is read-only")
+	}
+	return s.checkReader()
+}
+
+func (s *ProjectStore) checkReader() error {
 	if s.closed {
 		return fmt.Errorf("project store is closed")
 	}
@@ -184,6 +194,9 @@ func (s *ProjectStore) check() error {
 	current, err := os.Stat(s.path)
 	if err != nil || !os.SameFile(s.identity, current) {
 		return fmt.Errorf("storage folder is disconnected or was replaced; reopen it")
+	}
+	if s.inspect {
+		return nil
 	}
 	locked, err := s.owner.Stat()
 	if err != nil {
@@ -298,7 +311,10 @@ func readProjectSnapshot(dir *os.Root, id string) (projectSnapshot, error) {
 	if _, err := buffer.ReadFrom(io.LimitReader(f, maxProjectBytes+1)); err != nil {
 		return projectSnapshot{}, err
 	}
-	data := buffer.Bytes()
+	return decodeProjectSnapshot(buffer.Bytes(), id)
+}
+
+func decodeProjectSnapshot(data []byte, id string) (projectSnapshot, error) {
 	if len(data) > maxProjectBytes {
 		return projectSnapshot{}, fmt.Errorf("project document is too large")
 	}
@@ -318,7 +334,7 @@ func (s *ProjectStore) load(id string) (ProjectDocument, error) {
 }
 
 func (s *ProjectStore) loadSnapshot(id string) (projectSnapshot, error) {
-	if err := s.check(); err != nil {
+	if err := s.checkReader(); err != nil {
 		return projectSnapshot{}, err
 	}
 	dir, err := projectDirectory(s.root, id)
@@ -341,15 +357,15 @@ func (s *ProjectStore) snapshot(id string) (projectSnapshot, error) {
 }
 
 func (s *ProjectStore) List() ([]ProjectDocument, error) {
-	return s.listProjects(nil)
-}
-
-// visit can retain the active project's decoded shots as each project is
-// validated. It runs under the store lock and must avoid calling the store.
-func (s *ProjectStore) listProjects(visit func(projectSnapshot)) ([]ProjectDocument, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.check(); err != nil {
+	return s.scanProjects(nil)
+}
+
+// scanProjects requires mu. Strict callers still fail on any damaged project.
+// The workspace can isolate individual errors while keeping root errors fatal.
+func (s *ProjectStore) scanProjects(browse *workspaceIndex) ([]ProjectDocument, error) {
+	if err := s.checkReader(); err != nil {
 		return nil, err
 	}
 	f, err := s.root.Open(".")
@@ -368,22 +384,42 @@ func (s *ProjectStore) listProjects(visit func(projectSnapshot)) ([]ProjectDocum
 			continue
 		}
 		if entry.Type()&os.ModeSymlink != 0 {
+			if browse != nil {
+				browse.skip(entry.Name(), fmt.Errorf("directory is a symbolic link"))
+				continue
+			}
 			return nil, fmt.Errorf("symlink in project directory: %s", entry.Name())
 		}
 		if !entry.IsDir() {
 			continue
 		}
-		if _, e := s.root.Lstat(filepath.Join(entry.Name(), "project.json")); os.IsNotExist(e) {
+		info, e := s.root.Lstat(filepath.Join(entry.Name(), "project.json"))
+		if os.IsNotExist(e) {
 			continue
 		} else if e != nil {
+			if browse != nil {
+				browse.skip(entry.Name(), e)
+				continue
+			}
 			return nil, e
+		}
+		if browse != nil && browse.usage == nil && entry.Name() != browse.id {
+			if cached, ok := s.sidebar[entry.Name()]; ok && cached.matches(info) {
+				browse.next[entry.Name()] = cached
+				projects = append(projects, cached.summary)
+				continue
+			}
 		}
 		p, e := s.loadSnapshot(entry.Name())
 		if e != nil {
+			if browse != nil {
+				browse.skip(entry.Name(), e)
+				continue
+			}
 			return nil, fmt.Errorf("project %s: %w", entry.Name(), e)
 		}
-		if visit != nil {
-			visit(p)
+		if browse != nil {
+			browse.record(p, info)
 		}
 		projects = append(projects, p.document)
 	}
@@ -454,6 +490,9 @@ func (s *ProjectStore) mutateChecked(id string, check, edit func(ProjectDocument
 // Planning receipts share the project's atomic file. A worker updating a receipt
 // must not invalidate a shot editor or advance the creative revision of its input.
 func (s *ProjectStore) changeDocument(id string, creative bool, check, edit func(ProjectDocument) error) (ProjectDocument, error) {
+	if s.inspect {
+		return nil, fmt.Errorf("inspection is read-only")
+	}
 	s.workflowMu.RLock()
 	defer s.workflowMu.RUnlock()
 	s.mu.Lock()

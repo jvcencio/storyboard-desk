@@ -43,6 +43,9 @@ func (ui *workspaceClient) mount() {
 	each(ui.doc, "[data-review]", func(root js.Value) {
 		ui.disposers = append(ui.disposers, mountReview(ctx, root).Dispose)
 	})
+	each(ui.doc, "[data-take-pair]", func(root js.Value) {
+		ui.disposers = append(ui.disposers, mountTakePair(ctx, root))
+	})
 	each(ui.doc, "[data-cut-compare]", func(root js.Value) {
 		ui.disposers = append(ui.disposers, mountCutComparison(ctx, root))
 	})

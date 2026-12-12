@@ -96,7 +96,7 @@ func (s *ProjectStore) writeAux(project, rel string, data []byte) error {
 func (s *ProjectStore) auxDocuments(folder string) ([]ProjectDocument, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.check(); err != nil {
+	if err := s.checkReader(); err != nil {
 		return nil, err
 	}
 	if !strings.HasPrefix(folder, "cloud/") || !filepath.IsLocal(folder) {
