@@ -301,11 +301,7 @@ func (w workspacePage) performanceProgress(playback map[string]scenePlayback) go
 			if scene == "" {
 				scene = "Unnamed scene"
 			}
-			if w.inspection() {
-				pending = append(pending, el("span", txt(scene)))
-				continue
-			}
-			pending = append(pending, link(scene, w.href("scene-audio", shotText(s, "id")), "ready-link needs-work"))
+			pending = append(pending, link(scene, pageURL(shotText(w.project, "id"), "scene-audio", shotText(s, "id"), ""), "ready-link needs-work"))
 		}
 	}
 	label := fmt.Sprintf("Locked performances · %d of %d scenes", len(seen)-len(pending), len(seen))

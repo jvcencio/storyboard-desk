@@ -9,13 +9,89 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/chromedp/chromedp"
 )
+
+func TestWorkspaceGoClientInspectScene(t *testing.T) {
+	s := testStore(t)
+	p, e := s.CreateTemplate(ProjectDocument{"title": rawValue("A late train"), "shots": rawValue([]ProjectDocument{
+		{"title": rawValue("At the window"), "scene": rawValue("Ticket hall"), "dialogue": rawValue("Is there one more train?"), "duration": rawValue(2.125)},
+		{"title": rawValue("The last train"), "scene": rawValue("Platform"), "sound": rawValue("Doors close"), "duration": rawValue(7)},
+		{"title": rawValue("The reply"), "scene": rawValue("Ticket hall"), "dialogue": rawValue("One more."), "sound": rawValue("A pen taps the glass."), "duration": rawValue(2)},
+	})})
+	if e != nil {
+		t.Fatal(e)
+	}
+	id := shotText(p, "id")
+	shots := list(p, "shots")
+	sid := shotText(shots[0], "id")
+	for i, secs := range []int{5, 3} {
+		wav := fixtureWAV(secs)
+		p, e = s.importPerformance(id, sid, []string{"Quiet read.wav", "Tight read.wav"}[i], int64(len(wav)), bytes.NewReader(wav), documentRevision(p), performanceImport{source: performanceSources[0], note: []string{"Leave room for the reply.", "Faster pickup."}[i]})
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	p, e = s.lockSceneAudio(id, sid, shotText(list(p, "scene_audio_takes")[0], "id"), documentRevision(p))
+	if e != nil {
+		t.Fatal(e)
+	}
+	reader, e := openInspection(s.path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer reader.Close()
+	h := &workspaceHandler{store: reader, csrf: "test"}
+	before := storeHashes(t, s.path)
+	ctx, origin := editorBrowser(t, h)
+	snap := labScreens(t, ctx, true)
+	run := func(a ...chromedp.Action) {
+		t.Helper()
+		if e := chromedp.Run(ctx, a...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	js := func(expr string) chromedp.Action { return chromedp.Evaluate(expr, nil) }
+	poll := func(expr string) chromedp.Action {
+		return chromedp.Poll(expr, nil, chromedp.WithPollingTimeout(5*time.Second))
+	}
+	click := func(sel string) chromedp.Action { return chromedp.Click(sel, chromedp.ByQuery) }
+	top := js(`document.querySelector('#scene-performances').scrollIntoView()`)
+	url := origin + pageURL(id, "scene-audio", sid, "") + "#scene-performances"
+	run(chromedp.EmulateViewport(1410, 930), chromedp.Navigate(url), browserReady(),
+		js(`window.q=s=>document.querySelector(s);window.aa=[...document.querySelectorAll('audio')];aa.forEach(a=>a.muted=true)`),
+		poll(`aa.length===2&&!q("[data-recorder], input[type=file], [data-performance-wav]") && q(".scene-inspect-cuts").textContent.includes('030') && !q(".scene-inspect-cuts").textContent.includes('Doors close')&&q('#scene-performances').textContent.includes('1.125 s short')`),
+		browserText("[data-performance] .status", "Locked performance"),
+		click("[data-scene-start='2.125']"), poll(`q("[data-audition-cue]").value==='2.125'`), top)
+	snap("inspect-scene")
+	run(click("[data-performance]:first-child [data-audition]"), poll(`!aa[0].paused&&aa[0].currentTime>2.125`),
+		click("[data-performance]:last-child [data-audition]"), poll(`aa[0].paused&&!aa[1].paused&&aa[1].currentTime>=2.125`),
+		js(`aa[1].pause();q("[data-audition-cue]").value=3.01`), click("[data-performance]:last-child [data-audition]"), browserText("[data-audition-status]", "Choose a cue within this take."),
+		click("[data-scene-start='0.00']"), chromedp.EmulateViewport(390, 844), top)
+	snap("inspect-scene-mobile")
+	run(js(`q(".inspect-scene-picker select").selectedIndex=1`))
+	if res, e := chromedp.RunResponse(ctx, click(".inspect-scene-picker button")); e != nil || res == nil || res.Status != 200 {
+		t.Fatalf("switch scene %v %v", res, e)
+	}
+	run(browserReady(), browserText("#scene-performances>p", "No saved takes in this scene."))
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("inspection touched recordings or locks")
+	}
+	if _, e = s.UpdateShot(id, sid, documentRevision(p), ProjectDocument{"dialogue": rawValue("Can we catch one more?")}); e != nil {
+		t.Fatal(e)
+	}
+	body := labPage(t, h, pageURL(id, "scene-audio", sid, ""), 200)
+	if !strings.Contains(body, "Script or timing has changed") || strings.Contains(body, "Locked performance") || reader.owner != nil || reader.cloud != nil {
+		t.Fatal("did not reflect a changed script or acquired a writer")
+	}
+}
 
 func TestWorkspaceSceneAudioBeforePicture(t *testing.T) {
 	store := testStore(t)

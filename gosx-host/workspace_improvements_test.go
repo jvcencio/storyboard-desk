@@ -20,16 +20,16 @@ func TestInspectionNoLockNoWrites(t *testing.T) {
 	}
 	defer reader.Close()
 	h := &workspaceHandler{store: reader, csrf: "token"}
-	for _, view := range []string{"board", "readiness", "episode", "review", "library", "sections", "music", "exports"} {
+	for _, view := range []string{"board", "readiness", "episode", "scene-audio", "review", "library", "sections", "music", "exports"} {
 		body := labPage(t, h, pageURL(id, view, "", ""), 200)
 		if strings.Contains(body, `method="post"`) || !strings.Contains(body, "Read-only inspection") {
 			t.Fatalf("editing controls on inspection %s", view)
 		}
 	}
-	for _, view := range []string{"generate", "planning", "scouting", "scene-audio", "audition"} {
+	for _, view := range []string{"generate", "planning", "scouting", "audition"} {
 		labPage(t, h, pageURL(id, view, "", ""), 403)
 	}
-	for _, route := range []string{"/create", "/upload", "/section-edit", "/coverage-edit", "/section-undo", "/section-save", "/section-export", "/project", "/export", "/preview/save", "/draw", "/planning-send", "/cloud-submit", "/release-save", "/release-link", "/release-package"} {
+	for _, route := range []string{"/create", "/upload", "/scene-audio-mode", "/scene-audio-cuts", "/scene-audio-lock", "/scene-voice-price", "/section-edit", "/coverage-edit", "/section-undo", "/section-save", "/section-export", "/project", "/export", "/preview/save", "/draw", "/planning-send", "/cloud-submit", "/release-save", "/release-link", "/release-package"} {
 		if r := workspacePost(h, route, url.Values{"csrf": {"token"}, "project": {id}}); r.Code != 403 {
 			t.Errorf("inspection accepted %s: %d", route, r.Code)
 		}
