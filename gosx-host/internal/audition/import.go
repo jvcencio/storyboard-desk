@@ -14,6 +14,7 @@ const MaxSheetBytes = 2 << 20
 
 type TimingSheet struct {
 	Text         string
+	Note         string
 	Count        int
 	Offset       int64
 	MatchedAudio bool
@@ -37,7 +38,16 @@ func ReadSheet(data, filename, track string, duration, currentOffset int64, fing
 	data = strings.TrimPrefix(data, "\ufeff")
 	offset := currentOffset
 	matched := false
-	if strings.HasSuffix(strings.ToLower(filename), ".csv") {
+	name := strings.ToLower(filename)
+	var note string
+	var e error
+	switch {
+	case strings.HasSuffix(name, ".lrc"):
+		data, note, e = readLRC(data)
+	case strings.HasSuffix(name, ".srt"), strings.HasSuffix(name, ".vtt"):
+		data, e = readSubtitles(data, strings.HasSuffix(name, ".vtt"), duration)
+		note = "Only caption starts and text are imported. Lines are joined and end times are omitted."
+	case strings.HasSuffix(name, ".csv"):
 		r := csv.NewReader(strings.NewReader(data))
 		first, err := r.Read()
 		matched = slices.Equal(first, fingerprintHeader)
@@ -85,6 +95,9 @@ func ReadSheet(data, filename, track string, duration, currentOffset int64, fing
 		}
 		data = out.String()
 	}
+	if e != nil {
+		return empty, e
+	}
 	cues, err := Parse(data, duration)
 	if err != nil {
 		return empty, err
@@ -92,5 +105,5 @@ func ReadSheet(data, filename, track string, duration, currentOffset int64, fing
 	if len(cues) == 0 {
 		return empty, fmt.Errorf("No cues were found.")
 	}
-	return TimingSheet{Text: data, Count: len(cues), Offset: offset, MatchedAudio: matched}, nil
+	return TimingSheet{Text: data, Note: note, Count: len(cues), Offset: offset, MatchedAudio: matched}, nil
 }

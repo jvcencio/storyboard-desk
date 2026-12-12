@@ -76,6 +76,10 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    Pick a cue and use Match a song moment to a cut to line up a shot.
    Download CSV before leaving. Open the same recording later and use
    Open a cue sheet or timing file to restore the offset and markers.
+   For LRC lyrics or plain SRT and WebVTT captions, use times measured
+   from the start of the recording. Review proposed cues and shot
+   positions. Only caption starts and text carry over. Undo timing
+   import is available before the next file, edit or take change.
    Files up to 64 MiB can include an audio fingerprint in the CSV.
    Audio matches means the recording has the same bytes. For older
    sheets and downloads without a fingerprint, check by ear.

@@ -521,6 +521,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .cue-browser button:focus-visible {outline-offset:-3px}
 @media(max-width:850px){.cue-editor {grid-template-columns:minmax(0,1fr)}.cue-browser ul{max-height:16rem}.cue-browser li button {flex-direction:column;align-items:flex-start;gap:1px}}
 .cue-import [role=status] {overflow-wrap:anywhere}
+.cue-import [data-import-lines] {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-variant-numeric:tabular-nums;line-height:1.5;max-height:10em;overflow:auto;border-left:3px solid var(--accent);background:var(--paper);padding:8px 10px}
 .cue-import button {font-size:12px}
 .audition-draft {margin-top:18px;border-top:1px solid var(--line);padding-top:16px;font-size:13px}
 .compare-cues {margin-top:18px;border-top:1px solid var(--line);padding-top:16px;font-size:13px}

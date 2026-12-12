@@ -518,12 +518,20 @@ func TestWorkspaceGoClientSongAuditions(t *testing.T) {
 	if e = os.WriteFile(filepath.Join(dir, "lyrics.lrc"), []byte("[00:00.25]Opening\n[00:04.80]Chorus"), 0600); e != nil {
 		t.Fatal(e)
 	}
+	if e = os.WriteFile(filepath.Join(dir, "phrases.srt"), []byte("1\n00:00:01,250 --> 00:00:02,130\nA path\nthrough snow\n\n2\n00:00:09,000 --> 00:00:10,100\nFirst light\n"), 0600); e != nil {
+		t.Fatal(e)
+	}
 	run(js(`change("[data-song-shot]","4")`), until(`current().currentTime===15 && q("[data-song-art]").hidden && !q("[data-song-gap]").hidden`),
 		click(".cue-import summary"), chooseSheet("cue-sheet-A.csv"),
 		until(`!q("[data-apply-cues]").hidden && q("[data-import-status]").textContent.includes("Audio matches") && q("[data-import-status]").textContent.includes("3 cues") && q("[data-offset]").valueAsNumber===3 && q("[data-cue-ms='4875']")`),
 		js(`q(".audition-cues").scrollIntoView()`))
 	snap("cue-import")
+	run(chooseSheet("phrases.srt"), until(`q("[data-import-lines]").textContent.includes("A path through snow") && q("[data-import-lines]").textContent.includes("Before picture") && q("[data-import-lines]").textContent.includes("030 · A glint of water +0.000 s") && q("[data-cue-ms='4875']")`), js(`q(".audition-cues").scrollIntoView()`))
+	snap("import-phrases")
+	run(click("[data-apply-cues]"), until(`q("[data-cue-ms='9000']") && !q("[data-undo-import]").hidden && q("[data-offset]").valueAsNumber===3`), click("[data-undo-import]"),
+		until(`q("[data-cue-ms='4875']") && q("[data-undo-import]").hidden && q("[data-offset]").valueAsNumber===3`), chooseSheet("cue-sheet-A.csv"), until(`!q("[data-apply-cues]").hidden`))
 	run(click("[data-apply-cues]"), until(`q("[data-offset]").valueAsNumber===.25 && !q("[data-cue-ms='4875']") && q("[data-cue-ms='3250'] span").textContent.includes("020 · The pass +0.000 s")`),
+		click("[data-undo-import]"), until(`q("[data-offset]").valueAsNumber===3 && q("[data-cue-ms='4875']")`), chooseSheet("cue-sheet-A.csv"), until(`!q("[data-apply-cues]").hidden`), click("[data-apply-cues]"),
 		chooseSheet("lyrics.lrc"), until(`!q("[data-apply-cues]").hidden`),
 		click("[data-track=B] [data-listen]"), until(`q("[data-apply-cues]").hidden`),
 		chooseSheet("cue-sheet-A.csv"), until(`q("[data-import-status]").textContent.includes("different filename") && q("[data-apply-cues]").hidden && q("[data-offset]").valueAsNumber===6`),
