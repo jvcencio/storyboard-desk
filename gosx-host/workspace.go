@@ -707,6 +707,11 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	w := workspacePage{store: h.store, nativeSave: h.saveFile != nil, quoteID: query.Get("quote"),
 		projects: projects, projectIssues: index.issues, project: project.document, shots: project.shots, csrf: h.csrf,
 		view: query.Get("view"), scene: query.Get("scene"), message: submission.Message(), submission: submission}
+	if w.view == "music" && w.canReviewDraft("/project") {
+		// A stale lyrics-only submission needs the full editor to resolve
+		// the music-mode flag as well as any competing text.
+		w.view = "direction"
+	}
 	if (w.view == "trial" && !w.hasTrial()) || (w.view == "audition" && !w.labMode()) {
 		http.NotFound(rw, r)
 		return
@@ -922,6 +927,8 @@ func (w workspacePage) render() gosx.Node {
 	}
 	if w.canReviewShot() || w.canReviewProject() {
 		main = append(main, cls("div", "error", attrs("id", "revision-alert", "role", "alert"), txt("The board changed before this brief could be saved. "), link("Review your draft", "#review-brief", "ready-link")))
+	} else if w.view == "handoff" && w.canReviewDraft("/plan") {
+		main = append(main, cls("div", "error", attrs("role", "alert"), txt("The board changed. Your plan is still in the form. "), link("Compare against the latest save", "#refine-plan", "ready-link")))
 	} else if w.message != "" {
 		message := w.message
 		if w.submission.Submitted() {
@@ -1097,7 +1104,13 @@ func (w workspacePage) handoffs() gosx.Node {
 	if !w.labMode() {
 		children = append(children, button("Apply reviewed plan"))
 	}
-	children = append(children, previewButton("/plan"))
+	if w.canReviewDraft("/plan") {
+		rev := w.formScope().Revision
+		children = append(children, attrs("id", "refine-plan"), el("p", txt("Check this draft against the newer board. All proposed changes will start unchecked.")),
+			el("button", attrs("type", "submit", "class", "button secondary", "formaction", "/preview/plan", "name", "compare_revision", "value", rev), txt("Compare with revision "+rev)))
+	} else {
+		children = append(children, previewButton("/plan"))
+	}
 	planForm := el("form", children...)
 	if w.labMode() && w.submission.Name == "/plan" && len(w.submission.Result.Data) > 0 {
 		planForm = link("Return to plan preview", "#plan-review", "ready-link")

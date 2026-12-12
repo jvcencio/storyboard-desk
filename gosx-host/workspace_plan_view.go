@@ -38,6 +38,9 @@ func (w workspacePage) reviewLabPlan(c changeImpact) gosx.Node {
 			info = append(info, el("p", txt(text)))
 		}
 		info = append(info, c.details())
+		if r.Recovered {
+			info = []any{el("strong", txt("Newer save · no changes selected")), el("p", txt("Compare each proposal with the latest board. Select only the changes you want to keep, then preview the selection."))}
+		}
 		fields = append(fields, cls("div", "impact", info...),
 			el("p", txt("Choose project fields and whole shots. Expand a row to compare values. Long text shows an excerpt around the first change.")),
 			cls("div", "move-confirm",

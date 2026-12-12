@@ -153,6 +153,8 @@ If a second window saves while you are editing a shot in the lab, **Review your 
 
 The same recovery is available in **Brief & appearance** for project fields, including lyrics, music mode, format and episode budget. Review every difference before choosing **Save project**. Selecting the saved lyrics preserves their original line breaks.
 
+A conflict in **Save lyrics** opens the full project brief to compare lyrics and music mode. For a plan that was previewed before another save, choose **Compare against the latest save**, then **Compare with revision**. The fresh comparison starts with every proposal unchecked. Review and preview your selection again before applying.
+
 ### Read-only inspection
 
 Choose **Inspect** from **Storyboard Desk Tools.command** and select a workspace folder. Storyboard, Readiness, Episode map, Scene audio, Review sequence, Music & lyrics, Song sections, Media Library, References and Exports are available without starting background workers or taking the writer lock. Refresh to see newly saved revisions. All edits are disabled and the inspector cannot make paid requests. A warning identifies unreadable projects. Their files remain in place.

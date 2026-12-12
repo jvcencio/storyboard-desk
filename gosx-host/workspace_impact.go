@@ -44,6 +44,13 @@ func (h *workspaceHandler) previewChanges(rw http.ResponseWriter, r *http.Reques
 	}
 	var impact changeImpact
 	if h.store.lab && endpoint == "/plan" {
+		if latest := values["compare_revision"]; latest != "" {
+			old, e := strconv.Atoi(values["revision"])
+			if e == nil && old > 0 && old < documentRevision(before) && latest == strconv.Itoa(documentRevision(before)) {
+				values["revision"] = latest
+				values["scope"] = "recovered"
+			}
+		}
 		impact, _, err = previewLabPlan(before, values, false)
 	} else {
 		impact, err = previewEdit(before, endpoint, values)

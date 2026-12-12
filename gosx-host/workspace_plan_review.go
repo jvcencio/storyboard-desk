@@ -11,6 +11,7 @@ import (
 // The lab keeps the original JSON in the form. A checkbox never carries
 // replacement text. Resolve each selected group again against this revision.
 type planReview struct {
+	Recovered               bool
 	Source, Selection       string
 	Groups                  []planGroup
 	Ignored                 []string
@@ -135,6 +136,7 @@ func previewLabPlan(p ProjectDocument, v map[string]string, applying bool) (chan
 		return impact, nil, err
 	}
 	review := planReview{Source: snapshotHash(p, plan)}
+	review.Recovered = !applying && v["scope"] == "recovered"
 	selecting := applying || v["scope"] == "checked"
 	if selecting && v["source"] != review.Source {
 		return impact, nil, fmt.Errorf("the draft or board changed. Preview the full plan again before choosing changes")
@@ -152,7 +154,7 @@ func previewLabPlan(p ProjectDocument, v map[string]string, applying bool) (chan
 	}
 	for _, d := range compareFields(p, all, true) {
 		key := "project-" + d.key
-		include := !selecting || v[key] == "yes"
+		include := !review.Recovered && (!selecting || v[key] == "yes")
 		review.Groups = append(review.Groups, planGroup{key, d.Label, include, []fieldDifference{d}})
 		if include {
 			chosen[d.key] = plan[d.key]
@@ -194,7 +196,7 @@ func previewLabPlan(p ProjectDocument, v map[string]string, applying bool) (chan
 			continue
 		}
 		key := "shot-" + strconv.Itoa(i)
-		include := !selecting || v[key] == "yes"
+		include := !review.Recovered && (!selecting || v[key] == "yes")
 		name := fmt.Sprintf("%03d · %.90s", (i+1)*10, shotText(s, "title"))
 		review.Groups = append(review.Groups, planGroup{key, name, include, diff})
 		if include {
