@@ -28,6 +28,8 @@ type workspaceHandler struct {
 	saveMu        sync.Mutex
 	labDownloadMu sync.Mutex
 	sheetMu       sync.Mutex
+	takeUndoMu    sync.Mutex
+	takeEdits     map[string]*takeEdit
 	previews      gridPreviews
 	onSave        func(int)
 }
@@ -42,6 +44,7 @@ type workspacePage struct {
 	projects                                            []ProjectDocument
 	projectIssues                                       []string
 	overview                                            map[string]*projectOverview
+	lastTake                                            *takeEdit
 	project, shot                                       ProjectDocument
 	csrf, view, scene, message                          string
 	promptProvider                                      string
@@ -341,6 +344,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		var rev int
 		rev, err = strconv.Atoi(values.Get("revision"))
 		if err == nil {
+			var previous *takeEdit
+			if h.store.lab {
+				previous = h.captureTake(r.URL.Path, id, sid, values.Get("asset"), rev)
+			}
 			switch r.URL.Path {
 			case "/scene-audio-lock":
 				updated, err = h.store.lockSceneAudio(id, sid, values.Get("asset"), rev)
@@ -502,6 +509,12 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 				}
 			case "/undo-placement":
 				updated, err = h.store.UndoPlacement(id, rev)
+			case "/undo-take":
+				if !h.store.lab {
+					http.NotFound(rw, r)
+					return
+				}
+				updated, err = h.undoTake(id, rev, values.Get("edit"))
 			case "/review-clip":
 				updated, err = h.store.ReviewClip(id, sid, values.Get("asset"), rev, values.Get("status"), values.Get("setup"), values.Get("phase"), values.Get("note"))
 			case "/plan":
@@ -513,6 +526,9 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 			default:
 				http.NotFound(rw, r)
 				return
+			}
+			if err == nil && previous != nil && updated != nil {
+				h.rememberTake(previous, updated)
 			}
 		}
 	}
@@ -677,6 +693,9 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	}
 	if w.view == "library" {
 		w.library = readLibraryQuery(query)
+		if w.labMode() {
+			w.lastTake = h.lastTake(shotText(w.project, "id"), documentRevision(w.project))
+		}
 		w.showDrawing = query.Get("drawing") == "1" || submission.Name == "/draw"
 	}
 	w.scoutUsage = scoutUsage

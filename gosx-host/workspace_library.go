@@ -79,7 +79,7 @@ type libraryTake struct{ shot, asset ProjectDocument }
 
 func libraryAction(endpoint string) bool {
 	switch endpoint {
-	case "/select", "/bin", "/place", "/clip-range", "/review-clip", "/undo-placement", "/coverage-add", "/section-edit":
+	case "/select", "/bin", "/place", "/clip-range", "/review-clip", "/undo-placement", "/undo-take", "/coverage-add", "/section-edit":
 		return true
 	}
 	return false
@@ -421,6 +421,9 @@ func (w workspacePage) mediaLibrary() gosx.Node {
 	}
 	options = append(options, button("Apply filters"))
 	tools := []any{el("h2", txt("Media Library")), el("form", options...)}
+	if w.lastTake != nil && w.labMode() {
+		tools = append(tools, w.undoTakeForm())
+	}
 	if !w.inspection() {
 		importBox := cls("div", "library-import", el("h3", txt("Import to "+shotText(w.shot, "title"))), w.uploadForm(""), cls("p", "fine", txt("Originals stay in place. New takes arrive unselected.")))
 		tools = append(tools, importBox)

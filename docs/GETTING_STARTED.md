@@ -109,6 +109,8 @@ In **Media Library**, choose a shot, a scope and a status. Search by filename, s
 
 Search for `#030` to find the shot numbered 030 on the current board. Add more text to narrow it down, such as `#030 take 2`. If your scope hides that shot, use **Search whole project** in the empty results. For three or more pages, type a page number and press **Go**. Your filters, upload destination and comparison stay in place.
 
+In the lab, look above the import area after selecting or approving a take, saving a trim or clip review, binning a take or restoring it. **Undo** returns those fields to their previous values in a new saved revision. It preserves the bin history. This option lasts until the next save on that board or the end of the lab session. Placing footage has its own **Undo last footage placement** control.
+
 When comparing two stills, choose **Split view** and drag across the image or use the slider. Use **A only** and **B only** to switch between frames. Zoom to 2× or 4× and scroll to pan. The images keep their original proportions. The titles above the images open their source cards.
 
 Choose **Contact sheet** for up to 36 thumbnails per page without loading the video players. Open a thumbnail to jump to that take's detailed controls. Use **Type** to limit results to clips, keyframes or sketches.
