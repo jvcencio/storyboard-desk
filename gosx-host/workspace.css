@@ -417,6 +417,30 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .audition-match button {font-size:12px;margin:8px 10px 0 0}
 .audition-entry .audition-actions {margin-bottom:6px}
 .audition-cues {margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+.song-wave {border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+.song-wave .fine {margin:10px 0}
+.wave-strip {position:relative;background:#f0f3e9;border-radius:4px}
+.wave-strip canvas {display:block;width:100%;height:112px}
+.wave-strip input[type=range] {position:absolute;inset:0;margin:0;appearance:none;cursor:crosshair;width:100%;height:100%;padding:0;background:none;border:none;border-radius:4px;touch-action:pan-y}
+.wave-strip input::-webkit-slider-thumb {appearance:none;border:none;width:3px;height:112px;background:#182521;box-shadow:0 0 0 1px #fff}
+.wave-strip input::-moz-range-thumb {border:none;width:3px;height:112px;background:#182521;box-shadow:0 0 0 1px #fff}
+.wave-strip input:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+.wave-axis,.wave-key {display:flex;align-items:center;gap:12px;font-size:12px;flex-wrap:wrap;color:var(--muted);margin:8px 0}
+.wave-axis {justify-content:space-between;font-variant-numeric:tabular-nums}
+.wave-axis strong {color:var(--ink)}
+.wave-key span:first-child:before,.wave-key span:nth-child(2):before {content:"";display:inline-block;background:#b74b24;width:7px;height:10px;margin-right:5px}
+.wave-key span:nth-child(2):before {background:#235991;border-radius:50%;height:8px;width:8px}
+.wave-key span:last-child {margin-left:auto}
+.song-wave .audition-actions label {flex-direction:row;align-items:center;gap:6px}
+.song-wave .audition-actions select {width:auto;padding:6px}
+.song-wave .audition-actions button {min-height:36px}
+.song-wave [data-wave-play] {min-width:5rem}
+.song-wave [data-wave-mark] {margin-left:auto;background:var(--sidebar);color:white}
+.audition:has(.song-wave[open] [data-wave-controls]:not([hidden])) [data-mark-cue] {display:none}
+.wave-retime {margin-top:8px;font-size:13px}
+.wave-retime span {flex:1 1 220px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.song-wave [data-wave-message]:empty {display:none}
+@media(max-width:620px){.wave-key span:last-child {margin-left:0}.wave-axis {gap:4px}.song-wave .audition-actions label {flex:1 1 50%}.song-wave .audition-actions button {padding-inline:8px}}
 .audition-cues h3 {margin-right:auto}
 .audition-cues summary,.audition-cues details {font-size:13px}
 .audition-cues details p,.audition-cues details textarea {margin-top:10px}

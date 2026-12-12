@@ -15,6 +15,14 @@
 
 **Optional Suno timing request.** Expand **Get timings from Suno** to copy a generic request. In a separate assistant with the [official Suno connector](https://help.suno.com/en/articles/14551361), identify the exact song version. Paste the returned timings into the lab and check them by ear. Availability and formatting can vary. The lab never signs in, sends project material to Suno or generates music. [Suno account and credit details](https://help.suno.com/en/articles/14486145) and [download availability](https://help.suno.com/en/articles/13876865) apply separately. **Music & lyrics** still expects a PCM WAV for a saved master.
 
+### Place cues on the waveform
+
+Open **Waveform** in Song auditions. Orange ticks above the waveform show picture cuts. Blue dots below it show song cues. Drag the playhead, or use the arrow keys while it has focus to move one millisecond. Switch to a two- or ten-second view for a closer look. The nudge buttons move 10 or 100 milliseconds at a time.
+
+Choose a cue from the list, listen for its entrance and select **Move cue to playhead**. A cue must stay between its neighbors. **Undo move** restores its previous timing before you choose another cue, edit the timings or switch takes. **Mark cue** inserts a new marker. These controls affect only the audition. A saved cue will stay at its original time even if you later add a different cue.
+
+The browser decodes the waveform on demand for supported mono or stereo tracks up to 64 MiB and ten minutes. Decoders and playback precision vary. The regular player works independently.
+
 ### Add selected cues to a lab board
 
 Attach the PCM WAV to a temporary lab board in **Music & lyrics**. In **Song auditions → Use a saved recording**, choose the current WAV. Mark cues, paste timings or open a matching CSV. Then choose **Preview new cues in lab**. This sends the timings and labels to the local lab and opens a review tab. Local MP3s, earlier masters and click tracks have no save button.

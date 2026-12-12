@@ -32,6 +32,28 @@ func TestCutsAndOffsets(t *testing.T) {
 		t.Fatal("rounding")
 	}
 }
+func TestRetimePreservesLabelsAndOrder(t *testing.T) {
+	raw := "\ufeff  [00:01.00]雪  \r\n\r\n 3.5 \tSecond | part\n 73   |  End"
+	for _, tc := range []struct {
+		old, new  int64
+		was, want string
+	}{
+		{1000, 1510, "[00:01.00]", "[00:01.510]"},
+		{3500, 62050, "3.5", "62.050"},
+		{73000, 74000, "73", "74.000"},
+	} {
+		got, e := Retime(raw, tc.old, tc.new, 78000)
+		if e != nil || got != strings.Replace(raw, tc.was, tc.want, 1) {
+			t.Fatalf("%q %v", got, e)
+		}
+	}
+	for _, pair := range [][2]int64{{1000, 3500}, {3500, 510}, {73000, 78000}, {42, 1000}, {1000, -1}} {
+		if got, e := Retime(raw, pair[0], pair[1], 78000); e == nil || got != raw {
+			t.Fatal(pair, got)
+		}
+	}
+}
+
 func TestMarkPreservesDraft(t *testing.T) {
 	raw := "\ufeff[00:01.50]Verse\n\n3 | Chorus"
 	for at, want := range map[int64]string{

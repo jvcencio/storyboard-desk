@@ -79,6 +79,7 @@ func (w workspacePage) auditionView() gosx.Node {
 					el("button", attrs("type", "button", "data-match-here", "", "disabled", ""), txt("Match cut")),
 					el("span", attrs("data-match-status", "", "role", "status"))),
 				cls("p", "fine", txt(hint)))),
+		wavePanel(),
 		cls("div", "audition-cues",
 			cls("div", "audition-entry", cls("div", "audition-actions", el("h3", txt("Lyric & section cues")),
 				el("button", attrs("type", "button", "data-mark-cue", "", "disabled", ""), txt("Mark cue"))),
@@ -94,6 +95,27 @@ func (w workspacePage) auditionView() gosx.Node {
 			cls("div", "audition-results", cls("div", "audition-actions", el("h3", txt("Cue to shot")), el("a", attrs("class", "button", "data-cue-sheet", "", "download", "cue-sheet.csv", "hidden", ""), txt("Download CSV ↓"))),
 				el("div", attrs("data-cue-list", "", "aria-label", "Jump to cue"), txt("Enter cue times to see where they land.")), w.reviewCueButton())),
 		w.auditionDraft())
+}
+
+func wavePanel() gosx.Node {
+	nudge := func(ms string) gosx.Node {
+		return el("button", attrs("type", "button", "data-wave-nudge", ms, "aria-label", "Move playhead "+ms+" milliseconds"), txt(ms+" ms"))
+	}
+	return cls("details", "song-wave", attrs("data-wave", ""),
+		el("summary", txt("Waveform · line up a cue by ear")),
+		cls("p", "fine", attrs("data-wave-status", "", "role", "status"), txt("Select a take. The browser draws its waveform here.")),
+		el("div", attrs("data-wave-controls", "", "hidden", ""),
+			cls("div", "wave-axis", el("span", attrs("data-wave-left", "")), el("strong", attrs("data-wave-clock", "")), el("span", attrs("data-wave-right", ""))),
+			cls("div", "wave-strip", el("canvas", attrs("width", "2048", "height", "224", "aria-hidden", "true")),
+				el("input", attrs("type", "range", "min", "0", "max", "1", "step", "1", "value", "0", "data-wave-seek", "", "aria-label", "Song playhead in milliseconds"))),
+			cls("div", "wave-key", el("span", txt("Picture cuts")), el("span", txt("Song cues")), el("span", txt("Drag to seek · arrow keys move 1 ms"))),
+			cls("div", "audition-actions", el("label", txt("View"), el("select", attrs("data-wave-zoom", ""), el("option", attrs("value", "0"), txt("Full song")), el("option", attrs("value", "10000"), txt("10 seconds")), el("option", attrs("value", "2000"), txt("2 seconds")))),
+				el("button", attrs("type", "button", "data-wave-play", ""), txt("Play")), nudge("-100"), nudge("-10"), nudge("+10"), nudge("+100"),
+				el("button", attrs("type", "button", "data-wave-mark", ""), txt("Mark cue"))),
+			cls("div", "audition-actions wave-retime", el("span", attrs("data-wave-selection", ""), txt("Choose a cue from the list to adjust its timing.")),
+				el("button", attrs("type", "button", "data-wave-move", "", "hidden", ""), txt("Move cue to playhead")),
+				el("button", attrs("type", "button", "data-wave-undo", "", "hidden", ""), txt("Undo move"))),
+			el("div", attrs("data-wave-message", "", "role", "status", "class", "fine"))))
 }
 
 func (w workspacePage) reviewCueButton() gosx.Node {

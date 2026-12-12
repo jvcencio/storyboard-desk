@@ -16,6 +16,59 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
+func TestWorkspaceGoClientWaveform(t *testing.T) {
+	s := testStore(t)
+	s.lab = true
+	p, e := seedLab(s, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	before := storeHashes(t, s.path)
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: s, csrf: "test"})
+	snap := labScreens(t, ctx, false)
+	run := func(a ...chromedp.Action) {
+		t.Helper()
+		if err := chromedp.Run(ctx, a...); err != nil {
+			var status string
+			_ = chromedp.Run(ctx, chromedp.Evaluate(`["wave-status","wave-clock","wave-left","wave-right"].map(k=>document.querySelector("[data-"+k+"]")?.textContent).join(" | ")`, &status))
+			t.Fatal(err, status)
+		}
+	}
+	js := func(expr string) chromedp.Action { return chromedp.Evaluate(expr, nil) }
+	poll := func(expr string) chromedp.Action {
+		return chromedp.Poll(expr, nil, chromedp.WithPollingTimeout(5*time.Second))
+	}
+	click := func(sel string) chromedp.Action { return chromedp.Click(sel, chromedp.ByQuery) }
+	top := js(`q("[data-wave]").scrollIntoView({block:"center"})`)
+	run(chromedp.EmulateViewport(1410, 945), chromedp.Navigate(origin+pageURL(shotText(p, "id"), "audition", "", "")+"#audition"), browserReady(),
+		js(`window.q=s=>document.querySelector(s);window.current=()=>q('#audition audio:not([hidden])');window.change=(s,n,e='change')=>{q(s).value=n;q(s).dispatchEvent(new Event(e))};window.pixel=(x,y)=>Array.from(q("[data-wave] canvas").getContext("2d").getImageData(x,y,1,1).data).join(',')`),
+		click("[data-example-pair]"), poll(`current()?.duration===18 && !q('[data-track=B] [data-listen]').disabled`),
+		click("[data-track=B] [data-listen]"), click("[data-wave] summary"),
+		poll(`!q("[data-wave-controls]").hidden && q("[data-wave-status]").textContent.includes("River pulse")`),
+		poll(`pixel(630,4)==="183,75,36,255" && pixel(787,215)==="35,89,145,255" && pixel(787,4)==="0,0,0,0"`),
+		js(`change("[data-offset]",1.5)`), poll(`pixel(787,4)==="183,75,36,255"&&pixel(630,4)==="0,0,0,0"`),
+		click("[data-cue-ms='7500']"), poll(`q('[data-wave-seek]').value==="7500"`), top)
+	snap("waveform")
+	run(js(`change("[data-wave-zoom]",2000)`), poll(`q("[data-wave-seek]").min==="6500" && q("[data-wave-seek]").max==="8499"`),
+		click("[data-wave-nudge='+10']"), poll(`current().paused && current().currentTime===7.51`), click("[data-wave-move]"),
+		poll(`q("[data-cue-ms='7510']") && !q("[data-cue-ms='7500']") && q("[data-timings]").value.includes("7.510 | Chorus") && !q("[data-wave-undo]").hidden`),
+		click("[data-wave-undo]"), poll(`q("[data-cue-ms='7500']") && q("[data-timings]").value.includes("7.500 | Chorus") && current().currentTime===7.5`),
+		click("[data-wave-nudge='+10']"), poll(`current().currentTime===7.51`), click("[data-wave-mark]"),
+		poll(`q("[data-cue-ms='7510']") && q("[data-timings]").value.includes("7.510 | Marker")`),
+		js(`change("[data-wave-seek]",6970,"input")`), poll(`current().currentTime===6.97&&q("[data-song-shot]").selectedIndex===1`),
+		click("[data-wave-move]"), poll(`q('[data-wave-message]').textContent.includes("neighbors") && q("[data-cue-ms='7510']")`),
+		click("[data-wave-nudge='-100']"), poll(`current().currentTime===6.87`),
+		js(`current().muted=true`), click("[data-wave-play]"), poll(`!current().paused && Number(q('[data-wave-seek]').value)>7000`), click("[data-wave-play]"), poll(`current().paused`),
+		chromedp.EmulateViewport(390, 844), top)
+	snap("waveform-mobile")
+	run(js(`change("[data-wave-seek]",7650,"input")`), click("[data-wave-move]"), poll(`!q("[data-wave-undo]").hidden`), click("[data-track=A] [data-listen]"), poll(`!q("[data-wave-controls]").hidden && q("[data-wave-status]").textContent.includes("First light") && q("[data-wave-undo]").hidden && q("[data-wave-move]").hidden`),
+		click("[data-track=A] [data-clear-track]"), click("[data-track=B] [data-clear-track]"),
+		poll(`q("[data-wave-controls]").hidden&&q("[data-wave-status]").textContent.includes("Select a take")`))
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("waveform changed the project")
+	}
+}
+
 func TestWorkspaceGoClientAuditionTempo(t *testing.T) {
 	s := testStore(t)
 	s.lab = true
@@ -62,6 +115,7 @@ func TestWorkspaceGoClientAuditionTempo(t *testing.T) {
 	snap("tempo-brief")
 	run(chromedp.EmulateViewport(390, 844), top)
 	snap("tempo-brief-mobile")
+	run(click("[data-wave] summary"), poll(`!q('[data-wave-controls]').hidden && q('[data-wave-status]').textContent.includes('80 BPM.wav')`), click("[data-wave] summary"))
 	run(js(`current().muted=true;current().play()`), poll(`current().currentTime>6.1`),
 		js(`current().pause();window.sourceA=current().src;setBpm(120)`), click("[data-tempo-track]"),
 		poll(`!q('[data-track=B] [data-listen]').disabled`), click("[data-track=B] [data-listen]"),
@@ -434,12 +488,13 @@ func TestWorkspaceGoClientSongAuditions(t *testing.T) {
 	snap("audition")
 	run(chromedp.EmulateViewport(390, 844), top)
 	snap("audition-mobile")
+	run(click("[data-wave] summary"), until(`!q('[data-wave-controls]').hidden&&q('[data-wave-status]').textContent.includes('Valley.wav')`))
 	run(chromedp.EmulateViewport(1410, 920), js(`window.sheet=q("[data-cue-sheet]").href;window.takeA=current();window.takeA.play()`),
 		until(`current().currentTime>3.4 && !current().paused`),
 		click("[data-track=B] [data-listen]"),
 		until(`window.takeA.paused && current().paused && current()!==window.takeA && Math.abs(current().currentTime-window.takeA.currentTime+.25)<.03 && !q("[data-timings]").value && q("[data-cue-sheet]").hidden`))
 
-	run(js(`change("[data-song-shot]","2")`), until(`Math.abs(current().currentTime-6)<.01`), click("[data-start-here]"),
+	run(until(`!q('[data-wave-controls]').hidden&&q('[data-wave-status]').textContent.includes('Ridge.mp3')`), click("[data-wave] summary"), js(`change("[data-song-shot]","2")`), until(`Math.abs(current().currentTime-6)<.01`), click("[data-start-here]"),
 		until(`q("[data-offset]").valueAsNumber===6 && q("[data-song-shot]").selectedIndex===0`),
 		js(`change("[data-offset]","25")`), until(`q("[data-offset]").valueAsNumber===6 && q("[data-song-status]").textContent.includes("previous start")`),
 		js(`change("[data-timings]","0 | Intro\n11 | Too late","input")`), until(`q("[data-cue-error]").textContent.includes("Line 2") && q("[data-cue-sheet]").hidden`),

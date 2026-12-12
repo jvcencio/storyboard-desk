@@ -44,6 +44,7 @@ type songTake struct {
 	duration, offset                        int64
 	slot, player, button, clear, input, fit js.Value
 	cues                                    []audition.Cue
+	wave                                    takeWave
 }
 
 func (t *songTake) reset() {
@@ -55,6 +56,7 @@ func (t *songTake) reset() {
 	}
 	t.file, t.source, t.raw = "", "", ""
 	t.cues = nil
+	t.wave = takeWave{generation: t.wave.generation + 1}
 	t.offset, t.duration = 0, 0
 	t.button.Set("disabled", true)
 	t.clear.Set("disabled", true)
@@ -91,6 +93,7 @@ type songDesk struct {
 	resetImport                                  func()
 	clearDraft                                   func()
 	motion                                       *songMotion
+	wave                                         *songWave
 }
 
 func mountAudition(parent context.Context, root js.Value) func() {
@@ -145,7 +148,9 @@ func mountAudition(parent context.Context, root js.Value) func() {
 	d.on(query(root, "[data-cue-list]"), "click", func(event js.Value) {
 		b := closest(event.Get("target"), "[data-cue-ms]")
 		if b.Truthy() && d.active != nil {
-			d.jump(int64(dataNumber(b, "cue-ms")) - d.active.offset)
+			at := int64(dataNumber(b, "cue-ms"))
+			d.jump(at - d.active.offset)
+			d.pickWaveCue(at)
 		}
 	})
 	frames := host.NewFrameSourceJS()
@@ -176,6 +181,7 @@ func mountAudition(parent context.Context, root js.Value) func() {
 	})
 	d.paint(0)
 	d.bindTempo()
+	d.bindWave()
 	d.on(query(root, "[data-example-pair]"), "click", func(js.Value) {
 		if len(d.takes) != 2 || d.takes[0].source != "" || d.takes[1].source != "" {
 			return
@@ -241,6 +247,7 @@ func (d *songDesk) bindMarkers() {
 		t.raw = raw
 		d.timings.Set("value", raw)
 		d.renderCues()
+		d.pickWaveCue(at)
 		b := query(d.root, fmt.Sprintf("[data-cue-ms='%d']", at))
 		if b.Truthy() {
 			list := query(d.root, "[data-cue-list]")
@@ -314,6 +321,7 @@ func (d *songDesk) bindTrack(t *songTake) {
 		}
 		clear()
 		file := files.Index(0)
+		t.wave.blob = file
 		t.file = file.Get("name").String()
 		t.source = js.Global().Get("URL").Call("createObjectURL", file).String()
 		t.clear.Set("disabled", false)
@@ -382,6 +390,7 @@ func (d *songDesk) bindTrack(t *songTake) {
 }
 
 func (d *songDesk) activate(t *songTake) {
+	defer d.selectWave()
 	if d.active != nil {
 		d.active.player.Call("pause")
 		d.sync()
@@ -448,6 +457,9 @@ func (d *songDesk) sync() {
 	}
 }
 func (d *songDesk) paint(ms int64) {
+	if d.wave != nil && d.wave.visible {
+		defer d.syncWave(false)
+	}
 	if d.motion != nil {
 		defer d.syncMotion()
 	}
@@ -503,6 +515,10 @@ func (d *songDesk) caption() {
 }
 
 func (d *songDesk) renderCues() {
+	d.pickWaveCue(-1)
+	if d.wave != nil && d.wave.visible {
+		defer d.syncWave(true)
+	}
 	d.clearDraft()
 	d.resetImport()
 	review := query(d.root, "[data-review-cues]")

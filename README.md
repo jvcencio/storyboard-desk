@@ -36,6 +36,8 @@ The same operations are available from the lab binary or the normal command-line
 ```sh
 ./build/lab/storyboard-lab -inspect -data-dir /path/to/workspace
 ./build/lab/storyboard-lab -lab-project :pick -data-dir /path/to/workspace
+./build/lab/storyboard-lab -lab-project :pick -data-dir /path/to/workspace -recover-media :local
+./build/lab/storyboard-lab -lab-project :pick -data-dir /path/to/workspace -recover-media /backups/yesterday.zip
 ./build/lab/storyboard-lab -checkpoint /backups/today.zip -data-dir /path/to/workspace
 ./build/lab/storyboard-lab -verify-checkpoint /backups/today.zip
 ./build/lab/storyboard-lab -lab-checkpoint /backups/today.zip

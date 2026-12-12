@@ -113,6 +113,7 @@ func (d *songDesk) bindTempo() {
 		js.CopyBytesToJS(samples, wav)
 		blob := js.Global().Get("Blob").New([]any{samples}, map[string]any{"type": "audio/wav"})
 		url := js.Global().Get("URL").Call("createObjectURL", blob).String()
+		target.wave.blob = blob
 		d.loadRecording(target, url, fmt.Sprintf("%d BPM.wav", f.BPM), raw, "Click track")
 		setText(status, fmt.Sprintf("Added %d BPM to take %s. Select %s and press play. The higher click starts a bar.", f.BPM, target.name, target.name))
 	})

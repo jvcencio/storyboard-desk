@@ -53,6 +53,8 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    If the project has saved soundtracks, choose Use a saved recording to
    try a current or earlier WAV with its own cue and section starts.
    Paste cues like "3.250 | Chorus", one per line, or choose Mark cue.
+   Open Waveform to see picture cuts above and song cues below.
+   Pick a cue, nudge the playhead and try Move cue to playhead or Undo move.
    Pick a cue and use Match a song moment to a cut to line up a shot.
    Download CSV before leaving. Open the same recording later and use
    Open a cue sheet or timing file to restore the offset and markers.
