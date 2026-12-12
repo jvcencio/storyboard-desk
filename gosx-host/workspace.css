@@ -562,6 +562,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .manual-pairs .audition-actions:last-child {align-items:center;margin:8px 0 0}
 .manual-pairs [data-pair-selectors][hidden],.manual-pairs[hidden]{display:none}
 .compare-cues [data-undo-alignment] {margin-bottom:10px}
+.audition-session label {margin:15px 0;max-width:460px}
+.audition-session pre {max-height:245px;overflow:auto;line-height:1.5}
+.audition-session [data-session-apply],.audition-session [data-session-download] {background:var(--sidebar);color:white}
+.session-tracks {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:15px}
+.session-tracks>div {background:#edf0e3;padding:12px;display:grid;gap:6px;overflow-wrap:anywhere}
+.audition-session [role=status]{overflow-wrap:anywhere}
+@media(max-width:640px){.session-tracks{grid-template-columns:minmax(0,1fr)}}
 .cue-deltas {max-height:320px;overflow:auto;border-block:1px solid var(--line)}
 .cue-deltas>div {display:grid;grid-template-columns:1fr 1.2fr 1.2fr 1fr;gap:8px;padding:10px;align-items:center;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .cue-deltas>div:nth-child(even) {background:var(--paper)}

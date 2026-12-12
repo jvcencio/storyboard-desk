@@ -55,7 +55,7 @@ func (d *songDesk) bindComparison() {
 	var pairs []audition.CuePair
 	var manual []audition.CuePair
 	var matching audition.Comparison
-	var rebuild bool
+	rebuild := true
 	var target *songTake
 	var start, position int64
 	var prepared [2]snapshot
@@ -203,6 +203,22 @@ func (d *songDesk) bindComparison() {
 		}
 		setText(pairStatus, note)
 	}
+	refreshSession := d.bindSession(func() []audition.CuePair { return manual }, func(s audition.Session) {
+		d.stopRehearsal()
+		for i, t := range d.takes {
+			t.player.Call("pause")
+			data := []audition.TakeState{s.A, s.B}[i]
+			t.raw, t.offset = data.Timings, data.Start
+			t.cues, _ = audition.Parse(t.raw, t.duration)
+			t.measure(d.shots[len(d.shots)-1].End)
+		}
+		prior, manual = nil, s.Manual
+		previous = audition.CuePair{}
+		prepared = state()
+		rebuild = true
+		d.timings.Set("value", d.active.raw)
+		d.applyOffset(d.active.offset, d.picture)
+	})
 	d.refreshComparison = func() {
 		now := state()
 		if len(manual) > 0 {
@@ -213,7 +229,8 @@ func (d *songDesk) bindComparison() {
 				}
 			}
 		}
-		if prior != nil && prior.after != state() {
+		refreshSession()
+		if prior != nil && prior.after != now {
 			prior = nil
 		}
 		undo.Set("hidden", prior == nil)
@@ -226,7 +243,9 @@ func (d *songDesk) bindComparison() {
 			}
 			return
 		}
-		if !rebuild && !result.Get("hidden").Bool() && prepared == now {
+		// An async fingerprint result changes session eligibility only.
+		// Keep a partially chosen manual pair even before the first match.
+		if !rebuild && prepared == now {
 			return
 		}
 		prepared = now

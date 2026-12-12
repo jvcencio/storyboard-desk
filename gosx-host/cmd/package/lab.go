@@ -68,6 +68,9 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    up. Apply to B to try it, or use Undo alignment to go back.
    Use Pair unmatched cues if both takes repeat a name or label
    the same moment differently. Pick the exact time on each side.
+   Save or resume an A/B comparison keeps a local JSON file with both
+   timing sheets and pairs. Keep each recording separately. Open the
+   JSON and load the matching audio on each side to restore timings.
    With measured footage, turn on Play selected clips. The song continues
    across gaps. Clips play muted within their trims.
    The lab synthesizes these examples locally. Clear both slots when done.

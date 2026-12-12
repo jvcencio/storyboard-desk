@@ -83,6 +83,7 @@ func (d *songDesk) checkSongFile(t *songTake) {
 			return
 		}
 		t.checking, t.fingerprint = false, sum
+		d.refreshComparison()
 		if d.active == t {
 			d.refreshSongCopy()
 			query(d.root, "[data-cue-file]").Set("disabled", false)

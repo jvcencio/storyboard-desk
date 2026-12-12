@@ -110,7 +110,25 @@ func (w workspacePage) auditionView() gosx.Node {
 				el("a", attrs("class", "button", "data-working-csv", "", "hidden", ""), txt("Download CSV for this WAV ↓"))),
 			el("p", attrs("class", "fine", "role", "status", "data-working-status", "")),
 			el("p", attrs("class", "fine", "data-working-cues", ""))),
-		cueComparison(), w.auditionDraft())
+		cueComparison(), auditionSession(), w.auditionDraft())
+}
+
+func auditionSession() gosx.Node {
+	return cls("details", "compare-cues audition-session", attrs("data-session", ""),
+		el("summary", txt("Save or resume an A/B comparison")),
+		el("p", txt("Keep both picture starts, cue lists and manual pairs together. The JSON includes filenames, audio fingerprints and cue text. Audio and storyboard files stay separate.")),
+		cls("div", "audition-actions",
+			el("a", attrs("class", "button", "data-session-download", "", "hidden", "", "download", "song-comparison.json"), txt("Save comparison file ↓")),
+			cls("span", "fine", attrs("data-session-info", ""))),
+		el("label", txt("Open a saved comparison"), el("input", attrs("type", "file", "data-session-file", "", "accept", ".json,application/json"))),
+		el("div", attrs("data-session-preview", "", "hidden", ""),
+			cls("div", "session-tracks", el("div", attrs("data-session-a", "")), el("div", attrs("data-session-b", ""))),
+			el("details", el("summary", txt("Review cue lists and manual pairs")), el("pre", attrs("tabindex", "0", "data-session-lines", "")))),
+		el("p", attrs("role", "status", "data-session-status", "")),
+		cls("div", "audition-actions",
+			el("button", attrs("type", "button", "data-session-apply", "", "hidden", ""), txt("Restore both takes’ timings")),
+			el("button", attrs("type", "button", "data-session-cancel", "", "hidden", ""), txt("Close preview")),
+			el("button", attrs("type", "button", "data-session-undo", "", "hidden", ""), txt("Undo restore"))))
 }
 
 func captionDraftPanel() gosx.Node {

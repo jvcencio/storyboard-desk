@@ -210,6 +210,7 @@ func mountAudition(parent context.Context, root js.Value) func() {
 		d.clearDraft()
 		d.resetCaptions()
 		hideDownload(query(root, "[data-compare-download]"))
+		hideDownload(query(root, "[data-session-download]"))
 		if d.motion != nil {
 			d.motion.clear()
 		}

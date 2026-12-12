@@ -33,7 +33,9 @@ Pairing leaves the cue lists and offsets alone. **Undo last pair** removes the l
 
 Choose **Chorus** and preview adjusting B. On the sample, all four pairs line up if picture starts 1.500 seconds into B. Check the other rows for timing differences that would remain. **Apply to B** changes its picture start and pauses on that cue. Listen with **Play A then B**. **Undo alignment** restores the previous start until you change the cues, recordings or start times.
 
-**Download current comparison** saves the active offsets and matching labels, filenames, times, shot titles and positions. Check this CSV before sharing. To resume later, download each take’s own cue sheet as well.
+**Download current comparison** saves the active offsets and matching labels, filenames, times, shot titles and positions. Check this CSV before sharing.
+
+To keep working later, expand **Save or resume an A/B comparison** and choose **Save comparison file**. This local JSON includes both filenames, fingerprints, cue text, picture starts and manual pairs. Keep the original recordings separately. Open the file in Song auditions and load the indicated recordings in slots A and B. The browser checks their SHA-256 fingerprints and durations before enabling **Restore both takes’ timings**. The same audio can have a new name. **Undo restore** works until the next timing, pairing or recording change. For an individual track, use its cue sheet CSV.
 
 ### Place cues on the waveform
 
