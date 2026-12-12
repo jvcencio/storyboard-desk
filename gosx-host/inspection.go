@@ -57,24 +57,6 @@ func inspectionRequest(r *http.Request) bool {
 }
 func (w workspacePage) inspection() bool { return w.store != nil && w.store.inspect }
 
-func (w *workspacePage) loadInspection() {
-	if w.view != "readiness" || w.project == nil {
-		return
-	}
-	jobs, err := w.store.auxDocuments("cloud/jobs")
-	if err != nil {
-		w.cloudError = err.Error()
-		return
-	}
-	var own []ProjectDocument
-	for _, job := range jobs {
-		if shotText(job, "project_id") == shotText(w.project, "id") {
-			own = append(own, job)
-		}
-	}
-	w.cloudState = ProjectDocument{"jobs": rawValue(own)}
-}
-
 func (w workspacePage) inspectShot() gosx.Node {
 	parts := []any{attrs("id", "shot-editor"), w.briefNavigation(), cls("p", "eyebrow", txt("Saved shot brief")), el("h2", txt(shotText(w.shot, "title")))}
 	for _, k := range shotFields {

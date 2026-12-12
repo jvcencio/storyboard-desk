@@ -29,6 +29,8 @@ For music projects, the coverage bars compare usable preferred ranges included i
 
 In audio-first projects the scene list identifies missing or outdated locks. Open findings include saved cuts.
 
+Expand **Review open items** in Readiness for the project’s unfinished generation requests, unsettled planning tasks and open findings. Shot links lead to the full sequence. A scene filter only narrows the shot list. Read-only inspection shows saved status without resuming any work. In a one-project trial the generation receipts stay in the original workspace. Use **Inspect** there for their latest saved status.
+
 In **Media Library**, choose a shot, a scope and a status. Search by filename, shot, scene, take number, review notes or angle. Press **Apply filters**. The destination named above the file picker is where an upload will go. The library shows up to 12 takes per page. **Pin for comparison** keeps a take while you browse other shots. Choose **Compare with pinned take** to see the pair without changing either selection. Two playable clips share a muted transport and scrubber aligned to the saved in points. Playback ends at the shorter range. **Clear comparison** removes the pair from the view.
 
 When comparing two stills, choose **Split view** and drag across the image or use the slider. Use **A only** and **B only** to switch between frames. Zoom to 2× or 4× and scroll to pan. The images keep their original proportions. The titles above the images open their source cards.

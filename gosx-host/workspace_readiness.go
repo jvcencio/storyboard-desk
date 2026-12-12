@@ -184,32 +184,33 @@ func (w workspacePage) readiness() gosx.Node {
 }
 
 func (w workspacePage) readinessReviews(base string, stale int) gosx.Node {
-	jobs, open, planning := 0, 0, 0
-	for _, j := range list(w.cloudState, "jobs") {
-		if cloudJobRuleFor(j).unfinished {
-			jobs++
-		}
-	}
+	var open []ProjectDocument
+	var planning []planningJob
 	for _, n := range list(w.project, "cut_notes") {
 		if shotText(n, "state") == "Open" {
-			open++
+			open = append(open, n)
 		}
 	}
 	log, e := readPlanning(w.project)
-	for _, j := range log.Jobs {
-		if activePlanningStatus(j.Status) || j.Status == "unknown" {
-			planning++
+	if e == nil {
+		for _, j := range log.Jobs {
+			if activePlanningStatus(j.Status) || j.Status == "unknown" {
+				planning = append(planning, j)
+			}
 		}
 	}
-	jobText := countLabel(jobs, "unfinished generation request")
+	jobText := countLabel(len(w.pendingGeneration), "unfinished generation request")
+	if w.hasTrial() {
+		jobText = "Generation receipts stayed in the original workspace"
+	}
 	if w.cloudError != "" {
 		jobText = "Generation status unavailable"
 	}
-	planText := countLabel(planning, "unsettled planning task")
+	planText := countLabel(len(planning), "unsettled planning task")
 	if e != nil {
 		planText = "Planning status unavailable"
 	}
-	findings := countLabel(open, "open finding") + " across cuts"
+	findings := countLabel(len(open), "open finding") + " across cuts"
 	rows := []any{}
 	if w.scene != "" {
 		rows = append(rows, el("strong", txt("Project activity")))
@@ -222,7 +223,7 @@ func (w workspacePage) readinessReviews(base string, stale int) gosx.Node {
 	if stale > 0 {
 		rows = append(rows, link(countLabel(stale, "outdated direction review"), base+"&show=direction#readiness", "ready-link needs-work"))
 	}
-	return cls("div", "readiness-review", rows...)
+	return gosx.Fragment(cls("div", "readiness-review", rows...), w.activityPanel(planning, open))
 }
 
 func (w workspacePage) performanceProgress(playback map[string]scenePlayback) gosx.Node {

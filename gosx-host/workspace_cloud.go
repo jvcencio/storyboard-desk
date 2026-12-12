@@ -150,6 +150,9 @@ func (h *workspaceHandler) cloudCommand(rw http.ResponseWriter, r *http.Request,
 	return nil, err
 }
 func (w workspacePage) generation() gosx.Node {
+	if w.hasTrial() {
+		return cls("section", "paper", el("h2", txt("Generation history")), el("p", txt("Generation receipts stayed in the original workspace. Use read-only inspection there to check unfinished work. This temporary trial cannot submit or resume requests.")))
+	}
 	if w.cloudError != "" {
 		return cls("div", "error", txt(w.cloudError))
 	}

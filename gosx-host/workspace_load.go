@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"unicode/utf8"
 
 	jsonv2 "github.com/go-json-experiment/json"
@@ -197,7 +198,13 @@ func (h *workspaceHandler) loadPageFeatures(w *workspacePage) {
 		if err != nil {
 			w.planningError = err.Error()
 		}
-	case "generate", "scene-audio", "readiness":
+	case "generate", "scene-audio":
+		if w.view == "generate" && w.labMode() {
+			jobs := w.savedGenerationReceipts()
+			sort.SliceStable(jobs, func(i, j int) bool { return shotText(jobs[i], "created_at") > shotText(jobs[j], "created_at") })
+			w.cloudState = ProjectDocument{"jobs": rawValue(jobs)}
+			return
+		}
 		cloud, err := h.store.Cloud()
 		if err != nil {
 			w.cloudError = err.Error()

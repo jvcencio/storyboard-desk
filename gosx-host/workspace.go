@@ -45,6 +45,7 @@ type workspacePage struct {
 	library                                             libraryQuery
 	showDrawing                                         bool
 	readinessFilter                                     string
+	pendingGeneration                                   []generationSummary
 	sectionID, reviewFrom                               string
 	files                                               *fileReport
 	submission                                          action.View
@@ -627,9 +628,9 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 			}
 		}
 	}
-	if w.inspection() {
-		w.loadInspection()
-	} else {
+	if w.view == "readiness" && w.project != nil {
+		w.readGenerationActivity()
+	} else if !w.inspection() {
 		h.loadPageFeatures(&w)
 	}
 	rw.Header().Set("Content-Type", "text/html; charset=utf-8")

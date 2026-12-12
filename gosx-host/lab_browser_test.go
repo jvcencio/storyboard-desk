@@ -40,6 +40,33 @@ func labScreens(t *testing.T, ctx context.Context, inspect bool) func(string) {
 	}
 }
 
+func TestWorkspaceGoClientReadinessActivity(t *testing.T) {
+	s := testStore(t)
+	p := activityFixture(t, s)
+	before := storeHashes(t, s.path)
+	r, e := openInspection(s.path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer r.Close()
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: r, csrf: "test"})
+	top := chromedp.Evaluate("document.querySelector('#readiness').scrollIntoView()", nil)
+	run := func(actions ...chromedp.Action) {
+		t.Helper()
+		if err := chromedp.Run(ctx, actions...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap := labScreens(t, ctx, true)
+	run(chromedp.EmulateViewport(1460, 935), chromedp.Navigate(origin+pageURL(shotText(p, "id"), "readiness", "", "")+"#readiness"), browserReady(), chromedp.Click(".readiness-activity summary", chromedp.ByQuery), chromedp.WaitVisible(".activity-item", chromedp.ByQuery), top)
+	snap("activity")
+	run(chromedp.EmulateViewport(390, 844), chromedp.Evaluate("document.querySelector('.readiness-activity').scrollIntoView()", nil))
+	snap("activity-mobile")
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("activity wrote to source files")
+	}
+}
+
 func TestWorkspaceGoClientReleaseCheck(t *testing.T) {
 	s := testStore(t)
 	p, rel := releaseFixture(t, s)
