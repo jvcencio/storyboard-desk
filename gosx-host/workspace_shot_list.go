@@ -39,13 +39,11 @@ func (s *ProjectStore) shotListCSV(id string, values url.Values) (string, []byte
 		}
 		shot := r.shot
 		sid := shotText(shot, "id")
-		still := selectedAsset(shot, "keyframe")
-		clip := selectedAsset(shot, "clip")
 		start, end := "", ""
-		if clip != nil {
-			start = seconds(number(clip, "in_seconds"))
-			if t := rangeEnd(clip); t > 0 {
-				end = seconds(t)
+		if r.selected {
+			start = seconds(r.in)
+			if r.end > 0 {
+				end = seconds(r.end)
 			}
 		}
 		direction := shotText(object(shot, "direction_review"), "verdict")
@@ -61,7 +59,7 @@ func (s *ProjectStore) shotListCSV(id string, values url.Values) (string, []byte
 		}
 		writer.Write([]string{
 			sheet.Text(shotText(p, "title")), rev, fmt.Sprintf("%03d", r.number), sheet.Text(sid), sheet.Text(shotText(shot, "scene")), sheet.Text(shotText(shot, "title")),
-			seconds(r.start), seconds(number(shot, "duration")), r.starter, sheet.Text(shotText(still, "original_name")), r.clip, sheet.Text(shotText(clip, "original_name")), start, end, sheet.Text(direction), audio,
+			seconds(r.start), seconds(number(shot, "duration")), r.starter, sheet.Text(r.stillName), r.clip, sheet.Text(r.clipName), start, end, sheet.Text(direction), audio,
 		})
 	}
 	writer.Flush()

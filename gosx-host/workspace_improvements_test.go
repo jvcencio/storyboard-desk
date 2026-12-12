@@ -208,6 +208,26 @@ func TestPlaybackTimelineRevisitedScenes(t *testing.T) {
 	}
 }
 
+func TestReadinessSelectedMedia(t *testing.T) {
+	for _, tc := range []struct{ assets, want string }{
+		{`[{"kind":"clip","duration_seconds":8}]`, "No clip"},
+		{`[{"id":"a","kind":"keyframe","duration_seconds":8}]`, "No clip"},
+		{`[{"id":"a","kind":"clip","duration_seconds":8,"out_seconds":null}]`, "Check duration"},
+		{`[{"id":"a","kind":"clip","duration_seconds":8,"out_seconds":9}]`, "Check range"},
+		{`[{"id":"a","kind":"clip","duration_seconds":8,"in_seconds":-1}]`, "Check range"},
+		{`[{"id":"a","kind":"clip","duration_seconds":8,"in_seconds":3.001}]`, "0.001 s short"},
+		{`[{"id":"a","kind":"clip","duration_seconds":8,"out_seconds":4.99}]`, "0.01 s short"},
+		{`[null,{"id":"a","kind":"clip","duration_seconds":8}]`, "8.00 s available"},
+		{`[{"id":"b","id":"a","binned_at":false,"duration_seconds":6}]`, "6.00 s available"},
+	} {
+		s := ProjectDocument{"assets": []byte(tc.assets), "selected_clip": rawValue("a"), "duration": rawValue(5)}
+		q := measureShot(s, nil, 0)
+		if q.clip != tc.want || q.starter != "No starter" {
+			t.Errorf("%s: got %s / %s", tc.assets, q.clip, q.starter)
+		}
+	}
+}
+
 func TestReadinessMusicAndClipDurations(t *testing.T) {
 	s := ProjectDocument{"title": rawValue("Clip"), "selected_clip": rawValue("a"), "duration": rawValue(5)}
 	clip := ProjectDocument{"id": rawValue("a"), "kind": rawValue("clip"), "sha256": rawValue("v1"), "in_seconds": rawValue(2)}

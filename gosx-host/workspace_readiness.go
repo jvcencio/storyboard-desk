@@ -1,10 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
-	"m31labs.dev/gosx"
 	"net/url"
 	"strings"
+
+	jsonv2 "github.com/go-json-experiment/json"
+	"github.com/go-json-experiment/json/jsontext"
+	"m31labs.dev/gosx"
 )
 
 type shotProgress struct {
@@ -12,32 +16,85 @@ type shotProgress struct {
 	number                                       int
 	start                                        float64
 	starter, clip                                string
+	stillName, clipName                          string
+	in, end                                      float64
 	approved, selected, short, unmeasured, stale bool
+}
+
+// Read at most one asset array for both selections. Empty slots need no
+// lookup. Preserve the distinction between a missing out point and one set
+// explicitly to zero or null on an older board.
+type progressTake struct {
+	ID       string         `json:"id"`
+	Kind     string         `json:"kind"`
+	Binned   string         `json:"binned_at"`
+	Name     string         `json:"original_name"`
+	In       float64        `json:"in_seconds"`
+	Duration float64        `json:"duration_seconds"`
+	Out      jsontext.Value `json:"out_seconds"`
+}
+
+func progressSelections(s ProjectDocument) (still, clip *progressTake) {
+	starterID, clipID := shotText(s, "selected_keyframe"), shotText(s, "selected_clip")
+	if (starterID == "" && clipID == "") || len(s["assets"]) == 0 {
+		return
+	}
+	var takes []progressTake
+	if err := jsonv2.Unmarshal(s["assets"], &takes); err != nil {
+		// Duplicate keys and non-string values use the legacy reader.
+		takes = nil
+		for _, a := range list(s, "assets") {
+			takes = append(takes, progressTake{ID: shotText(a, "id"), Kind: shotText(a, "kind"), Binned: shotText(a, "binned_at"), Name: shotText(a, "original_name"), In: number(a, "in_seconds"), Duration: number(a, "duration_seconds"), Out: jsontext.Value(a["out_seconds"])})
+		}
+	}
+	for i := range takes {
+		t := &takes[i]
+		if t.ID == "" || t.Binned != "" {
+			continue
+		}
+		if still == nil && t.ID == starterID && (t.Kind == "" || t.Kind == "keyframe") {
+			still = t
+		}
+		if clip == nil && t.ID == clipID && (t.Kind == "" || t.Kind == "clip") {
+			clip = t
+		}
+	}
+	return
 }
 
 func measureShot(s, p ProjectDocument, index int) shotProgress {
 	r := shotProgress{shot: s, number: (index + 1) * 10, starter: "No starter", clip: "No clip"}
-	if selectedAsset(s, "keyframe") != nil {
+	still, take := progressSelections(s)
+	if still != nil {
+		r.stillName = still.Name
 		r.approved = imageApproved(p, s)
 		r.starter = "Review needed"
 		if r.approved {
 			r.starter = "Approved"
 		}
 	}
-	if a := selectedAsset(s, "clip"); a != nil {
+	if take != nil {
 		r.selected = true
-		end := rangeEnd(a)
-		available := max(0, end-number(a, "in_seconds"))
+		r.clipName = take.Name
+		r.in, r.end = take.In, take.Duration
+		if len(take.Out) > 0 {
+			r.end = 0
+			_ = json.Unmarshal(take.Out, &r.end)
+		}
+		available := max(0, r.end-r.in)
 		target := number(s, "duration")
 		switch {
-		case end <= 0:
+		case r.end <= 0:
 			r.unmeasured = true
 			r.clip = "Check duration"
+		case r.in < 0 || r.in >= r.end || take.Duration > 0 && r.end > take.Duration+.001:
+			r.unmeasured = true
+			r.clip = "Check range"
 		case available+0.0001 < target:
 			r.short = true
-			r.clip = fmt.Sprintf("%.2f s short", target-available)
+			r.clip = sectionSeconds(target-available) + " short"
 		default:
-			r.clip = fmt.Sprintf("%.2f s available", available)
+			r.clip = sectionSeconds(available) + " available"
 		}
 	}
 	return r
