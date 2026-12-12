@@ -20,7 +20,12 @@ func (w workspacePage) direction() gosx.Node {
 	values["aspect"] = shotText(w.project, "aspect")
 	values["runtime_limit_seconds"] = fmt.Sprint(number(w.project, "runtime_limit_seconds"))
 	values["music_video"] = strconv.FormatBool(boolean(w.project, "music_video"))
-	return ProjectEditor(ProjectEditorProps{Form: w.form("/project"), Values: values})
+	editor := ProjectEditor(ProjectEditorProps{Form: w.form("/project"), Values: values})
+	if w.canReviewProject() {
+		keys := append([]string{"aspect", "runtime_limit_seconds", "music_video"}, projectTextFields...)
+		return fragment(cls("section", "paper project-recovery", w.briefRecovery(values, keys, projectFieldNames)), editor)
+	}
+	return editor
 }
 
 func ProjectEditor(props ProjectEditorProps) gosx.Node {

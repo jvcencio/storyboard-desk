@@ -8,7 +8,7 @@ import "syscall/js"
 // the original fields intact until every difference has an explicit choice.
 func (forms *formState) mountShotRecovery() {
 	panel := query(forms.doc, "#review-brief[data-revision]")
-	form := query(forms.doc, "#shot-editor form[data-rejected-draft][action='/save']")
+	form := query(forms.doc, "#shot-editor form[data-rejected-draft][action='/save'],form[data-rejected-draft][action='/project']")
 	if !panel.Truthy() || !form.Truthy() {
 		return
 	}
@@ -30,6 +30,11 @@ func (forms *formState) mountShotRecovery() {
 			if query(row, "input[value=saved]:checked").Truthy() {
 				field := form.Get("elements").Call("namedItem", attr(row, "data-field"))
 				saved := attr(row, "data-saved")
+				if field.Get("type").String() == "checkbox" {
+					field.Set("checked", saved == "true")
+					row.Set("hidden", true)
+					return
+				}
 				if field.Get("tagName").String() == "SELECT" {
 					// Preserve a custom value from an older board.
 					field.Set("value", saved)

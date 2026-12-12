@@ -143,6 +143,8 @@ In the lab, open **Plans & handoffs → Refine the plan**. Paste a revision of t
 
 If a second window saves while you are editing a shot in the lab, **Review your draft** shows all differences with the saved brief, including fields that changed in the other window. Choose **Use saved** or **Keep draft** for each one. **Prepare reviewed draft** updates only the form. Check the result and choose **Save shot brief** to commit your changes. Another intervening save will prompt you to review again. This comparison is available while the same shot still exists.
 
+The same recovery is available in **Brief & appearance** for project fields, including lyrics, music mode, format and episode budget. Review every difference before choosing **Save project**. Selecting the saved lyrics preserves their original line breaks.
+
 ### Read-only inspection
 
 Choose **Inspect** from **Storyboard Desk Tools.command** and select a workspace folder. Storyboard, Readiness, Episode map, Scene audio, Review sequence, Music & lyrics, Song sections, Media Library, References and Exports are available without starting background workers or taking the writer lock. Refresh to see newly saved revisions. All edits are disabled and the inspector cannot make paid requests. A warning identifies unreadable projects. Their files remain in place.

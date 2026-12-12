@@ -53,7 +53,21 @@ func decodeProjectEdit(values map[string]string) (ProjectEditCommand, map[string
 }
 
 func (command ProjectEditCommand) apply(store *ProjectStore) (ProjectDocument, error) {
-	return store.UpdateProject(command.ProjectID, command.Revision, command.patch())
+	return store.mutate(command.ProjectID, command.Revision, command.edit())
+}
+
+func (command ProjectEditCommand) edit() func(ProjectDocument) error {
+	return func(p ProjectDocument) error {
+		patch := command.patch()
+		// Saving another field must not rewrite the line endings of
+		// unchanged lyrics or a saved brief chosen during recovery.
+		for k, text := range command.Text {
+			if sameFormText(shotText(p, k), text) {
+				delete(patch, k)
+			}
+		}
+		return editProject(patch)(p)
+	}
 }
 
 func (command ProjectEditCommand) patch() ProjectDocument {

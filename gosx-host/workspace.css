@@ -599,6 +599,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .brief-review span {min-width:0;color:var(--ink);line-height:1.4;white-space:pre-wrap}
 .brief-review strong {display:block;color:var(--muted);font-weight:600}
 .brief-review button:disabled {opacity:.55;cursor:default}
+.project-recovery .brief-review {margin:0;border:0;padding:0}
+.project-recovery .brief-review label {flex-direction:row}
+.project-recovery .brief-review input {margin:2px 0 0}
+.project-recovery .brief-review span {max-height:18rem;overflow:auto;flex:1}
+@media(min-width:960px){.project-recovery .brief-review fieldset {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
 #move-shot {scroll-margin-top:16px;overflow-wrap:anywhere}
 .order-picker {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:12px}
 .paper .order-picker>label,.paper .order-picker>button {margin:0;min-width:0}

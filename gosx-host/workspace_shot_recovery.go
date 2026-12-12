@@ -11,20 +11,32 @@ import (
 // Use the identities of the loaded objects, never the fallback controls from
 // a rejected form. A missing shot may have been replaced by a different one.
 func (w workspacePage) canReviewShot() bool {
-	if !w.labMode() || w.inspection() || w.shared || w.shot == nil || w.submission.Name != "/save" || w.submission.Status != http.StatusConflict {
+	return w.shot != nil && w.canReviewDraft("/save") && shotText(w.shot, "id") != "" && w.submission.Result.Values["shot"] == shotText(w.shot, "id")
+}
+
+func (w workspacePage) canReviewProject() bool {
+	return w.view == "direction" && w.canReviewDraft("/project")
+}
+
+func (w workspacePage) canReviewDraft(action string) bool {
+	if !w.labMode() || w.inspection() || w.shared || w.submission.Name != action || w.submission.Status != http.StatusConflict {
 		return false
 	}
 	v := w.submission.Result.Values
 	scope := w.formScope()
 	rev, err := strconv.Atoi(v["revision"])
 	return err == nil && rev > 0 && rev < documentRevision(w.project) &&
-		scope.ProjectID != "" && scope.ShotID != "" && v["project"] == scope.ProjectID && v["shot"] == scope.ShotID
+		scope.ProjectID != "" && v["project"] == scope.ProjectID
 }
 
 func (w workspacePage) shotRecovery(saved map[string]string) gosx.Node {
 	if !w.canReviewShot() {
 		return gosx.Fragment()
 	}
+	return w.briefRecovery(saved, append([]string{"duration"}, shotFields...), fieldLabels)
+}
+
+func (w workspacePage) briefRecovery(saved map[string]string, keys []string, labels map[string]string) gosx.Node {
 	v := w.submission.Result.Values
 	current := w.formScope().Revision
 	children := []any{attrs("id", "review-brief", "data-revision", current),
@@ -33,18 +45,32 @@ func (w workspacePage) shotRecovery(saved map[string]string) gosx.Node {
 		el("p", txt(fmt.Sprintf("You edited revision %s. The board is now at revision %s.", v["revision"], current))),
 	}
 	var rows []any
-	for _, key := range append([]string{"duration"}, shotFields...) {
+	for _, key := range keys {
 		draft, present := v[key]
 		latest := saved[key]
 		if !present || sameFormText(draft, latest) {
 			continue
 		}
-		label := fieldLabels[key]
-		if key == "duration" {
+		label := labels[key]
+		if key == "duration" || key == "runtime_limit_seconds" {
 			if n, err := strconv.ParseFloat(draft, 64); err == nil && fmt.Sprint(n) == latest {
 				continue
 			}
-			label = "Target duration (seconds)"
+			if key == "duration" {
+				label = "Target duration (seconds)"
+			}
+		}
+		if key == "music_video" {
+			if draft == "true" {
+				draft = "On"
+			} else {
+				draft = "Off"
+			}
+			if latest == "true" {
+				latest = "On"
+			} else {
+				latest = "Off"
+			}
 		}
 		choice := func(kind, title, value string) gosx.Node {
 			if value == "" {
@@ -52,7 +78,7 @@ func (w workspacePage) shotRecovery(saved map[string]string) gosx.Node {
 			}
 			return el("label", el("input", attrs("name", "choice-"+key, "type", "radio", "value", kind, "autocomplete", "off")), el("span", el("strong", txt(title)), txt(value)))
 		}
-		rows = append(rows, el("fieldset", attrs("data-field", key, "data-saved", latest),
+		rows = append(rows, el("fieldset", attrs("data-field", key, "data-saved", saved[key]),
 			el("legend", txt(label)), choice("saved", "Use saved", latest), choice("draft", "Keep draft", draft)))
 	}
 	message := "Choose a value for every difference. Preparing a draft only updates this form. You can still edit before saving."

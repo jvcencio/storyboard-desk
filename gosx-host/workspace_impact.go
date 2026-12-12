@@ -81,7 +81,7 @@ func previewEdit(before ProjectDocument, endpoint string, v map[string]string) (
 		if len(fields) != 0 {
 			return impact, fmt.Errorf("check the project fields before previewing")
 		}
-		edit = editProject(command.patch())
+		edit = command.edit()
 	case "/plan":
 		plan, e := decodeDocument(v["plan"])
 		if e != nil {

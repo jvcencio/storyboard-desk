@@ -139,6 +139,11 @@ func (f FormView) field(label, name, value, kind string) gosx.Node {
 		if name == "plan" || name == "template" {
 			limit = "1048576"
 		}
+		// The HTML parser consumes the first line break after a textarea
+		// start tag. Escape it with one extra LF to keep intentional space.
+		if strings.HasPrefix(value, "\n") || strings.HasPrefix(value, "\r") {
+			value = "\n" + value
+		}
 		input = el("textarea", attrs("name", name, "rows", "3", "maxlength", limit), f.validationAttrs(name), txt(value))
 	case "checkbox":
 		a := []any{attrs("type", "checkbox", "name", name, "value", "true"), f.validationAttrs(name)}
@@ -151,7 +156,7 @@ func (f FormView) field(label, name, value, kind string) gosx.Node {
 		if kind == "number" {
 			step := "0.01"
 			// Measured media and saved cuts routinely fall between hundredths.
-			if f.Action == "/clip-range" || f.Action == "/place" || name == "in_seconds" || name == "out_seconds" || name == "duration" || name == "start_seconds" || name == "end_seconds" || name == "part_seconds" {
+			if f.Action == "/clip-range" || f.Action == "/place" || name == "runtime_limit_seconds" || name == "in_seconds" || name == "out_seconds" || name == "duration" || name == "start_seconds" || name == "end_seconds" || name == "part_seconds" {
 				step = "any"
 			}
 			a = append(a, "step", step, "min", "0")
