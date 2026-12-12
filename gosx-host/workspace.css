@@ -282,6 +282,17 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .audition h2,.audition h3,.audition p {margin-block:4px 10px}
 .audition-layout,.audition-cues {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(360px,1fr);gap:26px}
 .audition-layout {margin-top:20px}
+.song-tempo {border-block:1px solid var(--line);padding:12px 0}
+.tempo-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:26px;margin-top:12px}
+.tempo-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.song-tempo .audition-actions label {flex-direction:row;align-items:center}
+.song-tempo [data-bpm] {width:5.5rem}
+.song-tempo [data-tempo-fit] {font-size:14px;margin-block:10px}
+.song-tempo .fine {font-size:13px;line-height:1.5}
+.song-tempo textarea {line-height:1.45;min-height:7.5rem;margin:10px 0 6px}
+.song-tempo button {padding:8px 12px;font-size:13px}
+@media(max-width:850px){.tempo-grid {grid-template-columns:minmax(0,1fr);gap:10px}}
+@media(max-width:540px){.tempo-fields {grid-template-columns:minmax(0,1fr)}.song-tempo textarea {min-height:11rem}}
 .audition-screen,.audition-source,.audition-slot {display:flex;flex-direction:column;gap:10px;min-width:0}
 .audition-art {position:relative;background:var(--sidebar);color:#edf0e3;aspect-ratio:16/9;display:grid;place-items:center;border-radius:6px;overflow:hidden}
 .audition-art img,.audition-art video {position:absolute;inset:0;width:100%;height:100%;object-fit:contain}

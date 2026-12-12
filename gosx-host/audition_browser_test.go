@@ -16,6 +16,65 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
+func TestWorkspaceGoClientAuditionTempo(t *testing.T) {
+	s := testStore(t)
+	s.lab = true
+	p, e := seedLab(s, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	before := storeHashes(t, s.path)
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: s, csrf: "lab"})
+	var mu sync.Mutex
+	var unexpected []string
+	chromedp.ListenTarget(ctx, func(event any) {
+		if r, ok := event.(*network.EventRequestWillBeSent); ok {
+			u := r.Request.URL
+			if r.Request.Method != "GET" || (!strings.HasPrefix(u, origin+"/") && !strings.HasPrefix(u, "blob:"+origin+"/") && !strings.HasPrefix(u, "data:")) || strings.Contains(u, "piano") {
+				mu.Lock()
+				unexpected = append(unexpected, r.Request.Method+" "+u)
+				mu.Unlock()
+			}
+		}
+	})
+	run := func(a ...chromedp.Action) {
+		t.Helper()
+		if err := chromedp.Run(ctx, a...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	js := func(expr string) chromedp.Action { return chromedp.Evaluate(expr, nil) }
+	poll := func(expr string) chromedp.Action {
+		return chromedp.Poll(expr, nil, chromedp.WithPollingTimeout(5*time.Second))
+	}
+	click := func(sel string) chromedp.Action { return chromedp.Click(sel, chromedp.ByQuery) }
+	snap := labScreens(t, ctx, false)
+	top := js(`q("[data-tempo]").scrollIntoView()`)
+	run(chromedp.EmulateViewport(1410, 960), network.Enable(), chromedp.Navigate(origin+pageURL(shotText(p, "id"), "audition", "", "")+"#audition"), browserReady(),
+		js(`window.q=s=>document.querySelector(s);window.current=()=>q('#audition audio:not([hidden])');window.setBpm=n=>{q('[data-bpm]').value=n;q('[data-bpm]').dispatchEvent(new Event('input'))}`),
+		click("[data-tempo] summary"), poll(`q('[data-bpm]').value==='80' && q('[data-tempo-fit]').textContent.includes('5 of 5')`),
+		js(`setBpm(40.5)`), poll(`q('[data-tempo-track]').disabled && q('#tempo-brief').value==='' && q('[data-copy="tempo-brief"]').disabled`),
+		click("[data-tempos] button"), chromedp.SendKeys("[data-tempo-style]", "Warm piano, brushed drums", chromedp.ByQuery),
+		js(`const change=q('[data-tempo-accent]');change.selectedIndex=2;change.dispatchEvent(new Event('change'))`),
+		poll(`['Warm piano','80 BPM','6.000 seconds','18.000 seconds'].every(v=>q('#tempo-brief').value.includes(v))&&!['First light','Crossing','glint','Ridge','/media/'].some(v=>q('#tempo-brief').value.includes(v))`),
+		click("[data-tempo-track]"), poll(`current()?.duration===18 && current().src.startsWith('blob:') && q('[data-timings]').value.endsWith('15.000 | Bar 6')`),
+		click("[data-cue-ms='6000']"), poll(`q('[data-song-shot]').selectedIndex===2 && !current().seeking`), top)
+	snap("tempo-brief")
+	run(chromedp.EmulateViewport(390, 844), top)
+	snap("tempo-brief-mobile")
+	run(js(`current().muted=true;current().play()`), poll(`current().currentTime>6.1`),
+		js(`current().pause();window.sourceA=current().src;setBpm(120)`), click("[data-tempo-track]"),
+		poll(`!q('[data-track=B] [data-listen]').disabled`), click("[data-track=B] [data-listen]"),
+		poll(`current().src!==sourceA && q('[data-current-cue]').textContent==='Bar 4'`),
+		js(`window.sourceB=current().src`), click("[data-tempo-track]"), poll(`q('[data-tempo-status]').textContent.startsWith('Both takes') && current().src===sourceB`),
+		click("[data-track=A] [data-listen]"), poll(`current().src===sourceA && q('[data-current-cue]').textContent==='Bar 3'`))
+	mu.Lock()
+	defer mu.Unlock()
+	if len(unexpected) > 0 || !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatalf("tempo left the tab or wrote data %v", unexpected)
+	}
+}
+
 func TestWorkspaceGoClientSavedSongs(t *testing.T) {
 	s := testStore(t)
 	s.lab = true

@@ -150,6 +150,7 @@ func mountAudition(parent context.Context, root js.Value) func() {
 		})
 	})
 	d.paint(0)
+	d.bindTempo()
 	d.on(query(root, "[data-example-pair]"), "click", func(js.Value) {
 		if len(d.takes) != 2 || d.takes[0].source != "" || d.takes[1].source != "" {
 			return

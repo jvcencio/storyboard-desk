@@ -15,6 +15,14 @@
 
 **Optional Suno timing request.** Expand **Get timings from Suno** to copy a generic request. In a separate assistant with the [official Suno connector](https://help.suno.com/en/articles/14551361), identify the exact song version. Paste the returned timings into the lab and check them by ear. Availability and formatting can vary. The lab never signs in, sends project material to Suno or generates music. [Suno account and credit details](https://help.suno.com/en/articles/14486145) and [download availability](https://help.suno.com/en/articles/13876865) apply separately. **Music & lyrics** still expects a PCM WAV for a saved master.
 
+### Try a tempo before generating music
+
+In **Song auditions**, open **Find a tempo and draft a Suno brief**. On the example board, 80 BPM places all five cuts at the start of a bar. Pick **030** for a musical change around six seconds and enter a sound such as “warm piano, brushed drums.” **Load click track** fills an empty take. Press play and watch where the higher clicks fall. You can put a second tempo or your own recording in the other slot.
+
+The lab tests whole tempos from 60 to 160 BPM. It favors cuts within 50 milliseconds of a beat, then cuts near the first beat of a bar. The pulse starts at zero in 4/4. Only transitions between shots count. You can enter a whole tempo from 40 to 200 BPM. The lab makes click tracks in this tab for boards up to ten minutes long. The score describes the planned cuts. It cannot detect the tempo of a song you load.
+
+Read the instrumental brief before choosing **Copy brief**. It contains only the tempo, target duration, optional change time and sound text you type. You decide whether to paste it into Suno. A generated track may miss these timings. Compare the result against the click track and mark the actual change by ear. Storyboard Desk has no Suno account access and spends no credits.
+
 ### Make a separate storyboard from a song
 
 Choose a take with timings and open **Plan a new storyboard from this take**. Pick a minimum shot length and format. Turn on **Include cue labels** only if you want text from the cues in the shot titles and sound notes. **Preview shot list** groups nearby cues and splits spans longer than ten seconds. The new board follows the entire song from zero. The audition offset belongs to the board you were comparing.

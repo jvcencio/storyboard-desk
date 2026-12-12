@@ -60,6 +60,7 @@ func (w workspacePage) auditionView() gosx.Node {
 	return cls("section", "paper audition", attrs("id", "audition", "data-audition", ""),
 		cls("span", "eyebrow", txt(fmt.Sprintf("Lab · %d shots · %s of picture", len(w.shots), sectionSeconds(elapsed)))), heading,
 		el("p", txt("Compare two Suno downloads or local tracks against the same shots. Your saved song stays unchanged. Download timings or create a new board before leaving this tab.")),
+		tempoPanel(),
 		cls("div", "audition-layout",
 			cls("div", "audition-screen",
 				cls("div", "audition-art", el("img", attrs("data-song-art", "", "hidden", "", "alt", "")), el("span", attrs("data-song-gap", ""), txt("Picture pending")), video, el("strong", attrs("data-current-cue", ""))),
@@ -93,6 +94,24 @@ func (w workspacePage) auditionView() gosx.Node {
 			cls("div", "audition-results", cls("div", "audition-actions", el("h3", txt("Cue to shot")), el("a", attrs("class", "button", "data-cue-sheet", "", "download", "cue-sheet.csv", "hidden", ""), txt("Download CSV ↓"))),
 				el("div", attrs("data-cue-list", "", "aria-label", "Jump to cue"), txt("Enter cue times to see where they land.")))),
 		w.auditionDraft())
+}
+
+func tempoPanel() gosx.Node {
+	return cls("details", "song-tempo", attrs("data-tempo", ""),
+		el("summary", txt("Find a tempo and draft a Suno brief")),
+		cls("div", "tempo-grid",
+			el("div", el("h3", txt("Test a pulse against the cuts")),
+				cls("p", "fine", txt("Try a suggested tempo or enter your own. The first beat lands at picture start. Each bar has four beats.")),
+				cls("div", "audition-actions", el("label", txt("BPM"), el("input", attrs("data-bpm", "", "type", "number", "min", "40", "max", "200", "step", "1", "value", "100", "autocomplete", "off"))), el("div", attrs("data-tempos", "", "class", "audition-actions"))),
+				el("p", attrs("data-tempo-fit", "", "role", "status")),
+				el("button", attrs("type", "button", "data-tempo-track", "", "disabled", ""), txt("Load click track")),
+				cls("p", "fine", attrs("data-tempo-status", "", "role", "status"), txt("Uses an empty take. The higher click marks the first beat of each bar."))),
+			el("div", el("h3", txt("Instrumental brief")),
+				cls("div", "tempo-fields", el("label", txt("Sound · optional"), el("input", attrs("data-tempo-style", "", "type", "text", "placeholder", "Warm piano, brushed drums", "maxlength", "240", "autocomplete", "off"))),
+					el("label", txt("Music change at"), el("select", attrs("data-tempo-accent", "", "autocomplete", "off"), el("option", attrs("value", "0"), txt("No fixed change"))))),
+				el("textarea", attrs("id", "tempo-brief", "aria-label", "Instrumental brief", "readonly", "readonly", "rows", "5")),
+				el("button", attrs("type", "button", "data-copy", "tempo-brief", "disabled", ""), txt("Copy brief")),
+				cls("p", "fine", txt("Only timing and the sound you type go into the brief. Paste it into Suno yourself. Timing is a target. Check the result here by ear.")))))
 }
 
 func (w workspacePage) auditionDraft() gosx.Node {
