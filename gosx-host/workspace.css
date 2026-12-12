@@ -296,6 +296,25 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 
 .audition {scroll-margin-top:12px; overflow-wrap:anywhere}
 .audition [hidden] {display:none!important}
+.audition [data-review-cues] {margin-top:12px;padding:12px;border-radius:6px;background:#edf0e3}
+.audition [data-review-cues] button {font-size:13px}
+.cue-review {scroll-margin:12px;overflow-wrap:anywhere}
+.paper.cue-review form {max-width:none}
+.cue-review .cue-new label {display:inline-flex;align-items:center;flex-direction:row;gap:6px;cursor:pointer}
+.cue-review .cue-new input {width:18px;height:18px;accent-color:var(--accent);margin:0}
+.cue-review .cue-new:has(input:not(:checked)) {color:var(--muted)}
+.cue-review button:disabled {opacity:.6;cursor:default}
+.cue-review ol {padding:0;max-height:45vh;overflow:auto;list-style:none}
+.cue-review li {display:grid;grid-template-columns:6rem minmax(0,1fr) minmax(0,1fr) 8rem;gap:12px;padding:12px 0;border-top:1px solid var(--line);font-size:14px;align-items:baseline}
+.cue-review li span:first-child {font-variant-numeric:tabular-nums}
+.cue-review li span:last-child {text-align:right}
+.cue-review li:not(.cue-new) {color:var(--muted)}
+.cue-new span:last-child {font-weight:700;color:var(--sidebar)}
+@media(max-width:760px){
+ .cue-review li {grid-template-columns:1fr auto;gap:4px}
+ .cue-review li strong,.cue-review li span:nth-child(3) {grid-column:1/-1}
+ .cue-review li span:last-child {grid-column:2;grid-row:1}
+}
 .audition h2,.audition h3,.audition p {margin-block:4px 10px}
 .audition-layout,.audition-cues {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(360px,1fr);gap:26px}
 .audition-layout {margin-top:20px}

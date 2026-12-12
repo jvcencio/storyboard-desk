@@ -14,6 +14,31 @@ import (
 	"m31labs.dev/gosx/game/host"
 )
 
+func mountCueChoices(ctx context.Context, form js.Value) func() {
+	scope := newEventScope(ctx)
+	add := query(form, "button[type=submit]")
+	refresh := func(js.Value) {
+		n := form.Call("querySelectorAll", "[name=include]:checked").Length()
+		add.Set("disabled", n == 0)
+		word := "cues"
+		if n == 1 {
+			word = "cue"
+		}
+		setText(add, fmt.Sprintf("Add %d %s to this lab board", n, word))
+	}
+	each(form, "[data-choose-cues]", func(btn js.Value) {
+		btn.Set("hidden", false)
+		scope.on(btn, "click", func(js.Value) {
+			all := attr(btn, "data-choose-cues") == "all"
+			each(form, "[name=include]", func(input js.Value) { input.Set("checked", all) })
+			refresh(js.Undefined())
+		})
+	})
+	scope.on(form, "change", refresh)
+	refresh(js.Undefined())
+	return scope.Dispose
+}
+
 type songTake struct {
 	name, file, source, raw                 string
 	duration, offset                        int64
@@ -480,6 +505,11 @@ func (d *songDesk) caption() {
 func (d *songDesk) renderCues() {
 	d.clearDraft()
 	d.resetImport()
+	review := query(d.root, "[data-review-cues]")
+	if review.Truthy() {
+		review.Set("hidden", true)
+		query(review, "[name=timings]").Set("value", "")
+	}
 	releaseObjectURL(d.csvURL)
 	d.csvURL = ""
 	d.sheet.Set("hidden", true)
@@ -504,6 +534,10 @@ func (d *songDesk) renderCues() {
 	}
 	if len(t.cues) == 0 {
 		return
+	}
+	if review.Truthy() && attr(t.player, "src") == attr(review, "data-review-cues") {
+		query(review, "[name=timings]").Set("value", t.raw)
+		review.Set("hidden", false)
 	}
 	setText(list, "")
 	doc := d.root.Get("ownerDocument")

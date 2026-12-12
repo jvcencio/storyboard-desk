@@ -15,6 +15,12 @@
 
 **Optional Suno timing request.** Expand **Get timings from Suno** to copy a generic request. In a separate assistant with the [official Suno connector](https://help.suno.com/en/articles/14551361), identify the exact song version. Paste the returned timings into the lab and check them by ear. Availability and formatting can vary. The lab never signs in, sends project material to Suno or generates music. [Suno account and credit details](https://help.suno.com/en/articles/14486145) and [download availability](https://help.suno.com/en/articles/13876865) apply separately. **Music & lyrics** still expects a PCM WAV for a saved master.
 
+### Add selected cues to a lab board
+
+Attach the PCM WAV to a temporary lab board in **Music & lyrics**. In **Song auditions → Use a saved recording**, choose the current WAV. Mark cues, paste timings or open a matching CSV. Then choose **Preview new cues in lab**. This sends the timings and labels to the local lab and opens a review tab. Local MP3s, earlier masters and click tracks have no save button.
+
+The review skips times already occupied by a cue or section in the current song. New labels can contain up to 100 characters. Uncheck any doubtful lines. **Add cues** verifies the WAV and saves the selection in one revision. The Episode map shows the result. Cue times are always relative to the start of the recording. The audition offset stays in the original tab. If the project changed, download the CSV from the audition and reopen it against the updated board before reviewing again.
+
 ### Try a tempo before generating music
 
 In **Song auditions**, open **Find a tempo and draft a Suno brief**. On the example board, 80 BPM places all five cuts at the start of a bar. Pick **030** for a musical change around six seconds and enter a sound such as “warm piano, brushed drums.” **Load click track** fills an empty take. Press play and watch where the higher clicks fall. You can put a second tempo or your own recording in the other slot.

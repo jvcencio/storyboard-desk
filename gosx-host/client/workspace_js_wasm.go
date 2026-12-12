@@ -49,7 +49,10 @@ func (ui *workspaceClient) mount() {
 	each(ui.doc, "[data-review]", func(root js.Value) {
 		ui.disposers = append(ui.disposers, mountReview(ctx, root).Dispose)
 	})
-	each(ui.doc, "[data-audition]", func(root js.Value) {
+	each(ui.doc, "[data-cue-batch]", func(form js.Value) {
+		ui.disposers = append(ui.disposers, mountCueChoices(ctx, form))
+	})
+	each(ui.doc, "section[data-audition]", func(root js.Value) {
 		ui.disposers = append(ui.disposers, mountAudition(ctx, root))
 	})
 	each(ui.doc, "[data-episode-track]", func(bar js.Value) {

@@ -283,6 +283,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "Invalid token", 403)
 		return
 	}
+	if r.URL.Path == "/review-cues" || r.URL.Path == "/add-cues" {
+		h.reviewSongCues(rw, r)
+		return
+	}
 	if strings.HasPrefix(r.URL.Path, "/preview/") {
 		h.previewChanges(rw, r)
 		return

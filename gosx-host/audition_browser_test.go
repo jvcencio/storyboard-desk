@@ -75,6 +75,85 @@ func TestWorkspaceGoClientAuditionTempo(t *testing.T) {
 	}
 }
 
+func TestWorkspaceGoClientCueReview(t *testing.T) {
+	s := testStore(t)
+	s.lab = true
+	p := episodeFixture(t, s)
+	id := shotText(p, "id")
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: s, csrf: "lab"})
+	before := storeHashes(t, s.path)
+	run := func(a ...chromedp.Action) {
+		t.Helper()
+		if e := chromedp.Run(ctx, a...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	poll := func(expr string) chromedp.Action {
+		return chromedp.Poll(expr, nil, chromedp.WithPollingTimeout(5*time.Second))
+	}
+	click := func(sel string) chromedp.Action { return chromedp.Click(sel, chromedp.ByQuery) }
+	js := func(expr string) chromedp.Action { return chromedp.Evaluate(expr, nil) }
+	run(chromedp.EmulateViewport(1410, 960), chromedp.Navigate(origin+pageURL(id, "audition", "", "")+"#audition"), browserReady(),
+		js(`window.q=s=>document.querySelector(s);window.batch=()=>q('[data-review-cues]')`),
+		click(".audition-recordings summary"), click("[data-use-recording=A]"),
+		poll(`!batch().hidden&&q('[data-timings]').value.includes("Crossing")`),
+		js(`q('[data-saved-song]').selectedIndex=1`), click("[data-use-recording=B]"),
+		poll(`!q('[data-track=B] [data-listen]').disabled`), click("[data-track=B] [data-listen]"),
+		poll(`batch().hidden&&batch().elements.timings.value===""`),
+		click("[data-track=A] [data-listen]"),
+		js(`q('[data-timings]').value='bad';q('[data-timings]').dispatchEvent(new Event('input'))`), poll(`batch().hidden`),
+		js(`q('[data-timings]').value="0 | Intro\n3.125 | Verse\n4.500 | Crossing\n6.375 | Chorus\n9.000 | Reprise\n13.250 | Bridge\n20 | Last breath";q('[data-timings]').dispatchEvent(new Event('input'))`),
+		js(`q('[data-offset]').value=1.5;q('[data-offset]').dispatchEvent(new Event('change'))`),
+		poll(`!batch().hidden&&batch().target==="_blank"&&batch().elements.timings.value.includes("Chorus")`),
+		click("[data-review-cues] button"))
+	var found bool
+	for limit := time.Now().Add(5 * time.Second); time.Now().Before(limit) && !found; {
+		targets, e := chromedp.Targets(ctx)
+		if e != nil {
+			t.Fatal(e)
+		}
+		for _, target := range targets {
+			if !strings.HasPrefix(target.URL, origin+"/review-cues") {
+				continue
+			}
+			found = true
+			page, closePage := chromedp.NewContext(ctx, chromedp.WithTargetID(target.TargetID))
+			defer closePage()
+			review := func(a ...chromedp.Action) {
+				t.Helper()
+				if err := chromedp.Run(page, a...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			top := js(`document.querySelector("#cue-review").scrollIntoView()`)
+			review(browserReady(), chromedp.EmulateViewport(1410, 930), browserText("#cue-review h3", "Dawn final.wav · 3 new cues · 4 skipped"),
+				poll(`document.querySelector('.cue-new span:nth-child(3)').textContent.includes('020 · At the crossing +3.250 s')`), top)
+			review(click("[data-choose-cues=none]"), poll(`document.querySelector('#cue-review button[type=submit]').disabled`),
+				click("[data-choose-cues=all]"), click(".cue-new input[value='20000']"), browserText("#cue-review button[type=submit]", "Add 2 cues to this lab board"), top)
+			snap := labScreens(t, page, false)
+			snap("cue-review")
+			review(chromedp.EmulateViewport(390, 844), top)
+			snap("cue-review-mobile")
+			if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+				t.Fatal("preview changed stored data")
+			}
+			review(click("#cue-review form button"), chromedp.WaitVisible("#episode", chromedp.ByQuery), browserReady(), poll(`document.querySelector('#episode').textContent.includes("Chorus")`))
+			break
+		}
+		if !found {
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
+	if !found {
+		t.Fatal("no preview tab")
+	}
+	run(poll(`q('[data-timings]').value.includes("Chorus") && Number(q('[data-offset]').value)===1.5`))
+	after, e := s.Load(id)
+	if e != nil || documentRevision(after) != documentRevision(p)+1 || len(list(after, "music_cues")) != len(list(p, "music_cues"))+2 || strings.Contains(string(after["music_cues"]), "Last breath") {
+		t.Fatal("cue batch", e)
+	}
+}
+
 func TestWorkspaceGoClientSavedSongs(t *testing.T) {
 	s := testStore(t)
 	s.lab = true

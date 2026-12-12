@@ -56,6 +56,9 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    Pick a cue and use Match a song moment to a cut to line up a shot.
    Download CSV before leaving. Open the same recording later and use
    Open a cue sheet or timing file to restore the offset and markers.
+   With the current saved WAV, Preview new cues in lab opens a separate
+   tab. Choose which new markers to keep and add them in one revision.
+   Existing cues and song sections keep their timings.
    Get timings from Suno offers a generic request to copy into
    a separate assistant with the official Suno connector. No sign-in
    or external service is required for local listening.

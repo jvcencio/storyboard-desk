@@ -95,6 +95,9 @@ func (w workspacePage) sectionSelector(endpoint string, sections []ProjectDocume
 	return el("label", txt("Song section"), el("select", options...))
 }
 func (w workspacePage) music() gosx.Node {
+	if w.labMode() && w.submission.Name == "/review-cues" {
+		return w.cueReview()
+	}
 	versions := songVersions(w.project)
 	if w.inspection() {
 		return w.recordingHistory(versions)

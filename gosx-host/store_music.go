@@ -23,6 +23,25 @@ func soundtrack(p, section ProjectDocument) (ProjectDocument, error) {
 	}
 	return track, nil
 }
+func newSongCue(track ProjectDocument, label string, start float64, end *float64) (ProjectDocument, error) {
+	label = strings.TrimSpace(label)
+	if len([]rune(label)) < 1 || len([]rune(label)) > 100 || !finite(start) || start < 0 || start > number(track, "duration_seconds") {
+		return nil, fmt.Errorf("name the cue and place it within the current song")
+	}
+	uid, err := newStorageID()
+	if err != nil {
+		return nil, err
+	}
+	cue := ProjectDocument{"id": rawValue(uid), "label": rawValue(label), "seconds": rawValue(roundSeconds(start)), "track_sha256": track["sha256"], "source": rawValue("user-timed"), "at": rawValue(stamp())}
+	if end != nil {
+		if !finite(*end) || *end <= start || *end > number(track, "duration_seconds") {
+			return nil, fmt.Errorf("cue end must follow its start and fit within the song")
+		}
+		cue["end_seconds"] = rawValue(roundSeconds(*end))
+	}
+	return cue, nil
+}
+
 func (s *ProjectStore) MusicCue(id string, rev int, label string, start float64, end *float64, cueID string, remove bool) (ProjectDocument, error) {
 	return s.mutate(id, rev, func(p ProjectDocument) error {
 		track, err := soundtrack(p, nil)
@@ -45,20 +64,9 @@ func (s *ProjectStore) MusicCue(id string, rev int, label string, start float64,
 			}
 			cues = kept
 		} else {
-			label = strings.TrimSpace(label)
-			if len([]rune(label)) < 1 || len([]rune(label)) > 100 || !finite(start) || start < 0 || start > number(track, "duration_seconds") {
-				return fmt.Errorf("name the cue and place it within the current song")
-			}
-			uid, err := newStorageID()
+			cue, err := newSongCue(track, label, start, end)
 			if err != nil {
 				return err
-			}
-			cue := ProjectDocument{"id": rawValue(uid), "label": rawValue(label), "seconds": rawValue(roundSeconds(start)), "track_sha256": track["sha256"], "source": rawValue("user-timed"), "at": rawValue(stamp())}
-			if end != nil {
-				if !finite(*end) || *end <= start || *end > number(track, "duration_seconds") {
-					return fmt.Errorf("cue end must follow its start and fit within the song")
-				}
-				cue["end_seconds"] = rawValue(roundSeconds(*end))
 			}
 			cues = append(cues, cue)
 			sort.SliceStable(cues, func(i, j int) bool { return number(cues[i], "seconds") < number(cues[j], "seconds") })

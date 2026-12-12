@@ -92,8 +92,21 @@ func (w workspacePage) auditionView() gosx.Node {
 				el("details", el("summary", txt("Get timings from Suno")), el("p", txt("In a separate chat with the official Suno connector, identify the exact recording and ask for available timings. Check them by ear before using them. You can also type your own markers.")),
 					copyArea("suno-timing-request", "View and copy timing request", sunoTimingRequest))),
 			cls("div", "audition-results", cls("div", "audition-actions", el("h3", txt("Cue to shot")), el("a", attrs("class", "button", "data-cue-sheet", "", "download", "cue-sheet.csv", "hidden", ""), txt("Download CSV ↓"))),
-				el("div", attrs("data-cue-list", "", "aria-label", "Jump to cue"), txt("Enter cue times to see where they land.")))),
+				el("div", attrs("data-cue-list", "", "aria-label", "Jump to cue"), txt("Enter cue times to see where they land.")), w.reviewCueButton())),
 		w.auditionDraft())
+}
+
+func (w workspacePage) reviewCueButton() gosx.Node {
+	track, e := soundtrack(w.project, nil)
+	if e != nil || !w.labMode() || !sourceKey(track).valid() || shotText(track, "sha256") == "" {
+		return gosx.Fragment()
+	}
+	id := shotText(w.project, "id")
+	return el("form", attrs("method", "post", "action", "/review-cues#cue-review", "target", "_blank", "rel", "noopener", "data-review-cues", mediaURL(id, shotText(track, "path")), "hidden", ""),
+		hidden("project", id), hidden("csrf", w.csrf), hidden("revision", strconv.Itoa(documentRevision(w.project))),
+		hidden("track", shotText(track, "sha256")), hidden("timings", ""),
+		cls("p", "fine", txt("Current saved WAV · Send cue times and labels to this local lab for review. Saving is a separate step. The picture offset stays here.")),
+		button("Preview new cues in lab ↗"))
 }
 
 func tempoPanel() gosx.Node {
