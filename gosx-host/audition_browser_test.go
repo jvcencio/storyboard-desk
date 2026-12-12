@@ -123,6 +123,22 @@ func TestWorkspaceGoClientSongAuditions(t *testing.T) {
 		js(`window.q=s=>document.querySelector(s); window.change=(selector,v,type="change")=>{q(selector).value=v;q(selector).dispatchEvent(new Event(type,{bubbles:true}))};window.current=()=>q('#audition audio:not([hidden])')`),
 		until(`q("[data-song-art]").naturalWidth>0`), top)
 	snap("audition-empty")
+	run(click("[data-example-pair]"),
+		until(`current()?.duration===18 && !q("[data-track=B] [data-listen]").disabled && current().paused`),
+		click("[data-track=B] [data-listen]"), until(`current()?.duration===19.5 && q("[data-cue-ms='7500'] span").textContent.includes("030 · A glint of water +1.500 s")`),
+		click("[data-cue-ms='7500']"), click(".audition-match summary"),
+		js(`change("[data-match-cut] select","2")`), click("[data-match-here]"),
+		until(`q("[data-offset]").valueAsNumber===1.5&&q("[data-cue-ms='7500'] span").textContent.includes("030 · A glint of water +0.000 s")&&current().currentTime===7.5`),
+		click(".audition-match summary"), top)
+	snap("audition-example")
+	for path, score := range labScores {
+		if err := os.WriteFile(filepath.Join("../build/verification/lab", filepath.Base(path)), score(), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(click("[data-track=A] [data-listen]"), until(`current().currentTime===6&&q("[data-current-cue]").textContent==="Chorus" && q("[data-example-pair]").hidden`),
+		click("[data-track=B] [data-clear-track]"), click("[data-track=A] [data-clear-track]"),
+		until(`!current() && !q("[data-example-pair]").hidden`))
 	run(file("A", wave), until(`current() && current().duration===20`), file("B", mp3), until(`!q("[data-track=B] [data-listen]").disabled`),
 		js(`change("[data-offset]","0.250"); change("[data-timings]","0 | Intro\n3.250 | Chorus\n[00:06.000]Bridge","input")`),
 		until(`q("[data-cue-ms='3250'] span")?.textContent.includes("020 · The pass +0.000 s")`), click("[data-cue-ms='3250']"),

@@ -48,7 +48,7 @@ func (w workspacePage) auditionView() gosx.Node {
 				cls("div", "audition-caption", el("strong", attrs("data-song-title", "")), el("span", attrs("data-song-clock", "")), el("span", attrs("data-song-line", ""))),
 				el("label", txt("Jump to shot"), el("select", opts...))),
 			cls("div", "audition-source",
-				w.recordingPicker(),
+				w.exampleAudition(), w.recordingPicker(),
 				cls("div", "audition-pair", auditionSlot("A"), auditionSlot("B")),
 				cls("div", "audition-player", el("strong", attrs("data-listening", ""), txt("Choose a track to begin")), el("div", attrs("data-transport", "")),
 					el("label", txt("Picture starts at song second"), el("input", attrs("data-offset", "", "type", "number", "min", "0", "step", "0.001", "value", "0", "disabled", ""))),
@@ -69,4 +69,13 @@ func (w workspacePage) auditionView() gosx.Node {
 					copyArea("suno-timing-request", "View and copy timing request", sunoTimingRequest))),
 			cls("div", "audition-results", cls("div", "audition-actions", el("h3", txt("Cue to shot")), el("a", attrs("class", "button", "data-cue-sheet", "", "download", "cue-sheet.csv", "hidden", ""), txt("Download CSV ↓"))),
 				el("div", attrs("data-cue-list", "", "aria-label", "Jump to cue"), txt("Enter cue times to see where they land.")))))
+}
+
+func (w workspacePage) exampleAudition() gosx.Node {
+	if !w.labMode() || w.store.labSample == "" || w.store.labSample != shotText(w.project, "id") || object(w.project, "soundtrack") != nil {
+		return gosx.Fragment()
+	}
+	return cls("div", "audition-example", attrs("data-example", ""),
+		el("button", attrs("type", "button", "data-example-pair", ""), txt("Try two example tracks")),
+		el("p", txt("Two original instrumentals. Take B has a longer intro. Try matching its chorus to shot 030.")))
 }

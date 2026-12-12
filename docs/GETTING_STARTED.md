@@ -2,6 +2,8 @@
 
 ## Song auditions in Storyboard Lab
 
+**Try it without a song.** From the fresh **Crossing at Dawn** board, open **Song auditions → Try two example tracks**. Select B, click the **7.500 s · Chorus** cue, then use **Match a song moment to a cut** to choose shot **030** and click **Match cut**. Picture now starts 1.500 seconds into B. Switch to A and the chorus starts on the same shot at 6.000 seconds. Press play to listen. The lab creates both instrumental examples on your Mac. No account or downloads are needed. Clear both slots to try your own files.
+
 1. Open **Start Storyboard Lab.command** for a sample board. For a private copy of a saved project, use option **7** in **Storyboard Desk Tools.command**. Open **Song auditions**.
 2. Choose a local MP3 or WAV for A and optionally B. Try a Suno download you already have or another recording. The board shows stills and posters for each shot’s planned length, including shots awaiting a picture. You can jump to any shot. The saved soundtrack, scene recordings, song sections and actual clips stay unchanged. You can also expand **Use a saved recording** to load a current or earlier master into A or B. This brings in that recording’s cue and section starts. Labels starting together share one line. Choose **Clear** to free the slot.
 3. Play or seek to the first moment you want picture and choose **Start picture here**. The offset is specific to that take. Switch takes to pause at the same point on the board. A short recording can only play to its end.

@@ -295,6 +295,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .audition-player button {min-height:41px}
 .audition-match summary {font-size:13px}
 .audition-recordings summary {font-size:13px}
+.audition-example {background:#f1f4e9;border-radius:6px;padding:12px;font-size:12px}
+.audition-example p {margin:0}
+.audition-example button {margin-bottom:7px;font-size:12px;padding:6px 12px}
 .audition-recordings p {font-size:12px;color:var(--muted)}
 .audition-recordings label {min-width:0;flex:1 1 100%}
 .audition-slot .saved-file {font-size:12px;color:var(--muted)}

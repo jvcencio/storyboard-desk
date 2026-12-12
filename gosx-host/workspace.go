@@ -163,6 +163,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		h.planningEvents(rw, r)
 		return
 	}
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && strings.HasPrefix(r.URL.Path, "/lab-audio/") {
+		h.labAudio(rw, r)
+		return
+	}
 	if (r.Method == "GET" || r.Method == "HEAD") && strings.HasPrefix(r.URL.Path, "/client/assets/") {
 		h.clientAsset(rw, r)
 		return

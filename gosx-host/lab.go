@@ -182,5 +182,6 @@ func seedLab(s *ProjectStore, clips bool) (ProjectDocument, error) {
 			}
 		}
 	}
+	s.labSample = id
 	return p, nil
 }

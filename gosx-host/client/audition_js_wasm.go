@@ -144,6 +144,14 @@ func mountAudition(parent context.Context, root js.Value) func() {
 		})
 	})
 	d.paint(0)
+	d.on(query(root, "[data-example-pair]"), "click", func(js.Value) {
+		if len(d.takes) != 2 || d.takes[0].source != "" || d.takes[1].source != "" {
+			return
+		}
+		d.paint(0)
+		d.loadRecording(d.takes[0], "/lab-audio/first-light.wav", "First light.wav", "0 | Verse\n6 | Chorus\n12 | Return\n15 | Closing chord", "Example")
+		d.loadRecording(d.takes[1], "/lab-audio/river-pulse.wav", "River pulse.wav", "0 | Intro\n1.500 | Verse\n7.500 | Chorus\n13.500 | Return\n16.500 | Closing chord", "Example")
+	})
 	return func() {
 		d.Dispose()
 		if frame >= 0 {
@@ -205,6 +213,42 @@ func (d *songDesk) bindMarkers() {
 	})
 }
 
+func (d *songDesk) exampleState() {
+	example := query(d.root, "[data-example]")
+	if !example.Truthy() {
+		return
+	}
+	busy, local := false, false
+	for _, t := range d.takes {
+		if t.source == "" {
+			continue
+		}
+		busy = true
+		if !strings.HasPrefix(attr(t.player, "src"), "/lab-audio/") {
+			local = true
+		}
+	}
+	example.Set("hidden", local)
+	query(example, "button").Set("hidden", busy)
+}
+
+func (d *songDesk) loadRecording(t *songTake, src, file, raw, kind string) {
+	t.input.Set("value", "")
+	t.file, t.raw = file, raw
+	query(t.slot, "label").Set("hidden", true)
+	saved := query(t.slot, "[data-saved-name]")
+	saved.Set("hidden", false)
+	setText(saved, "Take "+t.name+" · "+kind)
+	name := d.root.Get("ownerDocument").Call("createElement", "strong")
+	setText(name, t.file)
+	saved.Call("appendChild", name)
+	t.clear.Set("disabled", false)
+	setText(t.fit, "Loading audio…")
+	t.player.Set("src", src)
+	t.source = t.player.Get("src").String()
+	d.exampleState()
+}
+
 func (d *songDesk) bindTrack(t *songTake) {
 	clear := func() {
 		if d.active == t {
@@ -212,6 +256,7 @@ func (d *songDesk) bindTrack(t *songTake) {
 			d.activate(nil)
 		}
 		t.reset()
+		d.exampleState()
 	}
 	d.on(t.clear, "click", func(js.Value) {
 		clear()
@@ -238,6 +283,7 @@ func (d *songDesk) bindTrack(t *songTake) {
 		t.clear.Set("disabled", false)
 		setText(t.fit, "Reading local file…")
 		t.player.Set("src", t.source)
+		d.exampleState()
 	})
 	d.on(query(d.root, "[data-use-recording="+t.name+"]"), "click", func(js.Value) {
 		selectSong := query(d.root, "[data-saved-song]")
@@ -250,23 +296,10 @@ func (d *songDesk) bindTrack(t *songTake) {
 			return
 		}
 		clear()
-		t.input.Set("value", "")
-		t.file = attr(opt, "data-name")
-		t.raw = attr(opt, "data-markers")
-		query(t.slot, "label").Set("hidden", true)
-		saved := query(t.slot, "[data-saved-name]")
-		saved.Set("hidden", false)
-		setText(saved, "Take "+t.name+" · Saved WAV")
-		name := d.root.Get("ownerDocument").Call("createElement", "strong")
-		setText(name, t.file)
-		saved.Call("appendChild", name)
-		t.clear.Set("disabled", false)
-		setText(t.fit, "Reading saved recording…")
-		t.player.Set("src", src)
-		t.source = t.player.Get("src").String()
+		d.loadRecording(t, src, attr(opt, "data-name"), attr(opt, "data-markers"), "Saved WAV")
 	})
 	fail := func() {
-		saved := !strings.HasPrefix(t.source, "blob:")
+		saved := strings.HasPrefix(attr(t.player, "src"), "/media/")
 		clear()
 		t.input.Set("value", "")
 		setText(t.fit, "Can’t play this file. Try another MP3 or WAV.")
@@ -291,6 +324,9 @@ func (d *songDesk) bindTrack(t *songTake) {
 		t.duration = audition.Millis(seconds)
 		t.button.Set("disabled", false)
 		t.measure(d.shots[len(d.shots)-1].End)
+		if t.name == "B" && strings.HasPrefix(attr(d.takes[0].player, "src"), "/lab-audio/") && d.takes[0].duration == 0 {
+			return
+		}
 		if d.active == nil {
 			d.activate(t)
 		}

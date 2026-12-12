@@ -52,6 +52,7 @@ type ProjectStore struct {
 	sidebar     map[string]sidebarEntry
 	closed      bool
 	lab         bool
+	labSample   string
 	labNote     string
 	labBaseline projectSnapshot
 	inspect     bool

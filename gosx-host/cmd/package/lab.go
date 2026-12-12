@@ -36,7 +36,11 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    which shots would need attention. Preview leaves the draft unsaved.
 4. In Readiness, try filtering by scene and downloading the shot list.
    Review from here jumps to a shot. Use the slider to check cut points.
-5. In Song auditions, try a pair of local WAV or MP3 files. Jump to a
+5. Open Song auditions and Try two example tracks. Select B and choose
+   the Chorus cue. Expand Match a song moment to a cut, select shot 030
+   and click Match cut. Switch to A. Both choruses now start on shot 030.
+   The lab synthesizes these examples locally. Clear both slots when done.
+6. In Song auditions, try a pair of local WAV or MP3 files. Jump to a
    shot and switch takes. Set a separate picture start on each take.
    If the project has saved soundtracks, choose Use a saved recording to
    try a current or earlier WAV with its own cue and section starts.
