@@ -145,7 +145,7 @@ func reportBoardChanges(out io.Writer, old, new projectSnapshot) {
 		}
 	}
 	if delta := roundSeconds(c.after.runtime - c.before.runtime); delta != 0 {
-		fmt.Fprintf(out, "  Runtime change · %+.2f s\n", delta)
+		fmt.Fprintf(out, "  Runtime change · %s\n", timingDelta(delta))
 	}
 }
 

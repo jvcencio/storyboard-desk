@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chromedp/chromedp"
 	"m31labs.dev/gosx/desktop"
@@ -37,6 +38,45 @@ func labScreens(t *testing.T, ctx context.Context, inspect bool) func(string) {
 		if overflow || inspect && editing {
 			t.Errorf("%s overflow=%t inspection=%t edits=%t", name, overflow, inspect, editing)
 		}
+	}
+}
+
+func TestWorkspaceGoClientEpisodeMap(t *testing.T) {
+	writer := testStore(t)
+	p := episodeFixture(t, writer)
+	s, e := openInspection(writer.path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	before := storeHashes(t, s.path)
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: s})
+	snap := labScreens(t, ctx, true)
+	run := func(a ...chromedp.Action) {
+		t.Helper()
+		if err := chromedp.Run(ctx, a...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	js := func(expr string) chromedp.Action { return chromedp.Evaluate(expr, nil) }
+	poll := func(expr string) chromedp.Action {
+		return chromedp.Poll(expr, nil, chromedp.WithPollingTimeout(5*time.Second))
+	}
+	click := func(sel string) chromedp.Action { return chromedp.Click(sel, chromedp.ByQuery) }
+	top := js(`q('#episode').scrollIntoView()`)
+	run(chromedp.EmulateViewport(1410, 930), chromedp.Navigate(origin+pageURL(shotText(p, "id"), "episode", "", "Ridge")+"#episode"), browserReady(),
+		js(`window.q=s=>document.querySelector(s);window.song=q("#episode audio")`),
+		poll(`q("#episode-020 .episode-cues [data-play-at='3.125']") && !q("#episode-010 .episode-cues [data-play-at='3.125']") && !q("#episode-020 a").href.includes("scene=")`),
+		click("#episode-020 .episode-cues [data-play-at='3.125']"),
+		poll(`song.duration===21 && !song.paused && song.currentTime>=3.125 && song.currentTime<4.5 && q("#episode-020[aria-current]")`),
+		js(`song.pause()`), poll(`song.paused && !song.seeking && q('[data-episode-status]').textContent===''`), top)
+	snap("episode-map")
+	run(chromedp.EmulateViewport(390, 844), click("[data-find-current]"), poll(`q("#episode-020").getBoundingClientRect().top>=q("[data-episode-track]").getBoundingClientRect().bottom`))
+	snap("episode-map-mobile")
+	run(click("[data-play-at='18.000']"), poll(`song.currentTime>=18 && !q('.episode-row[aria-current]') && q('[data-find-current]').disabled`),
+		js(`song.pause();song.currentTime=9`), poll(`q("#episode-030[aria-current]") && q('[data-find-current]').textContent==='Find shot 030'`))
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("episode player changed the workspace")
 	}
 }
 

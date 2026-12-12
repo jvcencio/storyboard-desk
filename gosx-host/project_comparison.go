@@ -78,7 +78,7 @@ func compareStoredBoards(old, next projectSnapshot) boardComparison {
 			details = append(details, "renamed from "+strconv.Quote(shotText(prev, "title")))
 		}
 		if number(prev, "duration") != number(s, "duration") {
-			details = append(details, fmt.Sprintf("%.2f → %.2f s", number(prev, "duration"), number(s, "duration")))
+			details = append(details, timingNumber(number(prev, "duration"))+" → "+sectionSeconds(number(s, "duration")))
 		}
 		for _, kind := range []string{"sketch", "keyframe", "clip"} {
 			key := "selected_" + kind

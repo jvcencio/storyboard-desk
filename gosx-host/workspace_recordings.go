@@ -72,7 +72,7 @@ func (v songVersion) counts() string {
 
 // Keep all labels that start together. The audition uses starts only and
 // does not modify the original time ranges or attach cues to another take.
-func (v songVersion) markers() string {
+func (v songVersion) starts() []audition.Cue {
 	labels := map[int64][]string{}
 	duration := audition.Millis(number(v.track, "duration_seconds"))
 	add := func(item ProjectDocument, key string) {
@@ -88,9 +88,17 @@ func (v songVersion) markers() string {
 	for _, c := range v.cues {
 		add(c, "seconds")
 	}
-	var lines []string
+	var cues []audition.Cue
 	for _, at := range slices.Sorted(maps.Keys(labels)) {
-		lines = append(lines, audition.Seconds(at)+" | "+strings.Join(labels[at], " / "))
+		cues = append(cues, audition.Cue{At: at, Label: strings.Join(labels[at], " / ")})
+	}
+	return cues
+}
+
+func (v songVersion) markers() string {
+	var lines []string
+	for _, cue := range v.starts() {
+		lines = append(lines, audition.Seconds(cue.At)+" | "+cue.Label)
 	}
 	return strings.Join(lines, "\n")
 }

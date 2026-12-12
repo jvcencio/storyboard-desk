@@ -39,6 +39,60 @@ func versionFixture(t *testing.T, s *ProjectStore, p ProjectDocument) ProjectDoc
 	return p
 }
 
+func episodeFixture(t *testing.T, s *ProjectStore) ProjectDocument {
+	t.Helper()
+	p, e := s.CreateTemplate(ProjectDocument{"title": rawValue("Morning on the river"), "shots": rawValue([]ProjectDocument{
+		{"title": rawValue("First light"), "scene": rawValue("Ridge"), "duration": rawValue(3.125), "purpose": rawValue("Establish the route at sunrise.")},
+		{"title": rawValue("At the crossing"), "scene": rawValue("River"), "duration": rawValue(5.875), "narration": rawValue("A new route opens below us.")},
+		{"title": rawValue("The far shore"), "scene": rawValue("Ridge"), "duration": rawValue(9), "sound": rawValue("Footsteps on gravel.")},
+	})})
+	if e != nil {
+		t.Fatal(e)
+	}
+	p = versionFixture(t, s, p)
+	id := shotText(p, "id")
+	p, e = s.MusicCue(id, documentRevision(p), "First refrain", 3.125, nil, "", false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	p, e = s.MusicCue(id, documentRevision(p), "Last chord", 18, nil, "", false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	p, e = s.SplitSections(id, documentRevision(p), 0, 18, 9, "Part", "verse")
+	if e != nil {
+		t.Fatal(e)
+	}
+	return p
+}
+
+func TestEpisodeMapPrecision(t *testing.T) {
+	s := testStore(t)
+	p := episodeFixture(t, s)
+	id := shotText(p, "id")
+	before := storeHashes(t, s.path)
+	h := &workspaceHandler{store: s, csrf: "test"}
+	page := labPage(t, h, pageURL(id, "episode", "", "River"), 200)
+	for _, v := range []string{"010 · Ridge", "020 · River", "030 · Ridge", "3.125–9.00 s", "First refrain", "Last chord", "Part 02", "3.000 s of song after picture", "A new route opens", "Footsteps on gravel."} {
+		if !strings.Contains(page, v) {
+			t.Errorf("missing %q", v)
+		}
+	}
+	if strings.Contains(page, "Over the ridge") || strings.Contains(page, "Dawn first.wav") || strings.Count(page, "<audio") != 1 {
+		t.Fatal("mixed past and current song timings")
+	}
+	edited := cloneDocument(p)
+	shots := list(p, "shots")
+	shots[0]["duration"] = rawValue(3.126)
+	edited["shots"] = rawValue(shots)
+	if timingDelta(compareImpact(p, edited).Delta) != "+0.001 s" || timingDelta(compareImpact(edited, p).Delta) != "-0.001 s" {
+		t.Fatal("lost millisecond difference")
+	}
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("episode map changed files")
+	}
+}
+
 func TestRecordingVersions(t *testing.T) {
 	s := testStore(t)
 	s.lab = true

@@ -123,7 +123,7 @@ func compareImpact(before, after ProjectDocument) changeImpact {
 			if a := selectedAsset(s, "clip"); a != nil && rangeEnd(a) > 0 {
 				missing := number(n, "duration") - (rangeEnd(a) - number(a, "in_seconds"))
 				if missing > .0001 {
-					impact.Footage = append(impact.Footage, fmt.Sprintf("%s · %.2f s short", name, missing))
+					impact.Footage = append(impact.Footage, name+" · "+sectionSeconds(missing)+" short")
 				}
 			}
 		}
@@ -159,7 +159,7 @@ func (c changeImpact) panel() gosx.Node {
 		items = append(items, el("p", txt("No starter approvals, direction reviews or scene locks would become outdated. No known clip shortages would increase.")))
 	}
 	if c.Delta != 0 {
-		items = append(items, el("p", txt(fmt.Sprintf("Total runtime change · %+.2f s", c.Delta))))
+		items = append(items, el("p", txt("Total runtime change · "+timingDelta(c.Delta))))
 	}
 	return el("section", append(items, cls("p", "fine", txt("Your draft is below. Preview again after making further edits, or use the existing save button to apply it.")))...)
 }

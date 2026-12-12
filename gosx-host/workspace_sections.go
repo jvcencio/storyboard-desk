@@ -107,9 +107,18 @@ func measureAssembly(section ProjectDocument, assets map[[2]string]ProjectDocume
 	return p
 }
 
-func sectionSeconds(n float64) string {
+func timingNumber(n float64) string {
 	// Keep a millisecond when rounding to hundredths would hide a gap.
-	return strings.TrimSuffix(fmt.Sprintf("%.3f", roundSeconds(n)), "0") + " s"
+	return strings.TrimSuffix(fmt.Sprintf("%.3f", roundSeconds(n)), "0")
+}
+
+func sectionSeconds(n float64) string { return timingNumber(n) + " s" }
+
+func timingDelta(n float64) string {
+	if n > 0 {
+		return "+" + sectionSeconds(n)
+	}
+	return sectionSeconds(n)
 }
 
 func (p assemblyProgress) description() string {

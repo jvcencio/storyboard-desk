@@ -23,6 +23,8 @@ Choose a take with timings and open **Plan a new storyboard from this take**. Pi
 
 ## Readiness and takes
 
+Use **Episode map** for a complete view of the sequence. Scene links follow the order on the board, including returns to the same scene. For projects with a saved song, choose a cue or **From shot start** to listen from there. **Find shot** takes you to the current position. Cues on the exact cut appear with the incoming shot. Cues beyond the planned sequence appear under **After picture**. Only the current master’s cues and section starts appear on the map.
+
 On **Storyboard**, choose a scene or the whole episode and click **Filter**. **Find a shot** narrows the visible cards by title, scene or purpose. Enter `#030` for an exact shot number. Press Enter to focus the first matching brief link, then Enter to open it. Escape clears the search. Try **Compact list** on a long board. Clear the search before reordering. Searching leaves any draft in the editor.
 
 Use **Previous** and **Next** in the brief to step through the chosen scene. Times and shot numbers follow the whole episode. **Show card** returns to the selected card, clearing a search if necessary. **Takes** and **Review from here** open that shot directly.

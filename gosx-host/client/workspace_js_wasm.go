@@ -52,6 +52,9 @@ func (ui *workspaceClient) mount() {
 	each(ui.doc, "[data-audition]", func(root js.Value) {
 		ui.disposers = append(ui.disposers, mountAudition(ctx, root))
 	})
+	each(ui.doc, "[data-episode-track]", func(bar js.Value) {
+		ui.disposers = append(ui.disposers, mountEpisodeTrack(ctx, bar))
+	})
 	each(ui.doc, "[data-take-pair]", func(root js.Value) {
 		ui.disposers = append(ui.disposers, mountTakePair(ctx, root))
 	})
