@@ -31,6 +31,7 @@ type workspaceHandler struct {
 	takeUndoMu    sync.Mutex
 	takeEdits     map[string]*takeEdit
 	cutEdits      map[string]*cutUndo
+	songEdits     map[string]*songUndo
 	previews      gridPreviews
 	onSave        func(int)
 }
@@ -48,6 +49,8 @@ type workspacePage struct {
 	space                                               *spaceEstimate
 	lastTake                                            *takeEdit
 	lastCut                                             *cutUndo
+	lastSong                                            *songUndo
+	switchSong, switchRevision                          string
 	project, shot                                       ProjectDocument
 	csrf, view, scene, message                          string
 	promptProvider                                      string
@@ -351,6 +354,13 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 				previous = h.captureTake(r.URL.Path, id, sid, values.Get("asset"), rev)
 			}
 			switch r.URL.Path {
+			case "/switch-song", "/undo-song":
+				if !h.store.lab {
+					http.NotFound(rw, r)
+					return
+				}
+				view = "music"
+				updated, err = h.changeSong(r.Context(), id, rev, values, r.URL.Path == "/undo-song")
 			case "/scene-audio-lock":
 				updated, err = h.store.lockSceneAudio(id, sid, values.Get("asset"), rev)
 			case "/scene-audio-cuts":
@@ -611,6 +621,9 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/move-to" {
 		target = pageURL(id, "board", sid, "") + "#active-shot"
 	}
+	if r.URL.Path == "/switch-song" || r.URL.Path == "/undo-song" {
+		target = pageURL(id, "music", sid, values.Get("scene_filter")) + "#music-editor"
+	}
 	if r.URL.Path == "/adjust-cut" || r.URL.Path == "/undo-cut" {
 		target = pageURL(id, "cut", sid, values.Get("scene_filter")) + "#adjust-cut"
 	}
@@ -716,6 +729,16 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 		}
 	}
 	w.cueID = query.Get("cue")
+	if w.labMode() && w.view == "music" && w.project != nil {
+		w.lastSong = h.previousSong(w.project)
+		if r.Method == http.MethodGet {
+			w.switchSong, w.switchRevision = query.Get("switch"), query.Get("revision")
+		}
+		if submission.Name == "/switch-song" || submission.Name == "/undo-song" {
+			w.submission = action.View{}
+			w.message += ". The saved soundtrack was left alone."
+		}
+	}
 	if submission.Name == "/edit-cue" {
 		w.cueID = submission.Result.Values["cue"]
 	}

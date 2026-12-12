@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/binary"
 	"fmt"
-	"io"
 	"os"
 )
 
@@ -13,12 +12,17 @@ func probePCM(path string) (ProjectDocument, error) {
 		return nil, err
 	}
 	defer f.Close()
+	return readPCM(f)
+}
+
+// Probe the open source without advancing the checksum reader.
+func readPCM(f *os.File) (ProjectDocument, error) {
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
 	head := make([]byte, 12)
-	if _, err = io.ReadFull(f, head); err != nil || string(head[:4]) != "RIFF" || string(head[8:]) != "WAVE" {
+	if _, err = f.ReadAt(head, 0); err != nil || string(head[:4]) != "RIFF" || string(head[8:]) != "WAVE" {
 		return nil, fmt.Errorf("use a readable PCM WAV soundtrack")
 	}
 	channels, rate, alignment, bits := uint16(0), uint32(0), uint16(0), uint16(0)

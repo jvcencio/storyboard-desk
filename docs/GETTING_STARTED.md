@@ -253,6 +253,8 @@ Create a project with **Music video** enabled. Use **Music & lyrics** to attach 
 
 Before replacing a recording, check the current song’s cue and section counts. Importing a different WAV keeps the old file, cues and section ranges in **Soundtrack versions**. The cue and section lists follow the exact source file. Saved project lyrics and board timings stay in place. Read-only inspection shows every version under **Music & lyrics**.
 
+In a lab music project, expand the earlier recording in **Soundtrack versions** and choose **Preview as current WAV**. Listen to each recording and compare planned shot coverage, cue counts and section timing. **Use this saved WAV** verifies both files and moves the current version into history without copying audio. Each recording keeps its own timing data. **Undo soundtrack switch** restores the prior order if this was the latest save. If a file fails verification, check the sources in Readiness before trying again.
+
 Import your clips and attach your song. Open **Song sections**. Use **Add a song section** to name a section such as Chorus 1 or **Split a time range into portions** to make working portions you can label later. You supply the boundaries.
 
 Choose a section to open its ranges. **Edit range or order** lets you adjust a source, move it or remove it. Edits return to that section. **View source take** opens the corresponding library card. If you replace the soundtrack, older sections remain available for reference. Only sections matching the current song appear in the library's collection menus.

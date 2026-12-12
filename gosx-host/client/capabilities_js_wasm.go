@@ -33,6 +33,19 @@ func mountCapabilities(parent context.Context, doc js.Value) *capabilities {
 	})
 	ui.on(doc, "click", ui.click)
 	each(doc, "[data-match-import]", ui.bindImportCheck)
+	const recordingPlayers = "#song-switch audio, #music-editor audio, #recordings audio"
+	each(doc, recordingPlayers, func(player js.Value) {
+		ui.on(player, "play", func(js.Value) {
+			if player.Get("paused").Bool() {
+				return
+			}
+			each(doc, recordingPlayers, func(other js.Value) {
+				if !other.Equal(player) {
+					other.Call("pause")
+				}
+			})
+		})
+	})
 	each(doc, "[data-json-file]", func(input js.Value) { ui.on(input, "change", func(js.Value) { ui.loadJSON(input) }) })
 	each(doc, "[data-asset] video", func(video js.Value) {
 		card := closest(video, "[data-asset]")

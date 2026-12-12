@@ -140,6 +140,10 @@ func (w workspacePage) recordingHistory(versions []songVersion) gosx.Node {
 		} else {
 			parts = append(parts, el("p", txt("Recording path unavailable.")))
 		}
+		if w.labMode() && !v.current && boolean(w.project, "music_video") && object(w.project, "soundtrack") != nil {
+			u := w.href("music", "") + fmt.Sprintf("&switch=%d&revision=%d#song-switch", v.ordinal, documentRevision(w.project))
+			parts = append(parts, el("p", link("Preview as current WAV", u, "button secondary")))
+		}
 		for _, s := range v.sections {
 			u := sectionURL(pid, "", w.scene, shotText(s, "id"))
 			parts = append(parts, el("p", link(shotText(s, "label"), u, "ready-link"), txt(" · "+sectionTime(s))))

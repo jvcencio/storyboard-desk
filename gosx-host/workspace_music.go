@@ -102,9 +102,13 @@ func (w workspacePage) music() gosx.Node {
 	if w.inspection() {
 		return w.recordingHistory(versions)
 	}
+	if w.labMode() && w.switchSong != "" {
+		return w.switchPreview(versions)
+	}
 	track := object(w.project, "soundtrack")
 	content := []any{el("h2", txt("Music & lyrics")), el("p", txt("Keep the original PCM WAV as the soundtrack. Footage is reviewed and exported as silent picture."))}
 	if w.labMode() {
+		content = append(content, attrs("id", "music-editor"), w.undoSongForm())
 		content = append(content, link("Compare recordings in Song auditions", w.href("audition", "")+"#audition", "ready-link"))
 	}
 	if track != nil {

@@ -111,7 +111,7 @@ func compareFields(a, b ProjectDocument, project bool) []fieldDifference {
 	return out
 }
 
-func planHash(values ...any) string {
+func snapshotHash(values ...any) string {
 	h := sha256.New()
 	for _, v := range values {
 		h.Write(rawValue(v))
@@ -134,7 +134,7 @@ func previewLabPlan(p ProjectDocument, v map[string]string, applying bool) (chan
 	if err = editPlan(v["project"], plan)(all); err != nil {
 		return impact, nil, err
 	}
-	review := planReview{Source: planHash(p, plan)}
+	review := planReview{Source: snapshotHash(p, plan)}
 	selecting := applying || v["scope"] == "checked"
 	if selecting && v["source"] != review.Source {
 		return impact, nil, fmt.Errorf("the draft or board changed. Preview the full plan again before choosing changes")
@@ -216,7 +216,7 @@ func previewLabPlan(p ProjectDocument, v map[string]string, applying bool) (chan
 	for i, k := range review.Ignored {
 		review.Ignored[i] = fmt.Sprintf("%.80s", k)
 	}
-	review.Selection = planHash(review.Source, chosen)
+	review.Selection = snapshotHash(review.Source, chosen)
 	if applying {
 		if review.Fields == 0 || review.Selection != v["selection"] {
 			return impact, nil, fmt.Errorf("the checked changes need a fresh preview before saving")

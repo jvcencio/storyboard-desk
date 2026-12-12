@@ -84,6 +84,10 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    shot and switch takes. Set a separate picture start on each take.
    If the project has saved soundtracks, choose Use a saved recording to
    try a current or earlier WAV with its own cue and section starts.
+   To bring an earlier WAV back, open Music & lyrics and expand its
+   entry under Soundtrack versions. Choose Preview as current WAV.
+   Check the timing before switching. Undo is available until the
+   next save. The lab keeps both files and verifies them first.
    Paste cues like "3.250 | Chorus", one per line, or choose Mark cue.
    Open Waveform to see picture cuts above and song cues below.
    Pick a cue, nudge the playhead and try Move cue to playhead or Undo move.
