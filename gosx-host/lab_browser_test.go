@@ -56,7 +56,7 @@ func TestWorkspaceGoClientLab(t *testing.T) {
 	run(chromedp.Click("#file-checks a[href*='check=hashes']", chromedp.ByQuery), chromedp.WaitVisible("#file-checks[open] > p:not(.fine)", chromedp.ByQuery), browserReady())
 	var report string
 	run(chromedp.Text("#file-checks", &report, chromedp.ByQuery))
-	if !strings.Contains(report, "0 issues") || !strings.Contains(report, "matched their saved SHA-256 checksums") {
+	if !strings.Contains(report, "0 issues") || !strings.Contains(report, "matched the saved SHA-256 checksums") {
 		t.Fatalf("file report %s", report)
 	}
 	snap("verified-files")
@@ -76,6 +76,8 @@ func TestWorkspaceGoClientLab(t *testing.T) {
 	shots := list(p, "shots")
 	key := func(s ProjectDocument) string { return shotText(s, "id") + ":" + shotText(s, "selected_clip") }
 	if selectedAsset(shots[0], "clip") != nil && selectedAsset(shots[1], "clip") != nil {
+		run(nav("library", "#takes"), browserReady(), chromedp.Click(".take-usage summary", chromedp.ByQuery), chromedp.WaitVisible(".take-usage[open] .ready-link", chromedp.ByQuery))
+		run(chromedp.Click(".take-usage[open] a", chromedp.ByQuery), chromedp.WaitVisible("article.take-card:target video", chromedp.ByQuery), browserReady())
 		pair := url.Values{"pin": {key(shots[0])}, "pair": {key(shots[1])}}.Encode()
 		run(nav("library", "&"+pair+"#takes"), browserReady(), chromedp.WaitVisible("[data-pair-play]:enabled", chromedp.ByQuery),
 			chromedp.Click("[data-pair-play]", chromedp.ByQuery), chromedp.WaitVisible("[data-pair-play][aria-pressed=true]", chromedp.ByQuery),

@@ -129,7 +129,8 @@ func run() error {
 			return fmt.Errorf("choose one checkpoint operation and supply -data-dir only for creation or restore")
 		}
 		if err == nil {
-			fmt.Printf("Verified checkpoint · %s · %d files\n", c.Created, len(c.Files))
+			fmt.Printf("Verified checkpoint · %q · %s\n", c.Created, countLabel(len(c.Files), "file"))
+			c.health.print(os.Stdout)
 		}
 		return err
 	}

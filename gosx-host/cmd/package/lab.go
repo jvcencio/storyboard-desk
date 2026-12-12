@@ -1,0 +1,108 @@
+package main
+
+import (
+	"archive/zip"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+const labGuide = `STORYBOARD LAB FOR MAC
+
+Extract the whole folder and keep its contents together. The two commands
+run a separate local app. The browser opens on a new loopback port. Close
+its tab and press Control-C in Terminal to stop the app.
+
+START STORYBOARD LAB.command
+
+Every launch creates a new example called Crossing at Dawn in a temporary
+folder. The lab never uses your default project directory. Provider calls
+and local image generation are disabled. If FFmpeg with libx264 is on your
+PATH, the example includes two short clips. You can also import your own.
+
+1. Open Readiness. Click a shot count to filter, a title to open a brief,
+   or a status to inspect a take. Check source files is optional.
+2. In Media Library, try Whole project, Apply filters and Contact sheet.
+   Open a take, pin it and compare a second one. Two videos share playback.
+3. Change the look in Brief & appearance and use Preview impact to see
+   which shots would need attention. Preview leaves the draft unsaved.
+
+STORYBOARD DESK TOOLS.command
+
+Choose 1 to inspect an existing workspace while leaving the editor open.
+Choose the data folder containing the projects. Inspection only reads saved
+versions. Refresh to see a newer save.
+
+For a writable copy of your own work, first close the original editor. Use
+2 to save a full checkpoint ZIP outside the data folder. Use 6 to open a
+temporary copy of that ZIP in the lab. The lab leaves the original and
+the ZIP untouched. Each launch starts again. Temporary files can expire.
+If you want to keep a lab edit, note the temporary folder in Terminal,
+stop the lab, then use 2 to back up that folder before it is removed.
+
+3 verifies a ZIP. 4 compares two ZIPs, older first. 5 restores a ZIP into
+a new folder. Check available space and inspect the restored folder before
+using it. Keep any older backups until you have checked the media.
+
+Checkpoints are unencrypted. They include project records, media, exports,
+scouting data and generation receipts. Keep them private. The verification
+report separates archive integrity from issues already present in a project.
+An older file without a saved checksum cannot be verified against its original.
+`
+
+// Whitelist every member explicitly, even when the source or output folder
+// also contains private workspace data or a regular production executable.
+func packageLab(root, binary, dest string) error {
+	file, e := os.CreateTemp(filepath.Dir(dest), ".lab-*.zip")
+	if e != nil {
+		return e
+	}
+	defer func() { file.Close(); os.Remove(file.Name()) }()
+	archive := zip.NewWriter(file)
+	member := func(name string, mode os.FileMode, src io.Reader) error {
+		h := &zip.FileHeader{Name: "Storyboard Lab/" + name, Method: zip.Deflate, Modified: time.Now()}
+		h.SetMode(mode)
+		out, e := archive.CreateHeader(h)
+		if e != nil {
+			return e
+		}
+		_, e = io.Copy(out, src)
+		return e
+	}
+	if e = member("Read Me.txt", 0644, strings.NewReader(labGuide)); e != nil {
+		return e
+	}
+	for _, name := range []string{"Start Storyboard Lab.command", "Storyboard Desk Tools.command", "build/lab/storyboard-lab"} {
+		path := filepath.Join(root, name)
+		if name == "build/lab/storyboard-lab" {
+			path = binary
+		}
+		info, e := os.Lstat(path)
+		if e != nil || !info.Mode().IsRegular() {
+			return fmt.Errorf("expected a regular file %q", path)
+		}
+		src, e := os.Open(path)
+		if e != nil {
+			return e
+		}
+		e = member(name, 0755, src)
+		src.Close()
+		if e != nil {
+			return e
+		}
+	}
+	if e = archive.Close(); e != nil {
+		return e
+	}
+	if e = file.Close(); e != nil {
+		return e
+	}
+	if e = os.Rename(file.Name(), dest); e != nil {
+		return e
+	}
+	fmt.Println("Built Storyboard Lab", dest)
+	return nil
+}

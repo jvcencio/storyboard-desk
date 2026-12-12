@@ -204,8 +204,9 @@ func (s *ProjectStore) ExportReview(id string) (string, error) {
 		}
 		playlist := []ProjectDocument{}
 		sceneFiles := map[string]string{}
-		for _, shot := range list(p, "shots") {
-			pkg := promptPackage(p, shot, "grok")
+		batch := newDirectionBatch(p, list(p, "shots"))
+		for i, shot := range batch.shots {
+			pkg := batch.prompt(i, "grok")
 			stem := shotText(pkg, "stem")
 			prompt := []string{}
 			for _, k := range []string{"composition", "local_draft", "enhancement", "animation"} {
@@ -236,8 +237,8 @@ func (s *ProjectStore) ExportReview(id string) (string, error) {
 				}
 			}
 			if audioFirst(p) {
-				timing := timingForScene(p, shot)
-				if take := lockedPerformance(p, shot, timing); take != nil {
+				timing := batch.playback[shotText(shot, "id")]
+				if take := timing.take; take != nil {
 					aid := shotText(take, "id")
 					name := sceneFiles[aid]
 					if name == "" {

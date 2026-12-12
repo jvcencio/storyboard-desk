@@ -154,6 +154,17 @@ func (w workspacePage) generation() gosx.Node {
 		return cls("div", "error", txt(w.cloudError))
 	}
 	state := w.cloudState
+	if w.labMode() {
+		content := []any{el("h2", txt("Generation history")), el("p", txt("These receipts belong to the temporary copy. The lab cannot submit or resume provider requests."))}
+		jobs := list(state, "jobs")
+		if len(jobs) == 0 {
+			content = append(content, el("p", txt("No generation receipts in this project.")))
+		}
+		for _, j := range jobs {
+			content = append(content, cls("article", "paper", el("h3", txt(shotText(j, "model")+" · "+shotText(j, "status"))), el("p", txt(shotText(j, "message"))), el("p", txt(cloudCostCaption(j)))))
+		}
+		return cls("section", "paper", content...)
+	}
 	content := []any{el("h2", txt("Generate images & video")), el("p", txt("Review a production brief, set an allowance, then inspect the exact request before confirming a paid submission. New media arrives unselected.")), el("p", txt(shotText(state, "connection_message")))}
 	content = append(content, w.spendSummary())
 	f := w.controls("/cloud-connect")

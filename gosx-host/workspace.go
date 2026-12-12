@@ -42,6 +42,7 @@ type workspacePage struct {
 	csrf, view, scene, message                          string
 	promptProvider                                      string
 	library                                             libraryQuery
+	showDrawing                                         bool
 	readinessFilter                                     string
 	files                                               *fileReport
 	submission                                          action.View
@@ -66,6 +67,12 @@ func fragment(children ...any) gosx.Node {
 	return gosx.Fragment(nodes...)
 }
 func txt(s string) gosx.Node { return gosx.Text(s) }
+func countLabel(n int, singular string) string {
+	if n != 1 {
+		singular += "s"
+	}
+	return fmt.Sprintf("%d %s", n, singular)
+}
 func attrs(pairs ...string) gosx.AttrList {
 	if len(pairs) < 2 {
 		return nil
@@ -536,6 +543,7 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	w.readinessFilter = query.Get("show")
 	if w.view == "library" {
 		w.library = readLibraryQuery(query)
+		w.showDrawing = query.Get("drawing") == "1" || submission.Name == "/draw"
 	}
 	w.scoutUsage = scoutUsage
 	if w.view == "scouting" {
@@ -600,7 +608,7 @@ func (w workspacePage) render() gosx.Node {
 		saveStatus = "Unsaved changes"
 	}
 	main := []any{cls("header", "topbar", txt("WORKBENCH / "+shotText(w.project, "title")), cls("span", "fine", attrs("id", "download-status", "role", "status")), cls("span", "status", attrs("id", "save-status"), txt(saveStatus)))}
-	if w.store != nil && w.store.lab {
+	if w.labMode() {
 		main = append(main, cls("div", "lab-notice", el("strong", txt("Storyboard Lab")), txt("Temporary workspace · provider requests disabled")))
 	}
 	if len(w.projectIssues) > 0 {
@@ -617,7 +625,11 @@ func (w workspacePage) render() gosx.Node {
 		}
 	}
 	if w.message != "" {
-		main = append(main, cls("div", "error", attrs("role", "alert"), txt(w.message+". Your submitted values remain below.")))
+		message := w.message
+		if w.submission.Submitted() {
+			message += ". Your submitted values remain below."
+		}
+		main = append(main, cls("div", "error", attrs("role", "alert"), txt(message)))
 	}
 	if w.inspection() && w.project == nil {
 		main = append(main, cls("section", "paper", el("h1", txt("No readable projects found"))))
@@ -631,7 +643,7 @@ func (w workspacePage) render() gosx.Node {
 			seconds += number(s, "duration")
 		}
 		heading := cls("section", "project-heading", cls("p", "eyebrow", txt("FROM AN IDEA TO A SEQUENCE")), el("h1", txt(shotText(w.project, "title"))), el("p", txt(shotText(w.project, "brief"))))
-		stats := fmt.Sprintf("%d shots · %.1f seconds · %s · revision %d", len(w.shots), seconds, shotText(w.project, "aspect"), documentRevision(w.project))
+		stats := fmt.Sprintf("%s · %.1f seconds · %s · revision %d", countLabel(len(w.shots), "shot"), seconds, shotText(w.project, "aspect"), documentRevision(w.project))
 		main = append(main, heading)
 		if w.view != "planning" {
 			bar := []any{el("span", txt(stats))}
@@ -647,6 +659,9 @@ func (w workspacePage) render() gosx.Node {
 				continue
 			}
 			class := "tab"
+			if w.labMode() && tab[0] == "generate" {
+				tab[1] = "Generation history"
+			}
 			if w.view == tab[0] {
 				class += " active"
 			}

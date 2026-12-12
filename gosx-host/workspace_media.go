@@ -135,7 +135,11 @@ func (w workspacePage) uploadForm(kind string) gosx.Node {
 	children := w.controls("/upload")
 	children = append(children, attrs("enctype", "multipart/form-data"))
 	if kind == "" {
-		children = append(children, w.selectField("/upload", "Import as", "kind", "clip", options))
+		target := "clip"
+		if w.view == "library" && containsField(options, w.library.kind) {
+			target = w.library.kind
+		}
+		children = append(children, w.selectField("/upload", "Import as", "kind", target, options))
 	} else {
 		children = append(children, hidden("kind", kind))
 	}
@@ -243,7 +247,7 @@ func (w workspacePage) shotSelector(name, selected string) gosx.Node {
 	}
 	return el("label", txt("Shot"), el("select", options...))
 }
-func (w workspacePage) takeCard(a ProjectDocument) gosx.Node {
+func (w workspacePage) takeCard(a ProjectDocument, uses []takeUse) gosx.Node {
 	w = w.scoped("asset", shotText(a, "id")).scoped("shot", shotText(w.shot, "id"))
 	w = w.scoped("source_asset", shotText(a, "id")).scoped("source_shot", shotText(w.shot, "id"))
 	kind, aid := shotText(a, "kind"), shotText(a, "id")
@@ -257,6 +261,12 @@ func (w workspacePage) takeCard(a ProjectDocument) gosx.Node {
 	}
 	children := []any{attrs("data-asset", aid, "id", "take-"+(libraryTake{w.shot, a}).key()), el("h3", txt(label)), w.assetPreview(a), cls("p", "fine", txt(shotText(a, "original_name"))), cls("p", "fine", txt(shotText(a, "probe_error")))}
 	children = append(children, w.compareTakeLink(a))
+	if ref := object(a, "source_ref"); ref != nil {
+		children = append(children, el("p", link("Open original clip", w.takeLink(shotText(ref, "shot_id"), shotText(ref, "asset_id")), "ready-link")))
+	}
+	if len(uses) > 0 {
+		children = append(children, takeUsage(uses))
+	}
 	if w.inspection() {
 		if kind == "keyframe" && shotText(w.shot, "selected_keyframe") == aid && imageApproved(w.project, w.shot) {
 			children = append(children, cls("p", "status", txt("Approved starting image")))
@@ -307,6 +317,9 @@ func (w workspacePage) takeCard(a ProjectDocument) gosx.Node {
 	if binned {
 		bin = append(bin, hidden("restore", "true"), button("Restore take"))
 	} else {
+		if note := w.binImpact(a, uses); note != "" {
+			bin = append(bin, cls("p", "needs-work", txt(note)))
+		}
 		bin = append(bin, w.field("/bin", "Reason · optional", "reason", "", "text"), button("Move take to bin"))
 	}
 	children = append(children, w.takeDetails("/bin", "Take bin", el("form", bin...)))

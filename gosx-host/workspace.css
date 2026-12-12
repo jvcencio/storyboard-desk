@@ -89,6 +89,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .library-import .fine {margin:6px 0 0}
 .library-count {display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:16px 0;font-variant-numeric:tabular-nums}
 .library-count strong,.library-count h2 {margin:0 auto 0 0}
+.take-card .take-usage {background:#edf0e3;padding:10px 12px;border-radius:5px;font-size:14px}
+.take-usage p {margin:8px 0}
 #takes .take-card,.library-import,.library-count {overflow-wrap:anywhere}
 #takes .media-grid {margin-bottom:20px}
 #takes .take-card>a.button {font-size:12px}

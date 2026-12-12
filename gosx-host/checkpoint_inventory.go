@@ -1,0 +1,160 @@
+package main
+
+import (
+	"archive/zip"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+type checkpointInventory struct {
+	folders []string
+	files   []workspaceFile
+	bytes   uint64
+}
+type workspaceFile struct {
+	name string
+	info os.FileInfo
+}
+
+func checkpointParent(target string) (string, error) {
+	parent, e := filepath.Abs(filepath.Dir(target))
+	if e != nil {
+		return "", e
+	}
+	parent, e = filepath.EvalSymlinks(parent)
+	if e != nil {
+		return "", e
+	}
+	if e = checkStorageVolume(parent); e != nil {
+		return "", e
+	}
+	for d := parent; ; d = filepath.Dir(d) {
+		if _, err := os.Lstat(filepath.Join(d, storageLockName)); err == nil {
+			return "", fmt.Errorf("choose a location outside existing Storyboard Desk workspaces")
+		} else if !os.IsNotExist(err) {
+			return "", err
+		}
+		if d == filepath.Dir(d) {
+			break
+		}
+	}
+	return parent, nil
+}
+
+func checkpointSpace(parent string, required uint64) error {
+	free, e := storageFree(parent)
+	if e != nil {
+		return e
+	}
+	if free < required {
+		return fmt.Errorf("insufficient space for the copy · %.1f MiB needed · %.1f MiB free", float64(required)/(1<<20), float64(free)/(1<<20))
+	}
+	return nil
+}
+
+// Walk first so unsupported files, low disk space and oversized inventories
+// are detected before writing a potentially large archive.
+func inventoryWorkspace(s *ProjectStore) (checkpointInventory, error) {
+	var result checkpointInventory
+	e := fs.WalkDir(s.root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if name == "." || name == storageLockName || name == "cloud/worker.lock" {
+			return nil
+		}
+		if name == "runtime" && d.IsDir() {
+			return fs.SkipDir
+		}
+		if !checkpointPath(name) {
+			return fmt.Errorf("cannot checkpoint path %q", name)
+		}
+		if d.IsDir() {
+			result.folders = append(result.folders, name)
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("cannot checkpoint a link or special file %q", name)
+		}
+		if info.Size() < 0 || ^uint64(0)-result.bytes < uint64(info.Size()) {
+			return fmt.Errorf("invalid workspace size")
+		}
+		result.bytes += uint64(info.Size())
+		result.files = append(result.files, workspaceFile{name, info})
+		return nil
+	})
+	if e != nil {
+		return result, e
+	}
+	if len(result.files) == 0 {
+		return result, fmt.Errorf("workspace has no saved files")
+	}
+	return result, s.check()
+}
+
+func (inv checkpointInventory) manifest() (checkpoint, error) {
+	c := checkpoint{Format: checkpointFormat, Created: stamp(), Folders: inv.folders, Files: make([]checkpointFile, len(inv.files))}
+	placeholder := strings.Repeat("0", 64)
+	for i, f := range inv.files {
+		c.Files[i] = checkpointFile{f.name, f.info.Size(), placeholder}
+	}
+	if b, e := json.Marshal(c); e != nil || len(b)+1 > checkpointManifestLimit {
+		return c, fmt.Errorf("too many files for this checkpoint format")
+	}
+	return c, nil
+}
+
+func (inv checkpointInventory) unchanged(s *ProjectStore) error {
+	now, e := inventoryWorkspace(s)
+	if e != nil {
+		return e
+	}
+	if !slices.Equal(inv.folders, now.folders) || len(inv.files) != len(now.files) {
+		return fmt.Errorf("workspace contents changed during checkpoint")
+	}
+	for i, src := range inv.files {
+		dst := now.files[i]
+		if src.name != dst.name || !os.SameFile(src.info, dst.info) || src.info.Size() != dst.info.Size() || !src.info.ModTime().Equal(dst.info.ModTime()) {
+			return fmt.Errorf("file changed during checkpoint: %q", src.name)
+		}
+	}
+	return nil
+}
+
+func writeCheckpointMember(z *zip.Writer, s *ProjectStore, src workspaceFile, item *checkpointFile) error {
+	file, e := s.root.Open(filepath.FromSlash(src.name))
+	if e != nil {
+		return e
+	}
+	defer file.Close()
+	info, e := file.Stat()
+	if e != nil || !os.SameFile(src.info, info) || !info.Mode().IsRegular() || info.Size() != item.Size {
+		return fmt.Errorf("file changed during checkpoint: %q", src.name)
+	}
+	out, e := z.CreateHeader(&zip.FileHeader{Name: "data/" + src.name, Method: zip.Store})
+	if e != nil {
+		return e
+	}
+	h := sha256.New()
+	n, e := io.Copy(io.MultiWriter(out, h), file)
+	if e != nil {
+		return e
+	}
+	if n != item.Size {
+		return fmt.Errorf("file changed during checkpoint: %q", src.name)
+	}
+	item.Hash = hex.EncodeToString(h.Sum(nil))
+	return nil
+}

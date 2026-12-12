@@ -8,10 +8,10 @@ import (
 )
 
 type shotProgress struct {
-	shot                                  ProjectDocument
-	number                                int
-	starter, clip                         string
-	approved, selected, short, unmeasured bool
+	shot                                         ProjectDocument
+	number                                       int
+	starter, clip                                string
+	approved, selected, short, unmeasured, stale bool
 }
 
 func measureShot(s, p ProjectDocument, index int) shotProgress {
@@ -44,6 +44,8 @@ func measureShot(s, p ProjectDocument, index int) shotProgress {
 
 func (r shotProgress) matches(filter string) bool {
 	switch filter {
+	case "direction":
+		return r.stale
 	case "starter":
 		return !r.approved
 	case "missing":
@@ -61,9 +63,14 @@ func (r shotProgress) matches(filter string) bool {
 func (w workspacePage) readiness() gosx.Node {
 	base := pageURL(shotText(w.project, "id"), "readiness", "", "")
 	rows := make([]shotProgress, 0, len(w.shots))
-	approved, selected, short, unknown := 0, 0, 0, 0
+	approved, selected, short, unknown, stale := 0, 0, 0, 0, 0
+	batch := newDirectionBatch(w.project, w.shots)
 	for i, s := range w.shots {
 		r := measureShot(s, w.project, i)
+		if review := object(s, "direction_review"); review != nil && shotText(review, "current_basis") != batch.basis(s) {
+			r.stale = true
+			stale++
+		}
 		rows = append(rows, r)
 		if r.approved {
 			approved++
@@ -90,12 +97,12 @@ func (w workspacePage) readiness() gosx.Node {
 	metrics := cls("nav", "readiness-counts", attrs("aria-label", "Filter shots by readiness"),
 		counter("", "All shots", total), counter("selected", "Selected clips", selected), counter("missing", "Missing clips", total-selected), counter("short", "Short clips", short), counter("unknown", "Unmeasured", unknown), counter("starter", "Unapproved or missing starters", total-approved))
 	summary := fmt.Sprintf("Approved starters · %d of %d     /     Shots with enough footage · %d of %d", approved, total, selected-short-unknown, total)
-	items := []any{attrs("class", "readiness", "id", "readiness"), header, metrics, cls("p", "fine", txt(summary)), w.readinessReviews(), w.fileChecks(base)}
+	items := []any{attrs("class", "readiness", "id", "readiness"), header, metrics, cls("p", "fine", txt(summary)), w.readinessReviews(base, stale), w.fileChecks(base)}
 	if boolean(w.project, "music_video") {
 		items = append(items, w.sectionProgress())
 	}
 	if audioFirst(w.project) {
-		items = append(items, w.performanceProgress())
+		items = append(items, w.performanceProgress(batch.playback))
 	}
 	table := []any{cls("div", "readiness-shot readiness-legend", el("span", txt("Shot")), el("span", txt("Starter image")), el("span", txt("Footage")), el("span", txt("Target")))}
 	count := 0
@@ -106,6 +113,7 @@ func (w workspacePage) readiness() gosx.Node {
 		sid := shotText(r.shot, "id")
 		destination := func(kind string) string {
 			f := readLibraryQuery(nil)
+			f.kind = kind
 			if id := shotText(r.shot, "selected_"+kind); id != "" {
 				f.focus = sid + ":" + id
 			}
@@ -116,8 +124,16 @@ func (w workspacePage) readiness() gosx.Node {
 			clipClass += " needs-work"
 		}
 		name := fmt.Sprintf("%03d · %s", r.number, shotText(r.shot, "title"))
+		shotLinks := []any{link(name, pageURL(shotText(w.project, "id"), "board", sid, "")+"#shot-editor", "ready-link"), cls("div", "fine", txt(shotText(r.shot, "scene")))}
+		if r.stale {
+			if w.inspection() {
+				shotLinks = append(shotLinks, cls("p", "fine needs-work", txt("Direction review outdated")))
+			} else {
+				shotLinks = append(shotLinks, el("div", link("Direction review outdated", pageURL(shotText(w.project, "id"), "handoff", sid, ""), "ready-link needs-work")))
+			}
+		}
 		table = append(table, cls("div", "readiness-shot",
-			el("div", link(name, pageURL(shotText(w.project, "id"), "board", sid, "")+"#shot-editor", "ready-link"), cls("div", "fine", txt(shotText(r.shot, "scene")))),
+			el("div", shotLinks...),
 			link(r.starter, destination("keyframe"), "ready-link"), link(r.clip, destination("clip"), clipClass), el("span", txt(fmt.Sprintf("%.2f s", number(r.shot, "duration"))))))
 		count++
 	}
@@ -128,7 +144,7 @@ func (w workspacePage) readiness() gosx.Node {
 	return el("section", items...)
 }
 
-func (w workspacePage) readinessReviews() gosx.Node {
+func (w workspacePage) readinessReviews(base string, stale int) gosx.Node {
 	jobs, open, planning := 0, 0, 0
 	for _, j := range list(w.cloudState, "jobs") {
 		if cloudJobRuleFor(j).unfinished {
@@ -146,22 +162,28 @@ func (w workspacePage) readinessReviews() gosx.Node {
 			planning++
 		}
 	}
-	jobText := fmt.Sprintf("%d unfinished generation requests", jobs)
+	jobText := countLabel(jobs, "unfinished generation request")
 	if w.cloudError != "" {
 		jobText = "Generation status unavailable"
 	}
-	planText := fmt.Sprintf("%d unsettled planning tasks", planning)
+	planText := countLabel(planning, "unsettled planning task")
 	if e != nil {
 		planText = "Planning status unavailable"
 	}
+	findings := countLabel(open, "open finding") + " across cuts"
+	rows := []any{}
 	if w.inspection() {
-		return cls("div", "readiness-review", el("span", txt(jobText)), el("span", txt(planText)), el("span", txt(fmt.Sprintf("%d open findings across cuts", open))))
+		rows = append(rows, el("span", txt(jobText)), el("span", txt(planText)), el("span", txt(findings)))
+	} else {
+		rows = append(rows, link(jobText, w.href("generate", ""), "ready-link"), link(planText, w.href("planning", "")+"#planning-activity", "ready-link"), link(findings, w.href("compare", ""), "ready-link"))
 	}
-	return cls("div", "readiness-review", link(jobText, w.href("generate", ""), "ready-link"), link(planText, w.href("planning", "")+"#planning-activity", "ready-link"), link(fmt.Sprintf("%d open findings across cuts", open), w.href("compare", ""), "ready-link"))
+	if stale > 0 {
+		rows = append(rows, link(countLabel(stale, "outdated direction review"), base+"&show=direction#readiness", "ready-link needs-work"))
+	}
+	return cls("div", "readiness-review", rows...)
 }
 
-func (w workspacePage) performanceProgress() gosx.Node {
-	playback := playbackForShots(w.project, w.shots)
+func (w workspacePage) performanceProgress(playback map[string]scenePlayback) gosx.Node {
 	seen := map[string]bool{}
 	pending := []any{}
 	for _, s := range w.shots {

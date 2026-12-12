@@ -67,7 +67,7 @@ func (w workspacePage) passageReviews() gosx.Node {
 				pending = true
 			}
 		}
-		if !completed && !pending {
+		if !completed && !pending && !w.labMode() {
 			form := w.form("/passage-review")
 			f := form.controls()
 			f = append(f, hidden("model", model), hidden("basis", basis), form.field(fmt.Sprintf("Approve one review · reserve $%.4f", limit), "confirmed", "false", "checkbox"), button("Request review"))

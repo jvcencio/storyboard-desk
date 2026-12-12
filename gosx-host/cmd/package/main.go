@@ -86,6 +86,7 @@ func installLoader(folder, arch string) error {
 func run() error {
 	target := flag.String("target", runtime.GOOS+"-"+runtime.GOARCH, "linux/darwin/windows-amd64 or arm64")
 	output := flag.String("output-dir", "../build/gosx", "output directory")
+	lab := flag.Bool("lab", false, "package the isolated Mac lab and offline tools only")
 	flag.Parse()
 	parts := strings.Split(*target, "-")
 	if len(parts) != 2 || !contains([]string{"windows", "darwin", "linux"}, parts[0]) || !contains([]string{"amd64", "arm64"}, parts[1]) {
@@ -99,6 +100,12 @@ func run() error {
 		return err
 	}
 	name := "storyboard-desk-go"
+	if *lab {
+		if parts[0] != "darwin" {
+			return fmt.Errorf("the standalone lab launchers require a darwin target")
+		}
+		name = "storyboard-lab"
+	}
 	if parts[0] == "windows" {
 		name += ".exe"
 	}
@@ -120,18 +127,25 @@ func run() error {
 	if err = clientbuild.Build(module); err != nil {
 		return err
 	}
-	cmd := exec.Command("go", "build", "-trimpath", "-o", binary, ".")
+	args := []string{"build", "-trimpath", "-o", binary}
+	if *lab {
+		args = append(args, "-ldflags", "-X main.labBuild=1")
+	}
+	cmd := exec.Command("go", append(args, ".")...)
 	cmd.Dir = module
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	env := []string{}
 	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, "GOOS=") && !strings.HasPrefix(entry, "GOARCH=") && !strings.HasPrefix(entry, "CGO_ENABLED=") && !strings.HasPrefix(entry, "FAL_KEY=") && !strings.HasPrefix(entry, "OPENROUTER_API_KEY=") {
+		if !strings.HasPrefix(entry, "GOOS=") && !strings.HasPrefix(entry, "GOARCH=") && !strings.HasPrefix(entry, "CGO_ENABLED=") && !strings.HasPrefix(entry, "FAL_KEY=") && !strings.HasPrefix(entry, "OPENROUTER_API_KEY=") && !strings.HasPrefix(entry, "ANTHROPIC_API_KEY=") && !strings.HasPrefix(entry, "OPENAI_API_KEY=") {
 			env = append(env, entry)
 		}
 	}
 	cmd.Env = append(env, "GOOS="+parts[0], "GOARCH="+parts[1], "CGO_ENABLED=0")
 	if err = cmd.Run(); err != nil {
 		return err
+	}
+	if *lab {
+		return packageLab(filepath.Dir(module), binary, filepath.Join(folder, "Storyboard-Lab-"+*target+".zip"))
 	}
 	switch parts[0] {
 	case "windows":

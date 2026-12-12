@@ -12,9 +12,9 @@ import (
 )
 
 type changeImpact struct {
-	Starters, Performances, Footage []string
-	Delta                           float64
-	Revision                        int
+	Starters, Performances, Footage, Directions []string
+	Delta                                       float64
+	Revision                                    int
 }
 
 func previewButton(endpoint string) gosx.Node {
@@ -100,7 +100,7 @@ func compareImpact(before, after ProjectDocument) changeImpact {
 	impact := changeImpact{Revision: documentRevision(before)}
 	next := map[string]ProjectDocument{}
 	bs, as := list(before, "shots"), list(after, "shots")
-	oldPlayback, newPlayback := playbackForShots(before, bs), playbackForShots(after, as)
+	oldDirection, newDirection := newDirectionBatch(before, bs), newDirectionBatch(after, as)
 	for _, s := range as {
 		next[shotText(s, "id")] = s
 		impact.Delta += number(s, "duration")
@@ -112,6 +112,12 @@ func compareImpact(before, after ProjectDocument) changeImpact {
 		impact.Delta -= number(s, "duration")
 		if imageApproved(before, s) && !imageApproved(after, n) {
 			impact.Starters = append(impact.Starters, name)
+		}
+		if review := object(s, "direction_review"); review != nil && shotText(review, "current_basis") == oldDirection.basis(s) {
+			updated := object(n, "direction_review")
+			if updated == nil || shotText(updated, "current_basis") != newDirection.basis(n) {
+				impact.Directions = append(impact.Directions, name)
+			}
 		}
 		if number(n, "duration") > number(s, "duration") {
 			if a := selectedAsset(s, "clip"); a != nil && rangeEnd(a) > 0 {
@@ -127,7 +133,7 @@ func compareImpact(before, after ProjectDocument) changeImpact {
 		}
 		scenes[scene] = true
 		id := shotText(s, "id")
-		if oldPlayback[id].take != nil && (shotText(n, "scene") != scene || newPlayback[id].take == nil) {
+		if oldDirection.playback[id].take != nil && (shotText(n, "scene") != scene || newDirection.playback[id].take == nil) {
 			if scene == "" {
 				scene = "Unnamed scene"
 			}
@@ -143,14 +149,14 @@ func (c changeImpact) panel() gosx.Node {
 	for _, g := range []struct {
 		name   string
 		labels []string
-	}{{"Starters needing approval again", c.Starters}, {"Scenes needing an audio lock again", c.Performances}, {"Extended shots with a clip shortage", c.Footage}} {
+	}{{"Starters needing approval again", c.Starters}, {"Direction reviews becoming outdated", c.Directions}, {"Scenes needing an audio lock again", c.Performances}, {"Extended shots with a clip shortage", c.Footage}} {
 		if len(g.labels) == 0 {
 			continue
 		}
 		items = append(items, el("h3", txt(fmt.Sprintf("%s (%d)", g.name, len(g.labels)))), el("p", txt(strings.Join(g.labels, "  /  "))))
 	}
 	if len(items) == 3 {
-		items = append(items, el("p", txt("No starter approvals or scene locks would change. No known clip shortages would increase.")))
+		items = append(items, el("p", txt("No starter approvals, direction reviews or scene locks would become outdated. No known clip shortages would increase.")))
 	}
 	if c.Delta != 0 {
 		items = append(items, el("p", txt(fmt.Sprintf("Total runtime change · %+.2f s", c.Delta))))
@@ -168,5 +174,5 @@ func (w workspacePage) referenceImpact() gosx.Node {
 	if len(approved) == 0 {
 		return el("span")
 	}
-	return cls("details", "impact", el("summary", txt(fmt.Sprintf("Adding a new image will require fresh starter approval on %d shots", len(approved)))), el("p", txt(strings.Join(approved, "  /  "))))
+	return cls("details", "impact", el("summary", txt("Adding a new image will require fresh starter approval on "+countLabel(len(approved), "shot"))), el("p", txt(strings.Join(approved, "  /  "))))
 }

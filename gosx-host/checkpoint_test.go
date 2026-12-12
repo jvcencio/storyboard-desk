@@ -74,7 +74,7 @@ func TestCheckpointRoundTripAndCompare(t *testing.T) {
 		t.Fatalf("diff: %v", diff)
 	}
 	var summary bytes.Buffer
-	if e = reportCheckpoints(&summary, archive, filepath.Join(target, "second.zip")); e != nil || !strings.Contains(summary.String(), "→ \"Alternate cut\"") || !strings.Contains(summary.String(), "1 file changes") {
+	if e = reportCheckpoints(&summary, archive, filepath.Join(target, "second.zip")); e != nil || !strings.Contains(summary.String(), "→ \"Alternate cut\"") || !strings.Contains(summary.String(), "1 file change") {
 		t.Fatalf("report: %v %s", e, summary.String())
 	}
 	if !reflect.DeepEqual(before, storeHashes(t, root)) {
@@ -174,6 +174,53 @@ func TestCheckpointShotReport(t *testing.T) {
 	}
 }
 
+func TestCheckpointReportsPreexistingDamage(t *testing.T) {
+	s := testStore(t)
+	s.lab = true
+	p, e := seedLab(s, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	b := createTestProject(t, s)
+	s.Close()
+	archive := filepath.Join(t.TempDir(), "snapshot.zip")
+	assets := list(list(p, "shots")[0], "assets")
+	file := func(i int) string { return filepath.Join(s.path, shotText(p, "id"), shotText(assets[i], "path")) }
+	data, e := os.ReadFile(file(0))
+	if e != nil {
+		t.Fatal(e)
+	}
+	data[0] ^= 1
+	if e = os.WriteFile(file(0), data, 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Rename(file(1), file(1)+".lost"); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.WriteFile(filepath.Join(s.path, shotText(b, "id"), "project.json"), []byte("{"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	before := storeHashes(t, s.path)
+	c, e := createCheckpoint(s.path, archive)
+	if e != nil {
+		t.Fatal(e)
+	}
+	var report bytes.Buffer
+	c.health.print(&report)
+	for _, want := range []string{"1 readable project", "4 source files verified", "3 issues", "Missing file", "Contents changed", "unreadable project document"} {
+		if !strings.Contains(report.String(), want) {
+			t.Errorf("missing %q in %s", want, report.String())
+		}
+	}
+	dest := filepath.Join(t.TempDir(), "copy")
+	if _, e = checkArchive(archive, dest); e != nil {
+		t.Fatal(e)
+	}
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) || !reflect.DeepEqual(before, storeHashes(t, dest)) {
+		t.Fatal("overwrote or dropped a damaged file")
+	}
+}
+
 func TestCheckpointRejectsLinksAndUnsafeMembers(t *testing.T) {
 	s := testStore(t)
 	createTestProject(t, s)
@@ -204,6 +251,70 @@ func TestCheckpointRejectsLinksAndUnsafeMembers(t *testing.T) {
 		file.Close()
 		if _, e = checkArchive(file.Name(), ""); e == nil {
 			t.Fatal("accepted duplicate entries")
+		}
+	}
+}
+
+func TestCheckpointFoldersAndInventory(t *testing.T) {
+	s := testStore(t)
+	pid := shotText(createTestProject(t, s), "id")
+	folder := filepath.Join(pid, "media", "unused")
+	if e := os.MkdirAll(filepath.Join(s.path, folder), 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.MkdirAll(filepath.Join(s.path, "runtime", "test"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	info, e := inventoryWorkspace(s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = info.unchanged(s); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.WriteFile(filepath.Join(s.path, folder, "appeared"), []byte("snapshot"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e = info.unchanged(s); e == nil {
+		t.Fatal("missed file created during snapshot")
+	}
+	extra := filepath.Join(pid, "exports", "empty 雪")
+	if e = os.MkdirAll(filepath.Join(s.path, extra), 0700); e != nil {
+		t.Fatal(e)
+	}
+	s.Close()
+	other := testStore(t)
+	otherID := shotText(createTestProject(t, other), "id")
+	before := storeHashes(t, other.path)
+	if _, e = createCheckpoint(s.path, filepath.Join(other.path, otherID, "inside.zip")); e == nil {
+		t.Fatal("wrote an archive inside another workspace")
+	}
+	base := t.TempDir()
+	archive, dest := filepath.Join(base, "backup.zip"), filepath.Join(base, "copy")
+	if _, e = createCheckpoint(s.path, archive); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = checkArchive(archive, filepath.Join(other.path, otherID, "inside")); e == nil {
+		t.Fatal("restored inside another workspace")
+	}
+	if !reflect.DeepEqual(before, storeHashes(t, other.path)) {
+		t.Fatal("other projects changed")
+	}
+	if _, e = checkArchive(archive, dest); e != nil {
+		t.Fatal(e)
+	}
+	if st, e := os.Stat(filepath.Join(dest, extra)); e != nil || !st.IsDir() {
+		t.Fatalf("lost empty folder %v", e)
+	}
+	if _, e = os.Stat(filepath.Join(dest, "runtime")); !os.IsNotExist(e) {
+		t.Fatal("included runtime logs")
+	}
+	if e = checkpointSpace(base, ^uint64(0)); e == nil {
+		t.Fatal("accepted impossible free space")
+	}
+	for _, name := range []string{storageLockName + "/hidden", "cloud/worker.lock/ignored", "../bad", "/root"} {
+		if checkpointPath(name) {
+			t.Fatalf("unsafe folder %q", name)
 		}
 	}
 }

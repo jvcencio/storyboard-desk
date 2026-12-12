@@ -159,6 +159,12 @@ func TestLibraryBoundedAndReadOnly(t *testing.T) {
 	if strings.Count(html, "<video") != 10 || strings.Count(html, "preload=\"none\"") != 10 || len(html) > 400000 {
 		t.Fatal("import destination no longer scopes the library")
 	}
+	if strings.Contains(html, `name="input_image"`) || !strings.Contains(html, "drawing=1") {
+		t.Fatal("loaded drawing options on the initial library page")
+	}
+	if !strings.Contains(labPage(t, h, path+"&drawing=1", 200), `name="input_image"`) {
+		t.Fatal("missing optional drawing controls")
+	}
 	html = labPage(t, h, path+"&scope=Whole+project&layout=sheet&type=clip", 200)
 	if strings.Contains(html, "<video") || strings.Count(html, "class=\"open-take\"") != contactSheetSize {
 		t.Fatal("sheet should only load thumbnails")

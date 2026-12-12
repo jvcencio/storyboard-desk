@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"m31labs.dev/gosx"
 )
@@ -34,11 +33,11 @@ func (r mediaReader) Read(p []byte) (int, error) {
 }
 
 func (s *ProjectStore) checkSource(ctx context.Context, pid string, a ProjectDocument, buf []byte) string {
-	path := shotText(a, "path")
-	if !strings.HasPrefix(path, "media/") {
+	key := sourceKey(a)
+	if !key.valid() {
 		return "Invalid source path"
 	}
-	f, err := s.OpenMedia(pid, path)
+	f, err := s.OpenMedia(pid, key.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return "Missing file"
 	}
@@ -50,17 +49,13 @@ func (s *ProjectStore) checkSource(ctx context.Context, pid string, a ProjectDoc
 	if err != nil || !info.Mode().IsRegular() {
 		return "Cannot read file"
 	}
-	if info.Size() == 0 {
-		return "Empty file"
-	}
-	if n := number(a, "bytes"); n > 0 && int64(n) != info.Size() {
-		return "Size changed"
+	if reason := key.checkSize(info.Size()); reason != "" {
+		return reason
 	}
 	if buf == nil {
 		return ""
 	}
-	expected := shotText(a, "sha256")
-	if expected == "" {
+	if key.checksum == "" {
 		return "No saved checksum"
 	}
 	h := sha256.New()
@@ -68,10 +63,11 @@ func (s *ProjectStore) checkSource(ctx context.Context, pid string, a ProjectDoc
 	if err != nil || n != info.Size() {
 		return "Could not read the entire file"
 	}
-	if !strings.EqualFold(expected, fmt.Sprintf("%x", h.Sum(nil))) {
-		return "Contents changed"
+	after, err := f.Stat()
+	if err != nil || !after.ModTime().Equal(info.ModTime()) || after.Size() != info.Size() {
+		return "File changed during verification"
 	}
-	return ""
+	return key.checkHash(fmt.Sprintf("%x", h.Sum(nil)))
 }
 
 func (w workspacePage) checkFiles(ctx context.Context, hashes bool) *fileReport {
@@ -81,47 +77,24 @@ func (w workspacePage) checkFiles(ctx context.Context, hashes bool) *fileReport 
 	if hashes {
 		buf = make([]byte, 256<<10)
 	}
-	check := func(a ProjectDocument, name, href string) {
+	for r := range sourceRecords(w.project, w.shots) {
 		if ctx.Err() != nil {
-			return
+			break
 		}
 		report.checked++
-		reason := w.store.checkSource(ctx, pid, a, buf)
+		reason := w.store.checkSource(ctx, pid, r.asset, buf)
 		if reason == "" {
 			report.matched++
-			return
+			continue
 		}
 		if reason == "No saved checksum" {
 			report.unknown++
 		}
-		report.problems = append(report.problems, fileProblem{name, shotText(a, "path"), reason, href})
-	}
-	if track := object(w.project, "soundtrack"); track != nil {
-		check(track, "Soundtrack", "")
-	}
-	for _, ref := range list(w.project, "visual_references") {
-		check(ref, "Visual reference · "+shotText(ref, "title"), "")
-	}
-	for _, take := range list(w.project, "scene_audio_takes") {
-		check(take, "Scene audio · "+shotText(take, "scene"), "")
-	}
-	for i, shot := range w.shots {
-		if ctx.Err() != nil {
-			break
+		href := ""
+		if r.shot != "" {
+			href = w.takeLink(r.shot, shotText(r.asset, "id"))
 		}
-		sid := shotText(shot, "id")
-		for _, a := range list(shot, "assets") {
-			take := libraryTake{shot, a}
-			name := fmt.Sprintf("%03d · %s", (i+1)*10, take.label())
-			if shotText(a, "binned_at") != "" {
-				name += " · binned"
-			} else if shotText(shot, "selected_"+shotText(a, "kind")) == shotText(a, "id") {
-				name += " · selected"
-			}
-			q := readLibraryQuery(nil)
-			q.focus = take.key()
-			check(a, name, q.href(pid, sid, "", w.promptProvider))
-		}
+		report.problems = append(report.problems, fileProblem{r.label, shotText(r.asset, "path"), reason, href})
 	}
 	return report
 }
@@ -131,7 +104,7 @@ func (w workspacePage) fileChecks(base string) gosx.Node {
 	children := []any{attrs("class", "file-checks", "id", "file-checks")}
 	report := w.files
 	if report != nil {
-		summary = fmt.Sprintf("Source files · %d checked · %d issues", report.checked, len(report.problems)-report.unknown)
+		summary = fmt.Sprintf("Source files · %d checked · %s", report.checked, countLabel(len(report.problems)-report.unknown, "issue"))
 		if report.hashes {
 			summary += fmt.Sprintf(" · %d verified · %d without checksums", report.matched, report.unknown)
 		}
@@ -141,9 +114,9 @@ func (w workspacePage) fileChecks(base string) gosx.Node {
 		cls("p", "fine", txt("Checks every shot take, including binned takes, plus visual references, scene audio and the current soundtrack. The quick check looks for missing, unreadable or resized files. Verify contents reads each file with a saved checksum and can take several minutes.")),
 		cls("div", "file-actions", link("Quick check", base+"&check=files#file-checks", "button secondary"), link("Verify contents", base+"&check=hashes#file-checks", "button secondary")))
 	if report != nil {
-		message := fmt.Sprintf("Revision %d · %d files passed the quick check.", documentRevision(w.project), report.matched)
+		message := fmt.Sprintf("Revision %d · %s passed the quick check.", documentRevision(w.project), countLabel(report.matched, "file"))
 		if report.hashes {
-			message = fmt.Sprintf("Revision %d · %d files matched their saved SHA-256 checksums.", documentRevision(w.project), report.matched)
+			message = fmt.Sprintf("Revision %d · %s matched the saved SHA-256 checksums.", documentRevision(w.project), countLabel(report.matched, "file"))
 		}
 		if report.checked == 0 {
 			message = "No source files are attached."

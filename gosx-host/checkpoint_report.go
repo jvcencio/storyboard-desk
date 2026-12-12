@@ -45,7 +45,13 @@ func reportCheckpoints(out io.Writer, first, second string) error {
 		}
 	}
 	sort.Strings(ids)
-	fmt.Fprintf(out, "Verified both checkpoints · %d changed project documents\n", len(ids))
+	fmt.Fprintf(out, "Verified both checkpoints · %s\n", countLabel(len(ids), "changed project document"))
+	for i, c := range archives {
+		if c.health.issues > 0 {
+			fmt.Fprintf(out, "Checkpoint %d · ", i+1)
+			c.health.print(out)
+		}
+	}
 	for _, id := range ids {
 		var snapshots [2]projectSnapshot
 		for i, item := range projects[id] {
@@ -75,15 +81,15 @@ func reportCheckpoints(out io.Writer, first, second string) error {
 		case a.document == nil && projects[id][0].Name != "" || b.document == nil && projects[id][1].Name != "":
 			fmt.Fprintf(out, "\n%s · Cannot read the project document. See file changes below.\n", id)
 		case a.document == nil:
-			fmt.Fprintf(out, "\nAdded project %q · %s · %d shots\n", shotText(b.document, "title"), id, len(b.shots))
+			fmt.Fprintf(out, "\nAdded project %q · %s · %s\n", shotText(b.document, "title"), id, countLabel(len(b.shots), "shot"))
 		case b.document == nil:
-			fmt.Fprintf(out, "\nRemoved project %q · %s · %d shots\n", shotText(a.document, "title"), id, len(a.shots))
+			fmt.Fprintf(out, "\nRemoved project %q · %s · %s\n", shotText(a.document, "title"), id, countLabel(len(a.shots), "shot"))
 		default:
 			reportBoardChanges(out, a, b)
 		}
 	}
 	delta := compareCheckpoints(archives[0], archives[1])
-	fmt.Fprintf(out, "\n%d file changes\n", len(delta))
+	fmt.Fprintf(out, "\n%s\n", countLabel(len(delta), "file change"))
 	for _, change := range delta {
 		fmt.Fprintln(out, strings.TrimSuffix(strings.TrimPrefix(strconv.Quote(change), "\""), "\""))
 	}

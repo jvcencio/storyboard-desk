@@ -18,6 +18,8 @@ import (
 // directly with no arguments, without consulting normal configuration.
 var labBuild string
 
+func (w workspacePage) labMode() bool { return w.store != nil && w.store.lab }
+
 func labAction(route string) bool {
 	switch route {
 	case "/planning-check", "/planning-send", "/passage-review", "/scene-voice-price":

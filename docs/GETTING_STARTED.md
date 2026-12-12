@@ -12,7 +12,9 @@ In **Media Library**, choose a shot, a scope and a status. Search by filename, s
 
 Choose **Contact sheet** for up to 36 thumbnails per page without loading the video players. Open a thumbnail to jump to that take's detailed controls. Use **Type** to limit results to clips, keyframes or sketches.
 
-Use **Preview impact** before a broad change. Review the affected shots and scenes, then return to the draft and save if you want those changes. Saving checks the submitted revision again. If you edit after previewing, preview again to refresh the result.
+Expand **Where this take is used** to follow saved links to other shots, clips that list a starter, or song section ranges. On placed clips, **Open original clip** returns to the source. Review any warnings in **Take bin** before binning a selected or referenced take.
+
+Use **Preview impact** before a broad change. Review the affected shots and scenes, then return to the draft and save if you want those changes. Changes to sequence timing, actions, continuity or transitions can invalidate direction reviews in other shots. Readiness links to those outdated reviews. Saving checks the submitted revision again. If you edit after previewing, preview again to refresh the result.
 
 ### Read-only inspection
 
@@ -23,6 +25,8 @@ Choose **Inspect** from **Storyboard Desk Tools.command** and select a workspace
 To try the updated editor on your own material, choose **Try edits on a temporary copy of a checkpoint**. The lab verifies the ZIP and extracts it into a fresh private folder. Each launch starts again from the archive. The lab blocks provider calls and leaves the ZIP and original data folder unchanged. Allow enough free space for the extracted files. Keep any work you want by making a new checkpoint of the temporary folder after closing the lab.
 
 Close the workspace before choosing **Create a checkpoint**. Choose a new ZIP outside the data directory. Leave enough space for a full copy of the files. Use **Verify** to check the ZIP later. **Compare** verifies both ZIPs and shows changes in project settings, shot order, duration, take selection and starter approvals, followed by a list of changed files. Choose the older ZIP first. A project with unreadable JSON still appears in the file list. **Restore** requires a new folder outside an existing workspace. If restoration is interrupted, keep the original ZIP and use another new folder. Inspect the restored copy before choosing it as a working location.
+
+The tool checks available space for the file contents before copying. Leave room for ZIP and filesystem overhead too. Checkpoints preserve empty project folders. If you see a warning about the original workspace, the ZIP may be intact even though a board or source file needs attention. Keep previous backups. Use **Check source files** on a read-only inspection of the restored folder to locate the affected takes.
 
 ## Plan a song on Mac
 

@@ -14,13 +14,20 @@ import (
 // Python's saved approval hashes use json.dumps(sort_keys=True), including its
 // spaces and ASCII escaping. Keep this format while existing receipts are used.
 func pythonJSON(v any) string {
+	return pythonJSONSequence(v, "")
+}
+
+// A whole-board handoff repeats exactly the same ordered sequence for every
+// shot. Accept the already encoded top-level field only. Reference notes and
+// nested objects may independently contain a field of the same name.
+func pythonJSONSequence(v any, sequence string) string {
 	data, _ := json.Marshal(v)
 	var value any
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.UseNumber()
 	_ = d.Decode(&value)
 	var out strings.Builder
-	var encode func(any)
+	var encode func(any, bool)
 	quote := func(s string) {
 		out.WriteByte('"')
 		for _, r := range s {
@@ -53,7 +60,7 @@ func pythonJSON(v any) string {
 		}
 		out.WriteByte('"')
 	}
-	encode = func(v any) {
+	encode = func(v any, top bool) {
 		switch x := v.(type) {
 		case nil:
 			out.WriteString("null")
@@ -69,7 +76,7 @@ func pythonJSON(v any) string {
 				if i > 0 {
 					out.WriteString(", ")
 				}
-				encode(e)
+				encode(e, false)
 			}
 			out.WriteByte(']')
 		case map[string]any:
@@ -85,12 +92,16 @@ func pythonJSON(v any) string {
 				}
 				quote(k)
 				out.WriteString(": ")
-				encode(x[k])
+				if top && k == "sequence" && sequence != "" {
+					out.WriteString(sequence)
+				} else {
+					encode(x[k], false)
+				}
 			}
 			out.WriteByte('}')
 		}
 	}
-	encode(value)
+	encode(value, true)
 	return out.String()
 }
 func pythonDigest(v any) string {
@@ -143,7 +154,54 @@ func directionImage(s ProjectDocument) ProjectDocument {
 	}
 	return nil
 }
+func directionSequence(shots []ProjectDocument) []ProjectDocument {
+	seq := make([]ProjectDocument, 0, len(shots))
+	for _, shot := range shots {
+		row := ProjectDocument{}
+		for _, k := range []string{"id", "duration", "action", "continuity", "transition"} {
+			row[k] = rawOr(shot, k, "")
+		}
+		seq = append(seq, row)
+	}
+	return seq
+}
+
+func shotPlayback(p, s ProjectDocument) scenePlayback {
+	if !audioFirst(p) {
+		return scenePlayback{}
+	}
+	t := timingForScene(p, s)
+	return scenePlayback{t.start, t.basis, lockedPerformance(p, s, t)}
+}
+
 func directionBasis(p, s ProjectDocument) string {
+	input := directionInput(p, s, shotPlayback(p, s))
+	input["sequence"] = rawValue(directionSequence(list(p, "shots")))
+	return pythonDigest(input)
+}
+
+// Build per request from the same snapshot. Never reuse approvals or derived
+// data across project revisions.
+type directionBatch struct {
+	project  ProjectDocument
+	shots    []ProjectDocument
+	playback map[string]scenePlayback
+	sequence string
+}
+
+func newDirectionBatch(p ProjectDocument, shots []ProjectDocument) *directionBatch {
+	return &directionBatch{project: p, shots: shots, playback: playbackForShots(p, shots)}
+}
+func (d *directionBatch) basis(s ProjectDocument) string {
+	if d.sequence == "" {
+		d.sequence = pythonJSON(directionSequence(d.shots))
+	}
+	input := directionInput(d.project, s, d.playback[shotText(s, "id")])
+	input["sequence"] = rawValue(nil)
+	sum := sha256.Sum256([]byte(pythonJSONSequence(input, d.sequence)))
+	return hex.EncodeToString(sum[:])
+}
+func directionInput(p, s ProjectDocument, timing scenePlayback) ProjectDocument {
 	core := ProjectDocument{}
 	for _, k := range append(append([]string{}, shotFields[:9]...), "duration") {
 		core[k] = rawOr(s, k, "")
@@ -155,15 +213,6 @@ func directionBasis(p, s ProjectDocument) string {
 	if a := directionImage(s); a != nil {
 		v["image"] = a["sha256"]
 	}
-	seq := []ProjectDocument{}
-	for _, shot := range list(p, "shots") {
-		row := ProjectDocument{}
-		for _, k := range []string{"id", "duration", "action", "continuity", "transition"} {
-			row[k] = rawOr(shot, k, "")
-		}
-		seq = append(seq, row)
-	}
-	v["sequence"] = rawValue(seq)
 	details := ProjectDocument{}
 	for _, k := range shotFields[9:] {
 		if k != "local_prompt" && k != "local_negative_prompt" && shotText(s, k) != "" {
@@ -188,19 +237,20 @@ func directionBasis(p, s ProjectDocument) string {
 		v["visual_references"] = rawValue(rows)
 	}
 	if audioFirst(p) {
-		timing := timingForScene(p, s)
-		a := lockedPerformance(p, s, timing)
+		a := timing.take
 		v["scene_audio"] = rawValue(ProjectDocument{"basis": rawValue(timing.basis), "take": rawOr(a, "id", nil), "sha256": rawOr(a, "sha256", nil)})
 	}
 	if boolean(p, "music_video") {
 		v["music"] = rawValue(ProjectDocument{"lyrics": rawOr(p, "lyrics", ""), "soundtrack": rawOr(object(p, "soundtrack"), "sha256", nil)})
 	}
-	return pythonDigest(v)
+	return v
 }
 func optimizedDirectionReady(p, s ProjectDocument) bool {
 	r := object(s, "direction_review")
-	a := directionImage(s)
-	return boolean(r, "image_inspected") && a != nil && imageApproved(p, s) && shotText(r, "verdict") == "ready_for_review" && shotText(r, "image_id") == shotText(s, "selected_keyframe") && shotText(r, "current_basis") == directionBasis(p, s)
+	return reviewedStarter(p, s, r) && shotText(r, "current_basis") == directionBasis(p, s)
+}
+func reviewedStarter(p, s, r ProjectDocument) bool {
+	return boolean(r, "image_inspected") && directionImage(s) != nil && imageApproved(p, s) && shotText(r, "verdict") == "ready_for_review" && shotText(r, "image_id") == shotText(s, "selected_keyframe")
 }
 func musicTiming(p ProjectDocument) ProjectDocument {
 	seconds := number(object(p, "soundtrack"), "duration_seconds")

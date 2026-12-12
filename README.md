@@ -17,7 +17,9 @@ go -C gosx-host run ./cmd/client
 go -C gosx-host build -trimpath -ldflags '-X main.labBuild=1' -o ../build/lab/storyboard-lab .
 ```
 
-The sample images work offline. Local FFmpeg with libx264 adds two short clips. Try **Readiness** to find missing or short footage, then **Media Library** to pin and compare takes. **Preview impact** in a shot brief, project appearance, scene cut times or plan import leaves the draft unsaved and shows approvals, audio locks and clip lengths affected by the edit. See [using the new views and tools](docs/GETTING_STARTED.md#readiness-and-takes).
+To build the Mac lab ZIP with both launchers and the offline guide, run `go -C gosx-host run ./cmd/package -lab -target darwin-arm64 -output-dir ../build/lab`. Use `darwin-amd64` for Intel. Extract the whole ZIP before launching. The package runs without a Go installation.
+
+The sample images work offline. Local FFmpeg with libx264 adds two short clips. Try **Readiness** to find missing or short footage, then **Media Library** to pin and compare takes. **Preview impact** in a shot brief, project appearance, scene cut times or plan import leaves the draft unsaved and shows approvals, direction reviews, audio locks and clip lengths affected by the edit. See [using the new views and tools](docs/GETTING_STARTED.md#readiness-and-takes).
 
 ### Inspect or back up a workspace
 
@@ -34,7 +36,7 @@ The same operations are available from the lab binary or the normal command-line
 ./build/lab/storyboard-lab -restore-checkpoint /backups/today.zip -data-dir /new/location/restored-workspace
 ```
 
-Checkpoints contain the files in the data folder, including private project records, original and alternative takes, exports, scouting data and receipts. Runtime logs and ownership locks are excluded. Keep these unencrypted ZIPs private. The tool refuses symlinks and existing destinations. It checks SHA-256 hashes against the embedded inventory and verifies the extracted files. This checks the copy for corruption. A damaged original remains damaged, and credentials and files kept elsewhere need separate handling. Review packages contain only selected material and cannot replace a full checkpoint.
+Checkpoints contain the files in the data folder, including private project records, original and alternative takes, exports, scouting data and receipts. Runtime logs and ownership locks are excluded. Keep these unencrypted ZIPs private. The tool refuses symlinks and existing destinations. It checks SHA-256 hashes against the embedded inventory and verifies the extracted files. It also compares source files against project records and warns about unreadable boards, missing media and changed checksums. Existing damage remains in the copy. Credentials and files kept elsewhere need separate handling. Review packages contain only selected material and cannot replace a full checkpoint.
 
 ### Standard workspace
 

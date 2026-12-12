@@ -104,6 +104,11 @@ func (w workspacePage) planningWorkspace() gosx.Node {
 	if w.planningError != "" {
 		return cls("section", "paper", el("h2", txt("Song planning")), el("p", attrs("class", "error", "role", "alert"), txt(w.planningError)))
 	}
+	if w.labMode() {
+		return cls("section", "planning-desk", attrs("aria-label", "Song planning"),
+			cls("div", "plan-main", w.planningNotes(), w.planningActivity()),
+			cls("aside", "plan-aside", attrs("aria-label", "Song context"), w.planningDirection(), w.planningQuestions()))
+	}
 	return cls("section", "planning-desk", attrs("aria-label", "Song planning"),
 		cls("div", "plan-main", w.planningCompose(), w.planningActivity(), w.planningNotes()),
 		cls("aside", "plan-aside", attrs("aria-label", "Song context"), w.planningDirection(), w.planningQuestions(), w.planningSettings()))

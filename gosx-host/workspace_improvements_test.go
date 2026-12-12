@@ -87,6 +87,18 @@ func TestLabIsolationAndChangePreview(t *testing.T) {
 	sid := shotText(list(p, "shots")[0], "id")
 	v := url.Values{"csrf": {"token"}, "project": {id}, "shot": {sid}, "revision": {strconv.Itoa(documentRevision(p))}}
 	before := storeHashes(t, s.path)
+	for _, view := range []string{"planning", "library", "generate", "scene-audio", "compare"} {
+		body := labPage(t, h, pageURL(id, view, sid, "")+"&drawing=1", 200)
+		for _, action := range []string{"/planning-send", "/draw", "/cloud-connect", "/cloud-prepare", "/passage-review", "/scene-voice-price"} {
+			if strings.Contains(body, `action="`+action+`"`) {
+				t.Errorf("%s exposed %s", view, action)
+			}
+		}
+	}
+	body := labPage(t, h, pageURL(id, "library", sid, "")+"&type=keyframe", 200)
+	if !strings.Contains(body, `value="keyframe" selected="selected"`) || s.drawing != nil {
+		t.Fatal("keyframe view or lab drawing isolation")
+	}
 	for _, path := range []string{"/cloud-connect", "/cloud-submit", "/fal-connect", "/scene-voice-price", "/draw", "/planning-send", "/planning-check", "/passage-review"} {
 		if r := workspacePost(h, path, v); r.Code != 403 {
 			t.Fatalf("lab did not block %s", path)

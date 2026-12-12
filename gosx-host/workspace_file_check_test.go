@@ -37,6 +37,18 @@ func TestReadinessSourceFiles(t *testing.T) {
 		}
 	}
 	require("&check=hashes", "6 checked", "6 verified", "0 issues", "open=\"open\"")
+	dupes := []ProjectDocument{shots[0], shots[0]}
+	checker := workspacePage{store: reader, project: p, shots: dupes}
+	if report := checker.checkFiles(context.Background(), true); report.checked != 3 || report.matched != 3 {
+		t.Fatal("read identical source files twice")
+	}
+	dupes[1] = cloneDocument(shots[0])
+	other := cloneDocument(original[0])
+	other["sha256"] = rawValue("invalid")
+	dupes[1]["assets"] = rawValue([]ProjectDocument{other})
+	if report := checker.checkFiles(context.Background(), true); report.checked != 4 || report.matched != 3 || len(report.problems) != 1 {
+		t.Fatal("missed conflicting checksums")
+	}
 	file := func(i int) string { return filepath.Join(s.path, pid, shotText(original[i], "path")) }
 	originalBytes, e := os.ReadFile(file(0))
 	if e != nil {
@@ -77,7 +89,7 @@ func TestReadinessSourceFiles(t *testing.T) {
 		t.Fatalf("legacy file %q", got)
 	}
 	legacy["path"] = rawValue("media/../project.json")
-	if got := reader.checkSource(context.Background(), pid, legacy, nil); got != "Cannot open safely" {
+	if got := reader.checkSource(context.Background(), pid, legacy, nil); got != "Invalid source path" {
 		t.Fatalf("unsafe path %q", got)
 	}
 	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {

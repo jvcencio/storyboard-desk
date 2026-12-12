@@ -281,9 +281,9 @@ func (w workspacePage) mediaLibrary() gosx.Node {
 		options = append(options, w.selectField("", "Prompt destination", "provider", w.promptProvider, []string{"grok", "flow", "gemini", "other"}))
 	}
 	options = append(options, button("Apply filters"))
-	importBox := cls("div", "library-import", el("h3", txt("Import to "+shotText(w.shot, "title"))), w.uploadForm(""), cls("p", "fine", txt("Originals stay in place. New takes arrive unselected.")))
 	tools := []any{el("h2", txt("Media Library")), el("form", options...)}
 	if !w.inspection() {
+		importBox := cls("div", "library-import", el("h3", txt("Import to "+shotText(w.shot, "title"))), w.uploadForm(""), cls("p", "fine", txt("Originals stay in place. New takes arrive unselected.")))
 		tools = append(tools, importBox)
 	}
 	panels := []any{cls("div", "paper library-tools", tools...)}
@@ -327,13 +327,17 @@ func (w workspacePage) mediaLibrary() gosx.Node {
 	}
 	panels = append(panels, el("nav", nav...))
 	cards := []any{}
+	var uses map[string][]takeUse
+	if f.layout != "sheet" {
+		uses = w.linkedUses(rows[start:end])
+	}
 	for _, t := range rows[start:end] {
 		c := w
 		c.shot = t.shot
 		if f.layout == "sheet" {
 			cards = append(cards, c.thumbnail(t))
 		} else {
-			cards = append(cards, c.takeCard(t.asset))
+			cards = append(cards, c.takeCard(t.asset, uses[t.key()]))
 		}
 	}
 	panels = append(panels, cls("div", grid, fragment(cards...)))
@@ -342,7 +346,10 @@ func (w workspacePage) mediaLibrary() gosx.Node {
 	}
 	if !w.inspection() {
 		undo := append(w.controls("/undo-placement"), button("Undo last footage placement"))
-		panels = append(panels, el("form", undo...), w.prompts(), w.localDrawing(), w.localJobs())
+		panels = append(panels, el("form", undo...), w.prompts())
+		if !w.labMode() {
+			panels = append(panels, w.localDrawing(), w.localJobs())
+		}
 	}
 	return el("section", append([]any{attrs("id", "takes")}, panels...)...)
 }

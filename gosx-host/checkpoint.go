@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -30,6 +31,8 @@ type checkpoint struct {
 	Format  string           `json:"format"`
 	Created string           `json:"created"`
 	Files   []checkpointFile `json:"files"`
+	Folders []string         `json:"folders,omitempty"`
+	health  checkpointHealth
 }
 
 func checkpointPath(name string) bool {
@@ -37,11 +40,13 @@ func checkpointPath(name string) bool {
 		return false
 	}
 	// Runtime locks and logs are recreated locally.
-	switch strings.ToLower(name) {
-	case storageLockName, "cloud/worker.lock", "runtime":
-		return false
+	lower := strings.ToLower(name)
+	for _, reserved := range []string{storageLockName, "cloud/worker.lock", "runtime"} {
+		if lower == reserved || strings.HasPrefix(lower, reserved+"/") {
+			return false
+		}
 	}
-	return !strings.HasPrefix(strings.ToLower(name), "runtime/")
+	return true
 }
 
 // Checkpoints are offline snapshots. Do not create an owner file in an
@@ -101,31 +106,23 @@ func createCheckpoint(dir, dest string) (checkpoint, error) {
 		return result, e
 	}
 	defer s.Close()
-	parent, e := filepath.Abs(filepath.Dir(dest))
+	parent, e := checkpointParent(dest)
 	if e != nil {
 		return result, e
-	}
-	parent, e = filepath.EvalSymlinks(parent)
-	if e != nil {
-		return result, e
-	}
-	if e = checkStorageVolume(parent); e != nil {
-		return result, e
-	}
-	for d := parent; ; d = filepath.Dir(d) {
-		info, err := os.Stat(d)
-		if err != nil {
-			return result, err
-		}
-		if os.SameFile(info, s.identity) {
-			return result, fmt.Errorf("save the checkpoint outside the workspace")
-		}
-		if d == filepath.Dir(d) {
-			break
-		}
 	}
 	if !strings.EqualFold(filepath.Ext(dest), ".zip") {
 		return result, fmt.Errorf("choose a new .zip file")
+	}
+	inventory, e := inventoryWorkspace(s)
+	if e != nil {
+		return result, e
+	}
+	result, e = inventory.manifest()
+	if e != nil {
+		return result, e
+	}
+	if e = checkpointSpace(parent, inventory.bytes); e != nil {
+		return result, e
 	}
 	dest = filepath.Join(parent, filepath.Base(dest))
 	file, e := os.OpenFile(dest, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0600)
@@ -145,67 +142,13 @@ func createCheckpoint(dir, dest string) (checkpoint, error) {
 		}
 	}()
 	z := zip.NewWriter(file)
-	result = checkpoint{Format: checkpointFormat, Created: stamp()}
-	e = fs.WalkDir(s.root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
+	for i, src := range inventory.files {
+		if e = writeCheckpointMember(z, s, src, &result.Files[i]); e != nil {
+			return result, e
 		}
-		if name == "." {
-			return nil
-		}
-		if name == "runtime" && d.IsDir() {
-			return fs.SkipDir
-		}
-		if name == storageLockName || name == "cloud/worker.lock" {
-			return nil
-		}
-		if !checkpointPath(name) {
-			return fmt.Errorf("cannot checkpoint path %q", name)
-		}
-		if d.IsDir() {
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("cannot checkpoint a link or special file %q", name)
-		}
-		src, err := s.root.Open(filepath.FromSlash(name))
-		if err != nil {
-			return err
-		}
-		defer src.Close()
-		f, err := src.Stat()
-		if err != nil || !os.SameFile(info, f) {
-			return fmt.Errorf("file changed during checkpoint: %s", name)
-		}
-		out, err := z.CreateHeader(&zip.FileHeader{Name: "data/" + name, Method: zip.Store})
-		if err != nil {
-			return err
-		}
-		hash := sha256.New()
-		n, err := io.Copy(io.MultiWriter(out, hash), src)
-		if err != nil {
-			return err
-		}
-		after, err := src.Stat()
-		current, statErr := s.root.Lstat(filepath.FromSlash(name))
-		if err != nil || statErr != nil || !os.SameFile(info, current) || n != info.Size() || !after.ModTime().Equal(info.ModTime()) {
-			return fmt.Errorf("file changed during checkpoint: %s", name)
-		}
-		result.Files = append(result.Files, checkpointFile{name, n, hex.EncodeToString(hash.Sum(nil))})
-		return nil
-	})
-	if e != nil {
-		return result, e
 	}
-	if e = s.check(); e != nil {
+	if e = inventory.unchanged(s); e != nil {
 		return result, e
-	}
-	if len(result.Files) == 0 {
-		return result, fmt.Errorf("workspace has no saved files")
 	}
 	out, e := z.CreateHeader(&zip.FileHeader{Name: checkpointManifest, Method: zip.Store})
 	if e != nil {
@@ -229,6 +172,9 @@ func createCheckpoint(dir, dest string) (checkpoint, error) {
 	}
 	if saved, err := os.Lstat(dest); err != nil || !os.SameFile(created, saved) {
 		return result, fmt.Errorf("checkpoint destination changed during verification")
+	}
+	if e = inventory.unchanged(s); e != nil {
+		return result, e
 	}
 	complete = true
 	return verified, nil
@@ -272,6 +218,19 @@ func parseCheckpoint(z *zip.ReadCloser) (checkpoint, map[string]*zip.File, error
 		}
 		seen[f.Name] = true
 	}
+	for _, name := range c.Folders {
+		if !checkpointPath(name) || seen[name] {
+			return c, nil, fmt.Errorf("invalid checkpoint folder %q", name)
+		}
+		seen[name] = true
+	}
+	for name := range seen {
+		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
+			if entries[dir] != nil {
+				return c, nil, fmt.Errorf("checkpoint file conflicts with folder %q", dir)
+			}
+		}
+	}
 	return c, entries, nil
 }
 
@@ -289,15 +248,33 @@ func verifiedCheckpoint(z *zip.ReadCloser) (checkpoint, map[string]*zip.File, er
 	if e != nil {
 		return c, nil, e
 	}
+	files := make(map[string]checkpointFile, len(c.Files))
+	for _, item := range c.Files {
+		files[item.Name] = item
+	}
 	for _, item := range c.Files {
 		f, e := entries[item.Name].Open()
 		if e != nil {
 			return c, nil, e
 		}
-		e = verifyStream(f, io.Discard, item)
+		var doc bytes.Buffer
+		var output io.Writer = io.Discard
+		id, ok := strings.CutSuffix(item.Name, "/project.json")
+		project := ok && projectIDPattern.MatchString(id)
+		if project && item.Size <= maxProjectBytes {
+			output = &doc
+		}
+		e = verifyStream(f, output, item)
 		f.Close()
 		if e != nil {
 			return c, nil, e
+		}
+		if project {
+			if item.Size > maxProjectBytes {
+				c.health.warn(fmt.Sprintf("Project %s · project document exceeds the editor size limit", id))
+			} else {
+				c.health.inspectProject(id, doc.Bytes(), files)
+			}
 		}
 	}
 	return c, entries, nil
@@ -322,24 +299,19 @@ func checkArchive(archive, destination string) (checkpoint, error) {
 	if e != nil {
 		return c, e
 	}
-	parent, e := filepath.EvalSymlinks(filepath.Dir(dest))
+	parent, e := checkpointParent(dest)
 	if e != nil {
 		return c, e
 	}
-	if e = checkStorageVolume(parent); e != nil {
-		return c, e
+	var total uint64
+	for _, f := range c.Files {
+		if ^uint64(0)-total < uint64(f.Size) {
+			return c, fmt.Errorf("checkpoint size overflow")
+		}
+		total += uint64(f.Size)
 	}
-	for d := parent; ; d = filepath.Dir(d) {
-		_, err := os.Lstat(filepath.Join(d, storageLockName))
-		if err == nil {
-			return c, fmt.Errorf("choose a new directory outside existing Storyboard Desk workspaces")
-		}
-		if !os.IsNotExist(err) {
-			return c, err
-		}
-		if d == filepath.Dir(d) {
-			break
-		}
+	if e = checkpointSpace(parent, total); e != nil {
+		return c, e
 	}
 	dest = filepath.Join(parent, filepath.Base(dest))
 	if e = os.Mkdir(dest, 0700); e != nil {
@@ -350,6 +322,11 @@ func checkArchive(archive, destination string) (checkpoint, error) {
 		return c, e
 	}
 	defer root.Close()
+	for _, folder := range c.Folders {
+		if err := root.MkdirAll(filepath.FromSlash(folder), 0700); err != nil {
+			return c, fmt.Errorf("incomplete restore in %s: %w", dest, err)
+		}
+	}
 	for _, item := range c.Files {
 		if err := restoreCheckpointFile(root, item, entries[item.Name]); err != nil {
 			return c, fmt.Errorf("incomplete restore in %s: %w", dest, err)

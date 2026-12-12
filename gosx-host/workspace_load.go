@@ -163,6 +163,9 @@ func (h *workspaceHandler) loadPageFeatures(w *workspacePage) {
 			}
 		}
 	case "library":
+		if w.labMode() {
+			return
+		}
 		d, err := h.store.Drawing(id)
 		if err != nil {
 			w.drawError = err.Error()
