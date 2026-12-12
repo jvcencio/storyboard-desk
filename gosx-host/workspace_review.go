@@ -28,6 +28,12 @@ func formatReviewTimecode(seconds float64) string {
 }
 
 func (w workspacePage) review() gosx.Node {
+	// Long sequences reuse one media element instead of mounting every
+	// clip at once. A jump from the board also needs the shot picker.
+	const maxInlineReviewShots = 64
+	if w.labMode() || w.inspection() || w.reviewFrom != "" || len(w.shots) > maxInlineReviewShots {
+		return w.compactReview()
+	}
 	items := make([]reviewRow, 0, len(w.shots))
 	elapsed := 0.0
 	projectID := shotText(w.project, "id")

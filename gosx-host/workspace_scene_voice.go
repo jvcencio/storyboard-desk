@@ -8,6 +8,9 @@ import (
 )
 
 func (w workspacePage) sceneVoiceOptions(timing sceneTiming) gosx.Node {
+	if w.labMode() {
+		return cls("p", "fine", txt("In the lab you can record or import performances and compare them locally."))
+	}
 	const path = "/scene-voice-price"
 	scene := shotText(w.shot, "scene")
 	state := w.cloudState

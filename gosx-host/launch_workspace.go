@@ -23,8 +23,13 @@ func serveWorkspace(store *ProjectStore, port int, open, native, planning bool, 
 	if _, err := editorManifest(); err != nil {
 		return err
 	}
-	if _, err := store.State(); err != nil {
-		return err
+	// Each page validates its active project. One unreadable sibling must
+	// not prevent the workspace from starting.
+	store.mu.Lock()
+	storeErr := store.checkReader()
+	store.mu.Unlock()
+	if storeErr != nil {
+		return storeErr
 	}
 	token := make([]byte, 32)
 	if _, err := rand.Read(token); err != nil {
@@ -42,16 +47,21 @@ func serveWorkspace(store *ProjectStore, port int, open, native, planning bool, 
 	fmt.Printf("%s: %s\n", label, target)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	rt, rtErr := openDesktopRuntime(store.path)
+	// Inspection must not create a runtime directory or log in the source.
+	var rt *desktopRuntime
+	var rtErr error
+	if !store.inspect {
+		rt, rtErr = openDesktopRuntime(store.path)
+	}
 	if rtErr != nil {
 		fmt.Fprintf(os.Stderr, "Desktop diagnostics unavailable: %v\n", rtErr)
-	} else {
+	} else if rt != nil {
 		defer rt.Close()
 		if rt.Logger != nil {
 			rt.Logger.Info("workspace starting", "label", label, "url", target, "native", native)
 		}
 	}
-	if os.Getenv("STORYBOARD_CLOUD_POLL") == "1" {
+	if !store.inspect && !store.lab && os.Getenv("STORYBOARD_CLOUD_POLL") == "1" {
 		if cloud, err := store.Cloud(); err == nil {
 			var logger = rt.loggerOrNil()
 			_, _ = cloud.StartVideoPoller(CloudPollerOptions{

@@ -244,6 +244,8 @@ func (w workspacePage) boardFilterBar() gosx.Node {
 				"type", "search",
 				"class", "board-search-input",
 				"data-board-search", "true",
+				"data-find-shot", "true",
+				"title", "Enter #020 to find a shot by number. Press Enter to jump to the first match.",
 				"placeholder", "Filter shots by title, scene, purpose…",
 				"aria-label", "Filter shots by title, scene, purpose, or dialogue",
 				"autocomplete", "off",

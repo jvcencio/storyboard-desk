@@ -12,6 +12,9 @@ func (w workspacePage) sceneAudioView() gosx.Node {
 	if w.shot == nil {
 		return cls("section", "paper", txt("Choose a shot to open its scene."))
 	}
+	if w.inspection() {
+		return w.inspectPerformances()
+	}
 	mode := w.controls("/scene-audio-mode")
 	switch {
 	case boolean(w.project, "music_video"):
@@ -67,12 +70,7 @@ func (w workspacePage) sceneAudioView() gosx.Node {
 			option = append(option, gosx.Attr("selected", "selected"))
 		}
 		parents = append(parents, el("option", option, txt(shotText(a, "original_name"))))
-		title := shotText(a, "original_name")
-		wav := mediaURL(shotText(w.project, "id"), shotText(a, "path"))
-		nodes := []any{attrs("data-performance", aid, "id", "performance-"+aid), el("h3", txt(title)), el("p", txt(fmt.Sprintf("%s · %.2f s", shotText(a, "source"), number(a, "duration_seconds")))),
-			el("audio", attrs("controls", "controls", "preload", "none", "aria-label", title, "src", wav)),
-			cls("div", "button-row", el("button", attrs("type", "button", "class", "button secondary", "data-audition", "", "data-duration", fmt.Sprint(number(a, "duration_seconds"))), txt("Play from cue")),
-				el("a", attrs("class", "button secondary", "download", strings.TrimSuffix(title, filepath.Ext(title))+".wav", "href", wav, "data-performance-wav", aid), txt("Save WAV")))}
+		nodes := w.performancePlayer(a)
 		if parent := sceneTake(w.project, scene, shotText(a, "parent")); parent != nil {
 			nodes = append(nodes, el("p", txt("Original performance · "+shotText(parent, "original_name"))))
 		}
@@ -114,7 +112,7 @@ func (w workspacePage) sceneAudioView() gosx.Node {
 			el("input", attrs("type", "file", "name", "file", "accept", ".wav,.mp3,.m4a,.mp4,.mov,.webm", "required", "required"))),
 		button("Import performance"))
 	headings := el("thead", el("tr", el("th", txt("Cut at (scene seconds)")), el("th", txt("Shot")), el("th", txt("Dialogue / sound"))))
-	timings := append(cuts.controls(), el("table", headings, el("tbody", rows...)), button("Save cut times"))
+	timings := append(cuts.controls(), el("table", headings, el("tbody", rows...)), button("Save cut times"), previewButton("/scene-audio-cuts"))
 	var compare []any
 	if len(cards) > 0 {
 		compare = append(compare, cls("div", "paper", attrs("id", "compare-performances"), el("h2", txt("Compare performances")),
@@ -126,6 +124,18 @@ func (w workspacePage) sceneAudioView() gosx.Node {
 		cls("div", "paper", el("h2", txt(name)), el("p", txt(fmt.Sprintf("%.2f seconds in storyboard order. %s", timing.duration, status))), el("form", timings...)),
 		w.sceneRecorder(scene), w.sceneVoiceOptions(timing), fragment(compare...),
 		cls("div", "paper", el("h3", txt("Import a performance")), el("p", txt("For a voice transformation, select its original take. For an emotive TTS read, choose Text to speech.")), el("form", upload...)))
+}
+
+func (w workspacePage) performancePlayer(a ProjectDocument) []any {
+	title, aid := shotText(a, "original_name"), shotText(a, "id")
+	wav := mediaURL(shotText(w.project, "id"), shotText(a, "path"))
+	buttons := []any{el("button", attrs("type", "button", "class", "button secondary", "data-audition", "", "data-duration", fmt.Sprint(number(a, "duration_seconds"))), txt("Play from cue"))}
+	if !w.inspection() {
+		buttons = append(buttons, el("a", attrs("class", "button secondary", "download", strings.TrimSuffix(title, filepath.Ext(title))+".wav", "href", wav, "data-performance-wav", aid), txt("Save WAV")))
+	}
+	return []any{attrs("data-performance", aid, "id", "performance-"+aid), el("h3", txt(title)),
+		el("p", txt(shotText(a, "source")+" · "+sectionSeconds(number(a, "duration_seconds")))),
+		el("audio", attrs("controls", "controls", "preload", "none", "aria-label", title, "src", wav)), cls("div", "button-row", buttons...)}
 }
 
 func (w workspacePage) sceneRecorder(scene string) gosx.Node {

@@ -15,6 +15,7 @@ import (
 var elementRefSeq atomic.Uint64
 
 type formState struct {
+	*eventScope
 	doc   js.Value
 	guard *draftguard.Guard
 	dirty []struct{}
@@ -22,6 +23,8 @@ type formState struct {
 }
 
 func mountFormState(parent context.Context, doc js.Value) *formState {
+	// New-tab drafts leave the current editor and its dirty state intact.
+	each(doc, "form[data-draft-form]", func(form js.Value) { form.Call("setAttribute", "data-download-form", "") })
 	guard := draftguard.Mount(parent, draftguard.Config{
 		FormSelector:         "form[data-dirty]",
 		RejectedSelector:     `form[data-rejected-draft="true"]`,
@@ -32,10 +35,13 @@ func mountFormState(parent context.Context, doc js.Value) *formState {
 		NewItemHash:          "#new-project",
 		NewItemFocusSelector: `input[name="title"]`,
 	})
-	forms := &formState{
+	forms := &formState{eventScope: newEventScope(parent),
 		doc:   doc,
 		guard: guard,
 	}
+	forms.mountShotRecovery()
+	forms.mountPlanReview()
+	forms.mountScoutDestination()
 	forms.syncDirty()
 	bdoc := browser.CurrentDocument()
 	onSync := func(browser.Event) { forms.syncDirty() }
@@ -49,6 +55,7 @@ func mountFormState(parent context.Context, doc js.Value) *formState {
 }
 
 func (forms *formState) Dispose() {
+	forms.eventScope.Dispose()
 	for _, l := range forms.syncL {
 		l.Dispose()
 	}
@@ -104,4 +111,73 @@ func elementFromJS(v js.Value) browser.Element {
 	el := browser.CurrentDocument().Query(`[data-sbd-el-ref="` + token + `"]`)
 	v.Call("removeAttribute", attrName)
 	return el
+}
+
+func (forms *formState) mountPlanReview() {
+	form := query(forms.doc, "#plan-review")
+	if !form.Truthy() {
+		return
+	}
+	source := query(form, "textarea[name=plan]")
+	apply := query(form, "button.primary")
+	preview := query(form, "button[name=scope]")
+	if !preview.Truthy() {
+		return
+	}
+	var options []js.Value
+	each(form, ".plan-option input", func(input js.Value) { options = append(options, input) })
+	refresh := func(js.Value) {
+		changed, any := false, false
+		for _, input := range options {
+			on := input.Get("checked").Bool()
+			changed = changed || on != input.Get("defaultChecked").Bool()
+			any = any || on
+		}
+		edited := source.Get("value").String() != source.Get("defaultValue").String()
+		message := "The checked changes match this preview."
+		switch {
+		case edited:
+			message = "The JSON changed. Preview the full plan again."
+		case !any:
+			message = "Select at least one change."
+		case changed:
+			message = "Preview the new selection before applying it."
+		}
+		setText(query(form, "[data-plan-status]"), message)
+		if apply.Truthy() {
+			apply.Set("disabled", changed || !any || edited)
+		}
+		preview.Set("disabled", edited || !any)
+	}
+	each(form, "[data-choose-plan]", func(btn js.Value) {
+		btn.Set("hidden", false)
+		forms.on(btn, "click", func(js.Value) {
+			for _, input := range options {
+				input.Set("checked", attr(btn, "data-choose-plan") == "all")
+			}
+			forms.markDirty(form)
+			refresh(js.Undefined())
+		})
+	})
+	forms.on(form, "input", refresh)
+	forms.on(form, "change", refresh)
+	refresh(js.Undefined())
+}
+
+func (forms *formState) mountScoutDestination() {
+	picker := query(forms.doc, `#scouting select[name="target_shot"]`)
+	if !picker.Truthy() {
+		return
+	}
+	update := func(js.Value) {
+		id := picker.Get("value").String()
+		query(forms.doc, `#scouting .scout-filters input[name="shot"]`).Set("value", id)
+		each(forms.doc, "#scouting nav.library-count a[href]", func(link js.Value) {
+			target := js.Global().Get("URL").New(link.Get("href"))
+			target.Get("searchParams").Call("set", "shot", id)
+			link.Set("href", target.Get("href"))
+		})
+	}
+	forms.on(picker, "input", update)
+	forms.on(picker, "change", update)
 }

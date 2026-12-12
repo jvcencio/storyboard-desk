@@ -68,6 +68,10 @@ func validateDocument(p ProjectDocument, id string) error {
 }
 
 func validateProject(p ProjectDocument, id string) (projectSnapshot, error) {
+	return validateProjectRows(p, id, nil)
+}
+
+func validateProjectRows(p ProjectDocument, id string, shots []ProjectDocument) (projectSnapshot, error) {
 	if !projectIDPattern.MatchString(id) || shotText(p, "id") != id {
 		return projectSnapshot{}, fmt.Errorf("project ID does not match directory")
 	}
@@ -102,9 +106,12 @@ func validateProject(p ProjectDocument, id string) (projectSnapshot, error) {
 			return projectSnapshot{}, fmt.Errorf("%s must be on or off", flag)
 		}
 	}
-	shots, err := documentShots(p)
-	if err != nil {
-		return projectSnapshot{}, err
+	if shots == nil {
+		var err error
+		shots, err = documentShots(p)
+		if err != nil {
+			return projectSnapshot{}, err
+		}
 	}
 	if len(shots) < 1 || len(shots) > maxShots {
 		return projectSnapshot{}, fmt.Errorf("a storyboard needs 1–%d shots", maxShots)
@@ -170,6 +177,10 @@ func (s *ProjectStore) Create(title, brief, aspect string) (ProjectDocument, err
 }
 
 func (s *ProjectStore) CreateTemplate(raw ProjectDocument) (ProjectDocument, error) {
+	return s.createTemplate(raw, nil)
+}
+
+func (s *ProjectStore) createTemplate(raw ProjectDocument, song *draftAudio) (ProjectDocument, error) {
 	s.workflowMu.RLock()
 	defer s.workflowMu.RUnlock()
 	s.mu.Lock()
@@ -236,10 +247,10 @@ func (s *ProjectStore) CreateTemplate(raw ProjectDocument) (ProjectDocument, err
 	if err := validateDocument(p, id); err != nil {
 		return nil, err
 	}
-	return s.publish(p)
+	return s.publish(p, song)
 }
 
-func (s *ProjectStore) publish(p ProjectDocument) (ProjectDocument, error) {
+func (s *ProjectStore) publish(p ProjectDocument, song *draftAudio) (ProjectDocument, error) {
 	id := shotText(p, "id")
 	var err error
 	stage := ".new-" + id
@@ -249,12 +260,25 @@ func (s *ProjectStore) publish(p ProjectDocument) (ProjectDocument, error) {
 	if err = s.root.Mkdir(stage, 0700); err != nil {
 		return nil, err
 	}
-	defer func() { _ = s.root.Remove(stage + "/project.json"); _ = s.root.Remove(stage) }()
+	// Only this newly allocated, unpublished directory can be discarded.
+	defer func() {
+		if stage != "" {
+			_ = s.root.RemoveAll(stage)
+		}
+	}()
 	dir, err := s.root.OpenRoot(stage)
 	if err != nil {
 		return nil, err
 	}
-	err = writeProjectDocument(dir, p)
+	if song != nil {
+		err = song.attach(dir, p)
+		if err == nil {
+			err = validateDocument(p, id)
+		}
+	}
+	if err == nil {
+		err = writeProjectDocument(dir, p)
+	}
 	closeErr := dir.Close()
 	if err != nil {
 		return nil, err
@@ -262,12 +286,16 @@ func (s *ProjectStore) publish(p ProjectDocument) (ProjectDocument, error) {
 	if closeErr != nil {
 		return nil, closeErr
 	}
+	if song != nil && song.ctx.Err() != nil {
+		return nil, song.ctx.Err()
+	}
 	if err = s.check(); err != nil {
 		return nil, err
 	}
 	if err = replaceStoredFile(s.root, stage, id); err != nil {
 		return nil, err
 	}
+	stage = ""
 	if err = syncStorageDirectory(s.root); err != nil {
 		return nil, fmt.Errorf("project created but directory sync failed; reload before retrying: %w", err)
 	}
@@ -281,7 +309,11 @@ func stripDerivedShots(shots []ProjectDocument) {
 }
 
 func (s *ProjectStore) UpdateProject(id string, revision int, patch ProjectDocument) (ProjectDocument, error) {
-	return s.mutate(id, revision, func(p ProjectDocument) error {
+	return s.mutate(id, revision, editProject(patch))
+}
+
+func editProject(patch ProjectDocument) func(ProjectDocument) error {
+	return func(p ProjectDocument) error {
 		for name, value := range patch {
 			if !containsField(projectTextFields, name) && name != "aspect" && name != "music_video" && name != "audio_first" && name != "runtime_limit_seconds" && name != "references" {
 				return fmt.Errorf("unsupported project field %q", name)
@@ -300,7 +332,7 @@ func (s *ProjectStore) UpdateProject(id string, revision int, patch ProjectDocum
 		stripDerivedShots(shots)
 		p["shots"] = rawValue(shots)
 		return nil
-	})
+	}
 }
 
 func (s *ProjectStore) UpdateShot(id, shotID string, revision int, patch ProjectDocument) (ProjectDocument, error) {
@@ -308,6 +340,16 @@ func (s *ProjectStore) UpdateShot(id, shotID string, revision int, patch Project
 }
 
 func editShot(shotID string, patch ProjectDocument) func(ProjectDocument) error {
+	return editShotValues(shotID, patch, false)
+}
+
+// Browsers normalize line breaks on form submission. An unchanged field
+// must keep the exact saved text, including when applying a conflict choice.
+func sameFormText(a, b string) bool {
+	return strings.ReplaceAll(a, "\r\n", "\n") == strings.ReplaceAll(b, "\r\n", "\n")
+}
+
+func editShotValues(shotID string, patch ProjectDocument, fromForm bool) func(ProjectDocument) error {
 	return func(p ProjectDocument) error {
 		shots, err := documentShots(p)
 		if err != nil {
@@ -329,6 +371,8 @@ func editShot(shotID string, patch ProjectDocument) func(ProjectDocument) error 
 					}
 				} else if err := validateText(value); err != nil {
 					return err
+				} else if fromForm && sameFormText(shotText(shot, name), shotText(patch, name)) {
+					continue
 				}
 				shot[name] = value
 			}

@@ -64,7 +64,11 @@ func projectPlan(p ProjectDocument) ProjectDocument {
 // ApplyPlan refines existing shot identities. Media and opaque fields are never
 // reconstructed from a planning tool's response.
 func (s *ProjectStore) ApplyPlan(id string, rev int, plan ProjectDocument) (ProjectDocument, error) {
-	return s.mutate(id, rev, func(p ProjectDocument) error {
+	return s.mutate(id, rev, editPlan(id, plan))
+}
+
+func editPlan(id string, plan ProjectDocument) func(ProjectDocument) error {
+	return func(p ProjectDocument) error {
 		source := ProjectDocument{}
 		for k, v := range p {
 			source[k] = v
@@ -95,6 +99,7 @@ func (s *ProjectStore) ApplyPlan(id string, rev int, plan ProjectDocument) (Proj
 			}
 		}
 		seen := map[string]bool{}
+		var original *directionBatch
 		for _, patch := range patches {
 			sid := shotText(patch, "id")
 			shot, ok := byID[sid]
@@ -103,7 +108,10 @@ func (s *ProjectStore) ApplyPlan(id string, rev int, plan ProjectDocument) (Proj
 			}
 			seen[sid] = true
 			if _, ok := patch["grok_prompt"]; ok {
-				if shotText(patch, "basis") != directionBasis(source, shot) {
+				if original == nil {
+					original = newDirectionBatch(source, list(source, "shots"))
+				}
+				if shotText(patch, "basis") != original.basis(shot) {
 					return fmt.Errorf("direction was prepared for an older image or brief; prepare a fresh handoff")
 				}
 				verdict := shotText(patch, "verdict")
@@ -145,9 +153,13 @@ func (s *ProjectStore) ApplyPlan(id string, rev int, plan ProjectDocument) (Proj
 		}
 		stripDerivedShots(shots)
 		p["shots"] = rawValue(shots)
+		var final *directionBatch
+		if len(reviews) > 0 {
+			final = newDirectionBatch(p, shots)
+		}
 		for _, shot := range shots {
 			if review, ok := reviews[shotText(shot, "id")]; ok {
-				review["current_basis"] = rawValue(directionBasis(p, shot))
+				review["current_basis"] = rawValue(final.basis(shot))
 				shot["direction_review"] = rawValue(review)
 			}
 		}
@@ -156,5 +168,5 @@ func (s *ProjectStore) ApplyPlan(id string, rev int, plan ProjectDocument) (Proj
 			return err
 		}
 		return validateCoverageReservations(p)
-	})
+	}
 }

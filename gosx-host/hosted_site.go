@@ -950,7 +950,7 @@ func (s *hostedSite) renderWorkspace(rw http.ResponseWriter, r *http.Request, st
 	if wq.View == "scouting" {
 		scoutUsage = map[string][]scoutUse{}
 	}
-	allProjects, _, err := ws.workspaceProjects(id, scoutUsage)
+	allProjects, err := s.store.workspaceProjects(&workspaceIndex{id: id, usage: scoutUsage, cancelled: r.Context().Err})
 	if err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
 		return
@@ -993,7 +993,26 @@ func (s *hostedSite) renderWorkspace(rw http.ResponseWriter, r *http.Request, st
 		message:    submission.Message(),
 		submission: submission,
 	}
-	page.scoutSearch = wq.Search
+	page.scout = readScoutQuery(r.URL.Query())
+	page.library = readLibraryQuery(r.URL.Query())
+	page.referenceFilter = readReferenceQuery(r.URL.Query())
+	page.sectionID = r.URL.Query().Get("section")
+	if wq.View == "scouting" {
+		page.scouts, err = s.store.scoutRows()
+		if err != nil {
+			page.message = err.Error()
+			page.scouts = nil
+		}
+		for mediaID, uses := range scoutUsage {
+			allowed := uses[:0]
+			for _, u := range uses {
+				if caller.canAccessProject(u.project) {
+					allowed = append(allowed, u)
+				}
+			}
+			scoutUsage[mediaID] = allowed
+		}
+	}
 	page.scoutUsage = scoutUsage
 	page.backend, _ = choosePlanner(wq.Planner)
 	if page.backend.Name == "" {

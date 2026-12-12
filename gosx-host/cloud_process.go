@@ -46,6 +46,11 @@ func (c *CloudService) Process(jid string) (ProjectDocument, error) {
 	if !ok {
 		return nil, fmt.Errorf("choose an existing cloud job")
 	}
+	if c.pendingRecovery[jid] {
+		if err := c.save(j); err != nil {
+			return nil, err
+		}
+	}
 	if shotText(j, "kind") == "review" || boolean(j, "external") {
 		return cloneDocument(j), fmt.Errorf("use the recorded review or reconcile its provider receipt")
 	}

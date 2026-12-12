@@ -186,6 +186,13 @@ func TestPlanningRecoveryKeepsUncertainCharge(t *testing.T) {
 	}))
 	f := &fixturePlanner{}
 	service := testPlanner(t, s, f)
+	_, projected, err := service.preview(id)
+	planningMust(t, err)
+	_, unchanged := planningRecord(t, s, id)
+	if projected.Jobs[1].Status != "unknown" || unchanged.Jobs[1].Status != "running" {
+		t.Fatal("browsing must project recovery without persisting it")
+	}
+	planningMust(t, service.recoverProject(id))
 	_, l := planningRecord(t, s, id)
 	if f.calls.Load() != 0 || l.Jobs[0].Status != "cancelled" || l.Jobs[1].Status != "unknown" || l.committed() != 320000 {
 		t.Fatal("recovery released or replayed an uncertain request")

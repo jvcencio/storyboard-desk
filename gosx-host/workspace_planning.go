@@ -23,6 +23,11 @@ func (h *workspaceHandler) planningCommand(r *http.Request, id string, rev int) 
 	if !ok {
 		return fmt.Errorf("choose Claude or OpenAI for this request")
 	}
+	if r.URL.Path != "/planning-check" {
+		if err = p.recoverProject(id); err != nil {
+			return err
+		}
+	}
 	switch r.URL.Path {
 	case "/planning-check":
 		if _, err = h.store.Load(id); err != nil {
@@ -98,6 +103,11 @@ func planCheck(kind, name, value, label string) gosx.Node {
 func (w workspacePage) planningWorkspace() gosx.Node {
 	if w.planningError != "" {
 		return cls("section", "paper", el("h2", txt("Song planning")), el("p", attrs("class", "error", "role", "alert"), txt(w.planningError)))
+	}
+	if w.labMode() {
+		return cls("section", "planning-desk", attrs("aria-label", "Song planning"),
+			cls("div", "plan-main", w.planningNotes(), w.planningActivity()),
+			cls("aside", "plan-aside", attrs("aria-label", "Song context"), w.planningDirection(), w.planningQuestions()))
 	}
 	return cls("section", "planning-desk", attrs("aria-label", "Song planning"),
 		cls("div", "plan-main", w.planningCompose(), w.planningActivity(), w.planningNotes()),

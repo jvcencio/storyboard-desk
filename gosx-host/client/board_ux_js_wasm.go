@@ -83,6 +83,8 @@ func (b *boardUXClient) applyFilter() {
 		rawQuery = input.Get("value").String()
 	}
 	tokens := strings.Fields(strings.ToLower(strings.TrimSpace(rawQuery)))
+	number, byNumber := strings.CutPrefix(strings.TrimSpace(rawQuery), "#")
+	number = strings.TrimLeft(strings.TrimSpace(number), "0")
 	status := b.activeStatus
 	if status == "" {
 		status = "all"
@@ -94,7 +96,10 @@ func (b *boardUXClient) applyFilter() {
 		total++
 		matchesStatus := status == "all" || attr(card, "data-readiness") == status
 		matchesQuery := true
-		if len(tokens) > 0 {
+		if byNumber {
+			index, err := strconv.Atoi(attr(card, "data-shot-index"))
+			matchesQuery = err == nil && strconv.Itoa((index+1)*10) == number
+		} else if len(tokens) > 0 {
 			haystack := attr(card, "data-search-text")
 			if haystack == "" {
 				haystack = strings.ToLower(card.Get("textContent").String())
@@ -118,6 +123,13 @@ func (b *boardUXClient) applyFilter() {
 func (b *boardUXClient) onKeyDown(e js.Value) {
 	target := e.Get("target")
 	key := e.Get("key").String()
+	if key == "Enter" && !e.Get("isComposing").Truthy() && closest(target, "[data-board-search]").Truthy() {
+		e.Call("preventDefault")
+		if match := query(b.doc, ".shot-grid .shot-card:not([hidden]) .card-footer a"); match.Truthy() {
+			match.Call("focus")
+		}
+		return
+	}
 	if key == "Escape" && closest(target, "[data-board-search]").Truthy() {
 		input := closest(target, "[data-board-search]")
 		if input.Get("value").String() != "" {

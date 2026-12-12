@@ -28,6 +28,7 @@ type DrawingService struct {
 	store     *ProjectStore
 	config    AppSettings
 	jobs      map[string]ProjectDocument
+	loaded    map[string]bool
 	cancels   sync.Map
 	slot      chan struct{}
 	wg        sync.WaitGroup
@@ -37,7 +38,7 @@ type DrawingService struct {
 	interval  time.Duration
 }
 
-func (s *ProjectStore) Drawing() (*DrawingService, error) {
+func (s *ProjectStore) Drawing(project string) (*DrawingService, error) {
 	s.featuresMu.Lock()
 	defer s.featuresMu.Unlock()
 	if s.drawing == nil {
@@ -51,42 +52,48 @@ func (s *ProjectStore) Drawing() (*DrawingService, error) {
 		if err != nil {
 			return nil, err
 		}
-		d, err := newDrawingService(s, settings)
+		d, err := newDrawingService(s, settings, project)
 		if err != nil {
 			return nil, err
 		}
 		s.drawing = d
 	}
-	return s.drawing, nil
+	return s.drawing, s.drawing.loadProject(project)
 }
-func newDrawingService(s *ProjectStore, config AppSettings) (*DrawingService, error) {
+func newDrawingService(s *ProjectStore, config AppSettings, project string) (*DrawingService, error) {
 	d := &DrawingService{store: s, config: config, jobs: map[string]ProjectDocument{}, slot: make(chan struct{}, 1), interval: 4 * time.Second}
 	d.metrics = func() ProjectDocument { return memoryMetrics(config.Meter) }
 	d.preflight = func() error { return drawingPreflight(config, d.metrics) }
-	projects, err := s.List()
+	d.loaded = map[string]bool{}
+	return d, d.loadProject(project)
+}
+
+func (d *DrawingService) loadProject(project string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.loaded[project] {
+		return nil
+	}
+	jobs, err := d.store.localJobDocuments(project)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	for _, p := range projects {
-		jobs, err := s.localJobDocuments(shotText(p, "id"))
-		if err != nil {
-			return nil, err
+	seen := map[string]bool{}
+	for _, j := range jobs {
+		id := shotText(j, "id")
+		if !preparedJobID.MatchString(id) || shotText(j, "project_id") != project || d.jobs[id] != nil || seen[id] {
+			return fmt.Errorf("invalid saved local drawing job")
 		}
-		for _, j := range jobs {
-			jid := shotText(j, "id")
-			if !preparedJobID.MatchString(jid) {
-				return nil, fmt.Errorf("invalid saved local drawing job")
-			}
-			if shotText(j, "status") == "queued" || shotText(j, "status") == "running" {
-				j["status"], j["message"] = rawValue("interrupted"), rawValue("Server stopped. Review before starting a new local draft.")
-				if err = d.save(j); err != nil {
-					return nil, err
-				}
-			}
-			d.jobs[jid] = j
-		}
+		seen[id] = true
 	}
-	return d, nil
+	for _, j := range jobs {
+		if shotText(j, "status") == "queued" || shotText(j, "status") == "running" {
+			j["status"], j["message"] = rawValue("interrupted"), rawValue("Server stopped. Review before starting a new local draft.")
+		}
+		d.jobs[shotText(j, "id")] = j
+	}
+	d.loaded[project] = true
+	return nil
 }
 func (s *ProjectStore) localJobDocuments(id string) ([]ProjectDocument, error) {
 	s.mu.Lock()

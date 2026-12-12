@@ -11,14 +11,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"m31labs.dev/gosx"
 )
 
 const scoutIndex = "media/scouting/index.json"
 
 func (s *ProjectStore) scoutRowsLocked() ([]ProjectDocument, error) {
-	if err := s.check(); err != nil {
+	if err := s.checkReader(); err != nil {
 		return nil, err
 	}
 	if err := safeProjectPath(s.root, scoutIndex, false); err != nil {
@@ -101,6 +99,9 @@ func (s *ProjectStore) saveScout(v url.Values, filename string, size int64, file
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err = s.check(); err != nil {
+		return err
+	}
 	rows, err := s.scoutRowsLocked()
 	if err != nil {
 		return err
@@ -157,8 +158,8 @@ func (s *ProjectStore) openScout(iid string) (ProjectDocument, *os.File, error) 
 	}
 	for _, a := range rows {
 		if shotText(a, "id") == iid && preparedJobID.MatchString(iid) {
-			rel := shotText(a, "path")
-			if !strings.HasPrefix(rel, "media/scouting/"+iid+".") {
+			rel, valid := scoutPath(a)
+			if !valid {
 				return nil, nil, fmt.Errorf("invalid scouting source")
 			}
 			if err = safeProjectPath(s.root, rel, false); err != nil {
@@ -176,8 +177,11 @@ func (s *ProjectStore) promoteScout(id, sid, iid string, rev int) (ProjectDocume
 		return nil, err
 	}
 	defer f.Close()
-	if err = verifiedFile(f, shotText(row, "sha256")); err != nil {
-		return nil, err
+	if shotText(row, "kind") == "clip" && !validScoutFrames(row) {
+		return nil, fmt.Errorf("invalid scouting frame range")
+	}
+	if sourceKey(row).checksum == "" {
+		return nil, fmt.Errorf("cannot verify a scouting source without a saved checksum")
 	}
 	st, err := f.Stat()
 	if err != nil {
@@ -186,74 +190,20 @@ func (s *ProjectStore) promoteScout(id, sid, iid string, rev int) (ProjectDocume
 	return s.copyAsset(id, sid, shotText(row, "kind"), shotText(row, "original_name"), st.Size(), f, rev, shotText(row, "title"), shotText(row, "notes"), nil, row)
 }
 
-type scoutUse struct{ label, url string }
+func validScoutFrames(row ProjectDocument) bool {
+	n, d := number(row, "fps_num"), number(row, "fps_den")
+	start, end := number(row, "in_frame"), number(row, "out_frame")
+	for _, v := range []float64{n, d, start, end} {
+		if v != math.Trunc(v) || v > 1<<53 {
+			return false
+		}
+	}
+	return n >= 1 && d >= 1 && n/d <= 240 && start >= 0 && end > start
+}
 
-func indexScoutUses(usage map[string][]scoutUse, p projectSnapshot) {
-	for _, shot := range p.shots {
-		for _, a := range list(shot, "assets") {
-			moment := object(a, "scouted_moment")
-			key := shotText(moment, "id")
-			if key == "" || shotText(a, "binned_at") != "" {
-				continue
-			}
-			label := shotText(p.document, "title") + " / " + shotText(shot, "title")
-			if number(moment, "fps_den") > 0 {
-				rate := number(moment, "fps_num") / number(moment, "fps_den")
-				label += fmt.Sprintf(" · frames %.0f–%.0f", math.Round(number(a, "in_seconds")*rate), math.Round(rangeEnd(a)*rate))
-			}
-			usage[key] = append(usage[key], scoutUse{label, pageURL(shotText(p.document, "id"), "library", shotText(shot, "id"), "")})
-		}
-	}
-}
-func (w workspacePage) scoutShelf() gosx.Node {
-	f := w.form("/upload")
-	fields := append(f.controls(), attrs("enctype", "multipart/form-data"), hidden("kind", "scouting"), f.field("Moment", "title", "", "text"), f.field("Source or URL", "source", "", "text"), f.field("Why keep it?", "notes", "", "text"), f.field("First source frame", "in_frame", "0", "number"), f.field("End frame (exclusive, blank for whole clip)", "out_frame", "", "number"), el("label", txt("Clip or reference image"), el("input", attrs("type", "file", "name", "file", "required", "required", "accept", ".mp4,.mov,.webm,.jpg,.jpeg,.png,.webp"))), button("Save found moment"))
-	rows := []any{el("h2", txt("Scouting library")), el("p", txt("Keep source footage here before assigning it to a project.")), el("details", el("summary", txt("Save a found moment")), el("form", fields...))}
-	rows = append(rows, el("form", attrs("method", "get"), hidden("view", "scouting"), hidden("project", shotText(w.project, "id")), hidden("shot", shotText(w.shot, "id")), el("label", txt("Search titles, sources and notes"), el("input", attrs("type", "search", "name", "q", "value", w.scoutSearch))), button("Search")))
-	for _, a := range w.scouts {
-		if !strings.Contains(strings.ToLower(shotText(a, "title")+" "+shotText(a, "source")+" "+shotText(a, "notes")), strings.ToLower(w.scoutSearch)) {
-			continue
-		}
-		url := "/scouted-media?id=" + shotText(a, "id")
-		info := shotText(a, "source")
-		var preview gosx.Node
-		if shotText(a, "kind") == "clip" {
-			n, d := number(a, "fps_num"), number(a, "fps_den")
-			start, end := number(a, "in_frame"), number(a, "out_frame")
-			info += fmt.Sprintf(" · frames %.0f–%.0f · %.0f/%.0f fps", start, end, n, d)
-			preview = el("video", attrs("controls", "controls", "preload", "none", "src", fmt.Sprintf("%s#t=%.9f,%.9f", url, start*d/n, end*d/n)))
-		} else {
-			preview = el("img", attrs("src", url, "loading", "lazy", "alt", shotText(a, "title")))
-		}
-		card := []any{el("h3", txt(shotText(a, "title"))), el("p", txt(info)), el("p", txt(shotText(a, "notes"))), preview}
-		if uses := w.scoutUsage[shotText(a, "id")]; len(uses) > 0 {
-			label := "Used in 1 shot placement"
-			if len(uses) > 1 {
-				label = fmt.Sprintf("Used in %d shot placements", len(uses))
-			}
-			links := []any{el("summary", txt(label))}
-			for _, use := range uses {
-				links = append(links, el("p", link(use.label, use.url, "")))
-			}
-			card = append(card, el("details", links...))
-		}
-		if w.project != nil {
-			f := w.controls("/scout-promote")
-			f = append(f, hidden("moment", shotText(a, "id")), shotPicker(w.shots, shotText(w.shot, "id")), button("Copy to shot"))
-			card = append(card, el("form", f...))
-		}
-		rows = append(rows, cls("article", "paper", card...))
-	}
-	return cls("section", "paper", rows...)
-}
-func shotPicker(shots []ProjectDocument, selected string) gosx.Node {
-	opts := []any{attrs("name", "target_shot")}
-	for _, s := range shots {
-		a := attrs("value", shotText(s, "id"))
-		if shotText(s, "id") == selected {
-			a = append(a, attrs("selected", "selected")...)
-		}
-		opts = append(opts, el("option", a, txt(shotText(s, "title"))))
-	}
-	return el("label", txt("Shot"), el("select", opts...))
+// Each indexed moment owns exactly one local media file.
+func scoutPath(row ProjectDocument) (string, bool) {
+	id, kind, rel := shotText(row, "id"), shotText(row, "kind"), shotText(row, "path")
+	ext, e := assetExtension(kind, rel)
+	return rel, e == nil && (kind == "clip" || kind == "keyframe") && preparedJobID.MatchString(id) && rel == "media/scouting/"+id+ext
 }

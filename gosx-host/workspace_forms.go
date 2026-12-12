@@ -63,6 +63,11 @@ func (f FormView) value(name, fallback string) string {
 }
 
 func (f FormView) attributes() gosx.AttrList {
+	// The destination picker changes navigation only until a moment's copy
+	// button is pressed. It contains no editable project data.
+	if f.Action == "/scout-promote" {
+		return attrs("method", "post", "action", f.Action)
+	}
 	if downloadForm(f.Action) {
 		return attrs("method", "post", "action", f.Action, "data-download-form", "true")
 	}
@@ -134,6 +139,11 @@ func (f FormView) field(label, name, value, kind string) gosx.Node {
 		if name == "plan" || name == "template" {
 			limit = "1048576"
 		}
+		// The HTML parser consumes the first line break after a textarea
+		// start tag. Escape it with one extra LF to keep intentional space.
+		if strings.HasPrefix(value, "\n") || strings.HasPrefix(value, "\r") {
+			value = "\n" + value
+		}
 		input = el("textarea", attrs("name", name, "rows", "3", "maxlength", limit), f.validationAttrs(name), txt(value))
 	case "checkbox":
 		a := []any{attrs("type", "checkbox", "name", name, "value", "true"), f.validationAttrs(name)}
@@ -144,7 +154,12 @@ func (f FormView) field(label, name, value, kind string) gosx.Node {
 	default:
 		a := []string{"type", kind, "name", name, "value", value}
 		if kind == "number" {
-			a = append(a, "step", "0.01", "min", "0")
+			step := "0.01"
+			// Measured media and saved cuts routinely fall between hundredths.
+			if f.Action == "/clip-range" || f.Action == "/place" || name == "runtime_limit_seconds" || name == "in_seconds" || name == "out_seconds" || name == "duration" || name == "start_seconds" || name == "end_seconds" || name == "part_seconds" {
+				step = "any"
+			}
+			a = append(a, "step", step, "min", "0")
 		}
 		input = el("input", attrs(a...), f.validationAttrs(name))
 	}
@@ -178,7 +193,13 @@ func (f FormView) selectField(label, name, value string, options []string) gosx.
 
 // Existing feature views share the same form contract while they migrate to
 // explicit component props one feature at a time.
-func (w workspacePage) controls(endpoint string) []any { return w.form(endpoint).controls() }
+func (w workspacePage) controls(endpoint string) []any {
+	fields := w.form(endpoint).controls()
+	if w.view == "library" && libraryAction(endpoint) {
+		fields = append(fields, hidden("library_query", w.library.params().Encode()), hidden("browse_shot", w.library.origin), hidden("browse_provider", w.promptProvider))
+	}
+	return fields
+}
 func (w workspacePage) formAttrs(endpoint string) gosx.AttrList {
 	return w.form(endpoint).attributes()
 }

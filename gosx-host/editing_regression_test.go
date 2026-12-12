@@ -320,6 +320,16 @@ func TestPlacementsFlattenLineageAndUndoProtectsLaterSelection(t *testing.T) {
 	}
 }
 
+func TestTrimCannotBeginAfterMeasuredEnd(t *testing.T) {
+	f := newEditingFixture(t)
+	for _, start := range []float64{8, 8.01} {
+		f.reject(func() error {
+			_, err := f.store.TrimClip(f.id, f.shots[0], "source", f.rev(), start, 8.02, 8)
+			return err
+		})
+	}
+}
+
 func TestLargeEpisodeAndDirectionContextCompatibility(t *testing.T) {
 	s := testStore(t)
 	shots := make([]ProjectDocument, 600)

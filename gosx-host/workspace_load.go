@@ -1,24 +1,150 @@
 package main
 
-import "fmt"
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"os"
+	"sort"
+	"unicode/utf8"
 
-func (h *workspaceHandler) workspaceProjects(id string, usage map[string][]scoutUse) ([]ProjectDocument, projectSnapshot, error) {
-	var selected projectSnapshot
-	projects, err := h.store.listProjects(func(p projectSnapshot) {
-		if usage != nil {
-			indexScoutUses(usage, p)
-		}
-		if id != "" {
-			if shotText(p.document, "id") == id {
-				selected = p
+	jsonv2 "github.com/go-json-experiment/json"
+	"github.com/go-json-experiment/json/jsontext"
+)
+
+// Cache only sidebar text. Editing, active project reads, and cross-project
+// scouting always use freshly validated data, never cached project contents.
+type sidebarEntry struct {
+	file    os.FileInfo
+	summary ProjectDocument
+}
+
+func sidebarSummary(p ProjectDocument) ProjectDocument {
+	return ProjectDocument{"id": p["id"], "title": p["title"], "created_at": p["created_at"]}
+}
+
+func (s *ProjectStore) loadSidebar(id string) (ProjectDocument, error) {
+	dir, err := projectDirectory(s.root, id)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	data, err := readProjectBytes(dir)
+	if err != nil {
+		return nil, err
+	}
+	return decodeSidebar(data, id)
+}
+
+// Decode shots directly for inactive boards. Keep the validation performed by
+// the normal reader, without copying and then decoding the entire shots array
+// a second time. Legacy JSON (including duplicate keys) uses the full reader.
+func decodeSidebar(data []byte, id string) (ProjectDocument, error) {
+	if len(data) <= maxProjectBytes && utf8.Valid(data) {
+		if fields, shots := sidebarRows(data); fields != nil && shots != nil {
+			if _, err := validateProjectRows(fields, id, shots); err == nil {
+				return sidebarSummary(fields), nil
 			}
-			return
 		}
-		if selected.document == nil || projectBefore(p.document, selected.document) {
-			selected = p
+	}
+	p, err := decodeProjectSnapshot(data, id)
+	if err != nil {
+		return nil, err
+	}
+	return sidebarSummary(p.document), nil
+}
+
+func sidebarRows(data []byte) (ProjectDocument, []ProjectDocument) {
+	dec := jsontext.NewDecoder(bytes.NewBuffer(data))
+	if tok, e := dec.ReadToken(); e != nil || tok.Kind() != '{' {
+		return nil, nil
+	}
+	fields := ProjectDocument{}
+	var shots []ProjectDocument
+	for dec.PeekKind() != '}' {
+		key, e := dec.ReadToken()
+		if e != nil || key.Kind() != '"' {
+			return nil, nil
 		}
-	})
-	return projects, selected, err
+		name := key.String()
+		if name == "shots" {
+			if jsonv2.UnmarshalDecode(dec, &shots) != nil {
+				return nil, nil
+			}
+			continue
+		}
+		v, e := dec.ReadValue()
+		if e != nil {
+			return nil, nil
+		}
+		fields[name] = bytes.Clone(v)
+	}
+	if _, err := dec.ReadToken(); err != nil {
+		return nil, nil
+	}
+	if _, err := dec.ReadToken(); err != io.EOF {
+		return nil, nil
+	}
+	return fields, shots
+}
+
+func sameRegularFile(previous, current os.FileInfo) bool {
+	return current.Mode().IsRegular() && os.SameFile(previous, current) && previous.Size() == current.Size() && previous.ModTime().Equal(current.ModTime()) && previous.Mode() == current.Mode()
+}
+
+type workspaceIndex struct {
+	id        string
+	usage     map[string][]scoutUse
+	next      map[string]sidebarEntry
+	selected  projectSnapshot
+	issues    []string
+	overview  map[string]*projectOverview
+	cancelled func() error
+}
+
+func (b *workspaceIndex) skip(id string, err error) {
+	b.issues = append(b.issues, fmt.Sprintf("%s · %v", id, err))
+}
+
+func (b *workspaceIndex) record(p projectSnapshot, info os.FileInfo) {
+	d := p.document
+	id := shotText(d, "id")
+	b.next[id] = sidebarEntry{info, sidebarSummary(d)}
+	if b.overview != nil {
+		b.overview[id] = summarizeBoard(p)
+	}
+	if b.usage != nil {
+		indexScoutUses(b.usage, p)
+	}
+	if id == b.id || b.id == "" && (b.selected.document == nil || projectBefore(d, b.selected.document)) {
+		b.selected = p
+	}
+}
+
+func (s *ProjectStore) workspaceProjects(b *workspaceIndex) ([]ProjectDocument, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b.next = map[string]sidebarEntry{}
+	projects, err := s.scanProjects(b)
+	if err != nil {
+		return nil, err
+	}
+	for b.id == "" && len(projects) > 0 && shotText(projects[0], "id") != shotText(b.selected.document, "id") {
+		id := shotText(projects[0], "id")
+		selected, e := s.loadSnapshot(id)
+		if e == nil {
+			b.selected = selected
+			break
+		}
+		delete(b.next, id)
+		b.skip(id, e)
+		projects = projects[1:]
+	}
+	if err = s.checkReader(); err != nil {
+		return nil, err
+	}
+	s.sidebar = b.next
+	return projects, nil
 }
 
 func (w *workspacePage) selectShot(id string) {
@@ -63,12 +189,10 @@ func (h *workspaceHandler) loadPageFeatures(w *workspacePage) {
 	case "planning":
 		service, err := h.store.Planning()
 		if err == nil {
-			// Initializing the service may have recovered a previous session.
 			var p ProjectDocument
-			p, err = h.store.Load(id)
+			p, w.planning, err = service.preview(id)
 			if err == nil {
 				w.project = p
-				w.planning, err = readPlanning(p)
 			}
 			w.planningVerified = service.providers[w.backend.Name].verified.Load()
 			w.planningError = service.saveError(id)
@@ -79,14 +203,13 @@ func (h *workspaceHandler) loadPageFeatures(w *workspacePage) {
 		if err != nil {
 			w.planningError = err.Error()
 		}
-	case "exports":
-		files, err := h.store.Exports(id)
-		if err != nil {
-			w.message = err.Error()
-		} else {
-			w.exportFiles = files
-		}
 	case "generate", "scene-audio":
+		if w.view == "generate" && w.labMode() {
+			jobs := w.savedGenerationReceipts()
+			sort.SliceStable(jobs, func(i, j int) bool { return shotText(jobs[i], "created_at") > shotText(jobs[j], "created_at") })
+			w.cloudState = ProjectDocument{"jobs": rawValue(jobs)}
+			return
+		}
 		cloud, err := h.store.Cloud()
 		if err != nil {
 			w.cloudError = err.Error()
@@ -120,7 +243,10 @@ func (h *workspaceHandler) loadPageFeatures(w *workspacePage) {
 			}
 		}
 	case "library":
-		d, err := h.store.Drawing()
+		if w.labMode() {
+			return
+		}
+		d, err := h.store.Drawing(id)
 		if err != nil {
 			w.drawError = err.Error()
 		} else {

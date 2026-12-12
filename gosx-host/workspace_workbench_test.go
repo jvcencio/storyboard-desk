@@ -34,6 +34,11 @@ func TestWorkbenchAssetManifestAndPrecompression(t *testing.T) {
 			gzipSize: manifest.Runtime.BootstrapFeatureControllers.GzipSize,
 			brSize:   manifest.Runtime.BootstrapFeatureControllers.BrotliSize,
 		},
+		"scene3d-zoom": {
+			file:     manifest.Runtime.BootstrapFeatureScene3DZoom.File,
+			gzipSize: manifest.Runtime.BootstrapFeatureScene3DZoom.GzipSize,
+			brSize:   manifest.Runtime.BootstrapFeatureScene3DZoom.BrotliSize,
+		},
 		"controller-input": {
 			file:     manifest.Runtime.BootstrapControllerInput.File,
 			gzipSize: manifest.Runtime.BootstrapControllerInput.GzipSize,

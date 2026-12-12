@@ -79,7 +79,7 @@ func TestCompleteCompatibilityFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("SBD_DRAW_HELPER", "render")
-	draw, err := newDrawingService(store, AppSettings{DrawCLI: os.Args[0], ModelsDir: t.TempDir(), Model: "fixture.ckpt"})
+	draw, err := newDrawingService(store, AppSettings{DrawCLI: os.Args[0], ModelsDir: t.TempDir(), Model: "fixture.ckpt"}, pid)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestCompleteCompatibilityFixture(t *testing.T) {
 	if len(list(q, "music_sections")) != 1 || len(list(q, "music_cues")) != 1 || shotText(q, "lyrics") != "Original lyrics “here”\n  Keep spacing" {
 		t.Fatal("music data lost")
 	}
-	recovered, err := newDrawingService(reopened, AppSettings{DrawCLI: os.Args[0], ModelsDir: t.TempDir(), Model: "fixture.ckpt"})
+	recovered, err := newDrawingService(reopened, AppSettings{DrawCLI: os.Args[0], ModelsDir: t.TempDir(), Model: "fixture.ckpt"}, pid)
 	if err != nil {
 		t.Fatal(err)
 	}

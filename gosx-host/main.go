@@ -57,6 +57,11 @@ func checkService(raw string) error {
 }
 
 func run() error {
+	lab := flag.Bool("lab", false, "open a fresh temporary example workspace with provider calls disabled")
+	inspect := flag.Bool("inspect", false, "browse an explicit -data-dir without locks, workers or edits")
+	labCheckpoint := flag.String("lab-checkpoint", "", "try edits in a temporary copy of a verified checkpoint")
+	labProject := flag.String("lab-project", "", "copy one saved project by ID or :pick from -data-dir for temporary editing")
+	recoverMedia := flag.String("recover-media", "", "for -lab-project only, recover exact media from :local or a verified checkpoint ZIP")
 	raw := flag.String("url", "http://127.0.0.1:4492/", "Go workspace URL for -check")
 	check := flag.Bool("check", false, "check the running Go workspace without opening a window")
 	board := flag.Bool("board-preview", false, "write a read-only GoSX storyboard preview")
@@ -79,19 +84,107 @@ func run() error {
 	hostAddr := flag.String("host-addr", "127.0.0.1:4492", "listen address for -hosted mode")
 	sessionSecret := flag.String("session-secret", "", "session signing secret for -hosted mode (or STORYBOARD_SESSION_SECRET)")
 	verifyRelease := flag.String("verify-release", "", "verify every dependency in an exported release ZIP")
+	createBackup := flag.String("checkpoint", "", "save a verified offline ZIP of the explicitly chosen -data-dir")
+	backupProject := flag.String("checkpoint-project", "", "save one project ID or :pick to -checkpoint while the editor stays open")
+	verifyBackup := flag.String("verify-checkpoint", "", "check all files in a checkpoint ZIP")
+	restoreBackup := flag.String("restore-checkpoint", "", "verify and extract to a new -data-dir")
+	compareBackup := flag.String("compare-checkpoints", "", "compare two verified checkpoint ZIPs")
+	compareLive := flag.String("compare-workspace", "", "compare a checkpoint ZIP with saved files in an explicit -data-dir")
 	flag.Parse()
-	if *verifyRelease != "" {
-		if flag.NFlag() != 1 || flag.NArg() != 0 {
+	explicit := map[string]bool{}
+	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	if explicit["recover-media"] && (!explicit["lab-project"] || *recoverMedia == "") {
+		return fmt.Errorf("use -recover-media with :local or a checkpoint ZIP and -lab-project")
+	}
+	if explicit["checkpoint-project"] {
+		if *dataDir == "" || !explicit["data-dir"] || *createBackup == "" || flag.NFlag() != 3 || flag.NArg() != 0 || (*backupProject != ":pick" && !projectIDPattern.MatchString(*backupProject)) {
+			return fmt.Errorf("use -checkpoint-project with a project ID or :pick, -checkpoint with a new ZIP and -data-dir with an existing workspace")
+		}
+		return saveProjectCheckpoint(*dataDir, *backupProject, *createBackup, os.Stdin, os.Stdout)
+	}
+	if explicit["compare-workspace"] {
+		if *compareLive == "" || *dataDir == "" || !explicit["data-dir"] || flag.NFlag() != 2 || flag.NArg() != 0 {
+			return fmt.Errorf("use -compare-workspace with a checkpoint ZIP and -data-dir with an existing workspace")
+		}
+		ctx, stop := terminalTransfer(os.Stdout)
+		defer stop()
+		return reportWorkspace(ctx, os.Stdout, *compareLive, *dataDir)
+	}
+	if explicit["verify-release"] {
+		if *verifyRelease == "" || flag.NFlag() != 1 || flag.NArg() != 0 {
 			return fmt.Errorf("use -verify-release with the path to one SBD release ZIP")
 		}
 		version, n, err := verifyReleaseArchive(*verifyRelease)
 		if err == nil {
-			fmt.Printf("Verified %s · %d release files\n", version, n)
+			fmt.Printf("Verified %q · %s matched the release manifest\n", version, countLabel(n, "file"))
 		}
 		return err
 	}
-	explicit := map[string]bool{}
-	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	if *inspect {
+		for name := range explicit {
+			if name != "inspect" && name != "data-dir" && name != "no-open" {
+				return fmt.Errorf("use -inspect with -data-dir and optionally -no-open")
+			}
+		}
+		if *dataDir == "" || flag.NArg() != 0 {
+			return fmt.Errorf("choose an existing folder with -data-dir")
+		}
+		store, err := openInspection(*dataDir)
+		if err != nil {
+			return err
+		}
+		defer store.Close()
+		return serveWorkspace(store, 0, !*noOpen, false, false, "Read-only inspection")
+	}
+	if explicit["lab-project"] {
+		for name := range explicit {
+			if name != "lab-project" && name != "data-dir" && name != "no-open" && name != "recover-media" {
+				return fmt.Errorf("use -lab-project with -data-dir and optionally -recover-media or -no-open")
+			}
+		}
+		if *dataDir == "" || flag.NArg() != 0 || (*labProject != ":pick" && !projectIDPattern.MatchString(*labProject)) {
+			return fmt.Errorf("choose a project ID or :pick and an existing -data-dir")
+		}
+		return startProjectLab(!*noOpen, *dataDir, *labProject, *recoverMedia)
+	}
+	backupMode := explicit["checkpoint"] || explicit["verify-checkpoint"] || explicit["restore-checkpoint"] || explicit["compare-checkpoints"]
+	if *lab || explicit["lab-checkpoint"] || labBuild == "1" && !backupMode {
+		for name := range explicit {
+			if name != "lab" && name != "lab-checkpoint" && name != "no-open" {
+				return fmt.Errorf("choose -lab or -lab-checkpoint and optionally -no-open")
+			}
+		}
+		if flag.NArg() != 0 || explicit["lab-checkpoint"] && (*labCheckpoint == "" || explicit["lab"]) {
+			return fmt.Errorf("use -lab for a sample or -lab-checkpoint with one checkpoint ZIP")
+		}
+		return startLab(!*noOpen, *labCheckpoint)
+	}
+	if backupMode {
+		ctx, stop := terminalTransfer(os.Stdout)
+		defer stop()
+		var c checkpoint
+		var err error
+		switch {
+		case *createBackup != "" && *dataDir != "" && flag.NFlag() == 2 && flag.NArg() == 0:
+			c, err = createCheckpointContext(ctx, *dataDir, *createBackup)
+		case *restoreBackup != "" && *dataDir != "" && flag.NFlag() == 2 && flag.NArg() == 0:
+			c, err = checkArchiveContext(ctx, *restoreBackup, *dataDir)
+		case *verifyBackup != "" && flag.NFlag() == 1 && flag.NArg() == 0:
+			c, err = checkArchiveContext(ctx, *verifyBackup, "")
+		case *compareBackup != "" && flag.NFlag() == 1 && flag.NArg() == 1 && flag.Arg(0) != "":
+			return reportCheckpoints(ctx, os.Stdout, *compareBackup, flag.Arg(0))
+		default:
+			return fmt.Errorf("choose one checkpoint operation and supply -data-dir only for creation or restore")
+		}
+		if err == nil {
+			fmt.Printf("Verified checkpoint · %q · %s\n", c.Created, countLabel(len(c.Files), "file"))
+			if c.Project != "" {
+				fmt.Printf("One project only · %s · includes media and exports\n", c.Project)
+			}
+			c.health.print(os.Stdout)
+		}
+		return err
+	}
 	if flag.NArg() != 0 {
 		return fmt.Errorf("unexpected argument %q", flag.Arg(0))
 	}

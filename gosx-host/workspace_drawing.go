@@ -9,7 +9,7 @@ import (
 )
 
 func (h *workspaceHandler) drawingCommand(path, id, sid string, rev int, values url.Values) error {
-	service, err := h.store.Drawing()
+	service, err := h.store.Drawing(id)
 	if err != nil {
 		return err
 	}
@@ -33,8 +33,15 @@ func (h *workspaceHandler) drawingCommand(path, id, sid string, rev int, values 
 	return fmt.Errorf("unknown local drawing operation")
 }
 func (w workspacePage) localDrawing() gosx.Node {
-	f := w.controls("/draw")
 	studyID := selectedTextureStudy(w.shot)
+	if !w.showDrawing && studyID == "" {
+		q := w.library.params()
+		q.Set("drawing", "1")
+		q.Set("provider", w.promptProvider)
+		href := w.href("library", w.library.origin) + "&" + q.Encode() + "#drawing"
+		return cls("div", "paper", link("Draw locally · optional Mac integration", href, "ready-link"))
+	}
+	f := w.controls("/draw")
 	mode := "text"
 	if studyID != "" {
 		mode = "image"
@@ -46,13 +53,13 @@ func (w workspacePage) localDrawing() gosx.Node {
 			continue
 		}
 		a := attrs("value", shotText(r, "id"))
-		if studyID != "" && studyID == shotText(r, "id") {
+		if w.form("/draw").value("input_image", studyID) == shotText(r, "id") {
 			a = append(a, attrs("selected", "selected")...)
 		}
 		options = append(options, el("option", a, txt(shotText(r, "label"))))
 	}
 	f = append(f, el("label", txt("Starting canvas for image variation"), el("select", options...)), button("Draw one local layout"))
-	return cls("details", "paper", el("summary", txt("Draw locally · optional Mac integration")), el("p", txt("Requires Draw Things CLI, the configured local model and normal memory pressure verified by Mini Meter. A rough layout is a composition candidate; inspect and enhance it before approving a finished starting image.")), el("form", f...))
+	return cls("details", "paper", attrs("id", "drawing", "open", "open"), el("summary", txt("Draw locally · optional Mac integration")), el("p", txt("Requires Draw Things CLI, the configured local model and normal memory pressure verified by Mini Meter. A rough layout is a composition candidate; inspect and enhance it before approving a finished starting image.")), el("form", f...))
 }
 func (w workspacePage) localJobs() gosx.Node {
 	if w.drawError != "" {

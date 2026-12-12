@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/jvcencio/storyboard-desk/gosx-host/internal/mediafile"
 )
 
 const maxUpload int64 = 256 << 20
@@ -122,19 +124,7 @@ func safeProjectPath(dir *os.Root, rel string, createParents bool) error {
 	return nil
 }
 func assetExtension(kind, filename string) (string, error) {
-	ext := strings.ToLower(filepath.Ext(strings.ReplaceAll(filename, "\\", "/")))
-	allowed := []string{".png", ".jpg", ".jpeg", ".webp"}
-	if kind == "clip" {
-		allowed = []string{".mp4", ".mov", ".webm"}
-	} else if kind == "soundtrack" {
-		allowed = []string{".wav"}
-	} else if kind != "sketch" && kind != "keyframe" && kind != "reference" {
-		return "", fmt.Errorf("choose sketch, keyframe, clip or reference")
-	}
-	if !containsField(allowed, ext) {
-		return "", fmt.Errorf("unsupported media extension")
-	}
-	return ext, nil
+	return mediafile.Extension(kind, filename)
 }
 func mediaSignature(ext string, head []byte) bool {
 	s := string(head)
@@ -163,6 +153,12 @@ func mediaSignature(ext string, head []byte) bool {
 	return false
 }
 func copyImportedFile(dir *os.Root, rel string, src io.Reader, length int64) (string, error) {
+	return copyCheckedImport(dir, rel, src, length, "")
+}
+
+// Compare a known source fingerprint with the bytes actually copied, before
+// the temporary file is published as an asset. No second source pass is needed.
+func copyCheckedImport(dir *os.Root, rel string, src io.Reader, length int64, expected string) (string, error) {
 	if length <= 0 || length > maxUpload {
 		return "", fmt.Errorf("use a media file smaller than 256 MiB")
 	}
@@ -186,6 +182,10 @@ func copyImportedFile(dir *os.Root, rel string, src io.Reader, length int64) (st
 	}
 	if closeErr != nil {
 		return "", closeErr
+	}
+	sum := hex.EncodeToString(digest.Sum(nil))
+	if expected != "" && sum != expected {
+		return "", fmt.Errorf("media fingerprint changed. Check the original in the Scouting library")
 	}
 	f, err = dir.Open(temp)
 	if err != nil {
@@ -216,7 +216,7 @@ func copyImportedFile(dir *os.Root, rel string, src io.Reader, length int64) (st
 	if err != nil {
 		return "", err
 	}
-	return hex.EncodeToString(digest.Sum(nil)), nil
+	return sum, nil
 }
 
 func (s *ProjectStore) ImportMedia(id, sid, kind, filename string, length int64, src io.Reader, rev int, title, notes string) (ProjectDocument, error) {
@@ -294,7 +294,7 @@ func (s *ProjectStore) copyAsset(id, sid, kind, filename string, length int64, s
 			return err
 		}
 		defer dir.Close()
-		hash, err := copyImportedFile(dir, rel, src, length)
+		hash, err := copyCheckedImport(dir, rel, src, length, sourceKey(scout).checksum)
 		if err != nil {
 			return err
 		}
@@ -475,7 +475,7 @@ func (s *ProjectStore) TrimClip(id, sid, aid string, rev int, start, end, measur
 			if duration <= 0 {
 				duration = measured
 			}
-			if duration <= 0 || end > duration+.05 {
+			if duration <= 0 || start >= duration || end > duration+.05 {
 				return fmt.Errorf("range must fit within the source duration")
 			}
 			if number(a, "duration_seconds") == 0 {

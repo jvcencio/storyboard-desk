@@ -12,9 +12,14 @@ type ShotEditorProps struct {
 	Base         string
 	BlockingURL  string
 	Continuity   gosx.Node
+	Navigation   gosx.Node
+	Recovery     gosx.Node
 }
 
 func (w workspacePage) shotForm() gosx.Node {
+	if w.inspection() {
+		return w.inspectShot()
+	}
 	if w.shot == nil {
 		return el("div")
 	}
@@ -33,11 +38,12 @@ func (w workspacePage) shotForm() gosx.Node {
 		}
 	}
 	blockingURL := ""
-	if !w.shared {
+	if !w.shared && !w.labMode() {
 		blockingURL = w.href("blocking", shotText(w.shot, "id"))
 	}
 	continuity := shotContinuityStrip(w.project, w.shot, w.href("canvas", shotText(w.shot, "id")), w.href("references", shotText(w.shot, "id")))
-	return ShotEditor(ShotEditorProps{Save: save, Insert: w.form("/insert"), Values: values, Base: base, BlockingURL: blockingURL, Continuity: continuity})
+	review := gosx.Fragment(w.shotRecovery(values), w.trialBrief(values))
+	return ShotEditor(ShotEditorProps{Save: save, Insert: w.form("/insert"), Values: values, Base: base, BlockingURL: blockingURL, Continuity: continuity, Navigation: w.briefNavigation(), Recovery: review})
 }
 
 // ShotEditor renders a shot brief using explicit values and action state. It
@@ -69,6 +75,9 @@ func ShotEditor(props ShotEditorProps) gosx.Node {
 		}
 	}
 	children = append(children, button("Save shot brief"))
+	if props.Base == "" {
+		children = append(children, previewButton("/save"))
+	}
 	insert := props.Insert.controls()
 	insert = append(insert, el("button", attrs("name", "position", "value", "before"), txt("＋ Insert before")), el("button", attrs("name", "position", "value", "after"), txt("＋ Insert after")))
 	var update gosx.Node
@@ -84,5 +93,5 @@ func ShotEditor(props ShotEditorProps) gosx.Node {
 	if props.BlockingURL != "" {
 		blocking = link("Edit blocking", props.BlockingURL, "button secondary blocking-open")
 	}
-	return cls("aside", "paper shot-editor", attrs("id", "shot-editor"), update, props.Continuity, blocking, el("form", children...), el("form", insert...))
+	return cls("aside", "paper shot-editor", attrs("id", "shot-editor"), update, props.Navigation, props.Recovery, props.Continuity, blocking, el("form", children...), el("form", insert...))
 }

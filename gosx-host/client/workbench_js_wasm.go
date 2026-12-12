@@ -167,7 +167,9 @@ func (wb *workbenchClient) applyTheme(theme string, persist bool) {
 	}
 	each(wb.doc, "[data-studio-theme-toggle]", func(btn js.Value) {
 		btn.Call("setAttribute", "aria-pressed", pressed)
-		setText(btn, label)
+		if btn.Get("textContent").String() != label {
+			setText(btn, label)
+		}
 	})
 	if persist {
 		wb.writeLocalStorage(workbenchThemeStorageKey, theme)

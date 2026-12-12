@@ -19,10 +19,10 @@ func TestWorkspaceScoutingBeforeProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := chromedp.Run(ctx, chromedp.Navigate(origin+"/?view=scouting"), browserReady(),
-		click("main details summary"), chromedp.SendKeys("input[name=title]", "Over the rail", chromedp.ByQuery),
-		chromedp.SendKeys("input[name=source]", "Camera roll", chromedp.ByQuery),
-		chromedp.SendKeys("input[name=notes]", "Pause of the palm", chromedp.ByQuery),
-		chromedp.SetUploadFiles("input[type=file]", []string{asset}, chromedp.ByQuery), click("form[action='/upload'] button"),
+		click("#scouting > details:has(form[action='/upload']) > summary"), chromedp.SendKeys("#scouting input[name=title]", "Over the rail", chromedp.ByQuery),
+		chromedp.SendKeys("#scouting input[name=source]", "Camera roll", chromedp.ByQuery),
+		chromedp.SendKeys("#scouting input[name=notes]", "Pause of the palm", chromedp.ByQuery),
+		chromedp.SetUploadFiles("#scouting input[type=file]", []string{asset}, chromedp.ByQuery), click("form[action='/upload'] button"),
 		browserText("main article h3", "Over the rail")); err != nil {
 		t.Fatal(err)
 	}

@@ -37,8 +37,13 @@ func (r *sceneRecorder) display(state, message string) {
 }
 
 func mountSceneAudio(parent context.Context, root js.Value) func() {
-	r := &sceneRecorder{eventScope: newEventScope(parent), root: query(root, "[data-recorder]"), devices: js.Global().Get("navigator").Get("mediaDevices"), constructor: js.Global().Get("MediaRecorder")}
+	r := &sceneRecorder{eventScope: newEventScope(parent), root: query(root, "[data-recorder]")}
 	r.mountAuditions(root)
+	if !r.root.Truthy() {
+		return r.Dispose
+	}
+	r.devices = js.Global().Get("navigator").Get("mediaDevices")
+	r.constructor = js.Global().Get("MediaRecorder")
 	source, original := query(root, `select[name="source"]`), query(root, `select[name="parent"]`)
 	syncOriginal := func(js.Value) {
 		original.Set("disabled", source.Get("value").String() != "Transformed recording")
@@ -317,11 +322,33 @@ func sceneCueStorage(cue js.Value, save bool) {
 
 func (r *sceneRecorder) mountAuditions(root js.Value) {
 	cue := query(root, "[data-audition-cue]")
-	if cue.Truthy() {
+	if cue.Truthy() && r.root.Truthy() {
 		sceneCueStorage(cue, false)
 		r.on(cue, "input", func(js.Value) { sceneCueStorage(cue, true) })
 	}
 	status := query(root, "[data-audition-status]")
+	if cue.Truthy() && !r.root.Truthy() {
+		refresh := func(js.Value) {
+			each(root, "[data-scene-start]", func(b js.Value) {
+				pressed := "false"
+				if cue.Get("valueAsNumber").Float() == dataNumber(b, "scene-start") {
+					pressed = "true"
+				}
+				b.Call("setAttribute", "aria-pressed", pressed)
+			})
+			setText(status, "Choose Play from cue on any take.")
+		}
+		r.on(cue, "input", refresh)
+		each(root, "[data-scene-start]", func(b js.Value) {
+			r.on(b, "click", func(js.Value) {
+				each(root, "audio", func(audio js.Value) { audio.Call("pause") })
+				cue.Set("value", attr(b, "data-scene-start"))
+				refresh(js.Undefined())
+				cue.Call("focus")
+			})
+		})
+		refresh(js.Undefined())
+	}
 	each(root, "audio", func(player js.Value) {
 		r.on(player, "play", func(js.Value) {
 			if r.state == "recording" || r.state == "requesting" {
@@ -367,7 +394,8 @@ func (r *sceneRecorder) mountAuditions(root js.Value) {
 				pendingCue = at
 			}
 			seek(player, at)
-			setText(status, fmt.Sprintf("Playing %s from %.2f s.", query(card, "h3").Get("textContent").String(), at))
+			start := strings.TrimSuffix(fmt.Sprintf("%.3f", at), "0")
+			setText(status, fmt.Sprintf("Playing %s from %s s.", query(card, "h3").Get("textContent").String(), start))
 			promise := player.Call("play")
 			go func() {
 				if _, err := jsutil.AwaitPromiseContext(r.ctx, promise); err != nil && !r.disposed && player.Get("error").Truthy() {

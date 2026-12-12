@@ -6,6 +6,8 @@
 !/README.md
 !/settings.example.json
 !/Start Storyboard Desk.command
+!/Start Storyboard Lab.command
+!/Storyboard Desk Tools.command
 !/Start Storyboard Desk.bat
 !/Start Storyboard Desk Go.command
 !/Start Storyboard Desk Go.bat
@@ -28,6 +30,9 @@
 !/gosx-host/shaders/*.sel.json
 !/gosx-host/workspace.css
 !/gosx-host/blocking.css
+!/gosx-host/picture_sheet.html
+!/gosx-host/song_fit.html
+!/gosx-host/song_fit.css
 !/gosx-host/gosx.config.json
 !/gosx-host/client/
 /gosx-host/client/*
@@ -37,6 +42,15 @@
 !/gosx-host/clientassets/README.md
 !/gosx-host/internal/
 /gosx-host/internal/*
+!/gosx-host/internal/audition/
+/gosx-host/internal/audition/*
+!/gosx-host/internal/audition/*.go
+!/gosx-host/internal/mediafile/
+/gosx-host/internal/mediafile/*
+!/gosx-host/internal/mediafile/*.go
+!/gosx-host/internal/sheet/
+/gosx-host/internal/sheet/*
+!/gosx-host/internal/sheet/*.go
 !/gosx-host/internal/clientbuild/
 /gosx-host/internal/clientbuild/*
 !/gosx-host/internal/clientbuild/*.go

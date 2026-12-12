@@ -47,40 +47,57 @@ func (s *ProjectStore) Planning() (*planningService, error) {
 func newPlanningService(s *ProjectStore, claude, openAI planningProvider) (*planningService, error) {
 	service := &planningService{store: s, slots: make(chan struct{}, 2), active: map[string]planningWorker{}, saveErrors: map[string]string{},
 		providers: map[string]*connectedPlanner{claudeSpec.Name: {planningProvider: claude}, openAISpec.Name: {planningProvider: openAI}}}
-	// A restored data folder may contain old receipts. Opening it can never
-	// authorize a provider call. Only a fresh Send action schedules new work.
-	projects, err := s.listProjects(nil)
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range projects {
-		if _, ok := p["song_planning"]; !ok {
-			continue
-		}
-		log, err := readPlanning(p)
-		if err != nil {
-			return nil, err
-		}
-		if !slices.ContainsFunc(log.Jobs, func(j planningJob) bool { return activePlanningStatus(j.Status) }) {
-			continue
-		}
-		err = s.editPlanning(shotText(p, "id"), false, func(_ ProjectDocument, l *songPlanning) error {
-			for i := range l.Jobs {
-				j := &l.Jobs[i]
-				switch j.Status {
-				case "queued":
-					j.Status, j.Message, j.Completed = "cancelled", "Stopped before submission when the app closed.", stamp()
-				case "running", "stopping":
-					j.Status, j.Message, j.Completed = "unknown", "The app closed during submission. Check provider usage before sending another task.", stamp()
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
-		}
-	}
 	return service, nil
+}
+
+// Project the restart state without changing the saved receipt while browsing.
+// The service mutex protects live workers, including the gap between recording
+// a queued job and registering its worker.
+func (s *planningService) interrupted(id string, l *songPlanning) bool {
+	changed := false
+	for i := range l.Jobs {
+		j := &l.Jobs[i]
+		if _, live := s.active[id+"/"+j.ID]; live {
+			continue
+		}
+		switch j.Status {
+		case "queued":
+			j.Status, j.Message = "cancelled", "Stopped before submission when the app closed."
+		case "running", "stopping":
+			j.Status, j.Message = "unknown", "The app closed during submission. Check provider usage before sending another task."
+		default:
+			continue
+		}
+		changed = true
+		j.Completed = stamp()
+	}
+	return changed
+}
+
+func (s *planningService) preview(id string) (ProjectDocument, songPlanning, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, err := s.store.Load(id)
+	if err != nil {
+		return nil, songPlanning{}, err
+	}
+	l, err := readPlanning(p)
+	if err == nil {
+		s.interrupted(id, &l)
+	}
+	return p, l, err
+}
+
+// Persist recovery only for the song targeted by a planning command.
+func (s *planningService) recoverProject(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.store.editPlanning(id, false, func(_ ProjectDocument, l *songPlanning) error {
+		if !s.interrupted(id, l) {
+			return errNoProjectChange
+		}
+		return nil
+	})
 }
 func activePlanningStatus(s string) bool { return s == "queued" || s == "running" || s == "stopping" }
 func (s *planningService) check(ctx context.Context, spec plannerSpec) error {

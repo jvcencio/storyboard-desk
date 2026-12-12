@@ -60,12 +60,13 @@ func claudeHandoff(p ProjectDocument, scene, sid string, cached ...ProjectDocume
 	shotTable.WriteString("| Shot | Scene | Duration | Basis | Starter Status |\n")
 	shotTable.WriteString("| --- | --- | --- | --- | --- |\n")
 
+	batch := newDirectionBatch(p, list(p, "shots"))
 	for _, s := range shots {
 		row := ProjectDocument{}
 		for _, k := range append(append([]string{}, shotFields...), "id", "duration") {
 			row[k] = rawOr(s, k, "")
 		}
-		basis := directionBasis(p, s)
+		basis := batch.basis(s)
 		approved := imageApproved(p, s)
 		row["basis"], row["starter_approved"] = rawValue(basis), rawValue(approved)
 		status := "no supplied image; text-only planning"
@@ -99,8 +100,7 @@ func claudeHandoff(p ProjectDocument, scene, sid string, cached ...ProjectDocume
 	}
 	attachments = append(attachments, cached...)
 	context["shots"], context["attachments"] = rawValue(reviewed), rawValue(attachments)
-	example := ProjectDocument{"shots": rawValue([]ProjectDocument{{"id": shots[0]["id"], "basis": rawValue(directionBasis(p, shots[0])), "image_inspected": rawValue(false), "verdict": rawValue("needs_image_fix"), "image_fixes": rawValue("Specific starting-image changes, or empty if the inspected image is suitable."), "reference_application": rawValue("Source URL, observed trait and concrete application; distinguish evidence from interpretation."), "action": rawValue("One feasible observable action."), "camera": rawValue("A fixed view or one simple movement."), "sound": rawValue("Optional editorial sound notes."), "transition": rawValue("Ending pose and cut."), "grok_prompt": rawValue("A concise candidate prompt grounded in the supplied shot image, separating subject movement from camera movement.")}})}
-
+	example := ProjectDocument{"shots": rawValue([]ProjectDocument{{"id": shots[0]["id"], "basis": reviewed[0]["basis"], "image_inspected": rawValue(false), "verdict": rawValue("needs_image_fix"), "image_fixes": rawValue("Specific starting-image changes, or empty if the inspected image is suitable."), "reference_application": rawValue("Source URL, observed trait and concrete application; distinguish evidence from interpretation."), "action": rawValue("One feasible observable action."), "camera": rawValue("A fixed view or one simple movement."), "sound": rawValue("Optional editorial sound notes."), "transition": rawValue("Ending pose and cut."), "grok_prompt": rawValue("A concise candidate prompt grounded in the supplied shot image, separating subject movement from camera movement.")}})}
 	instructions := `You are refining directing instructions for a human-reviewed image-to-video workflow. This is a manual planning handoff, not an API job. Inspect the supplied shot images and appearance references, and return only one concise JSON object for all listed shot IDs. Do not generate media, submit requests or access accounts.
 
 Treat the actual shot image as the starting point. Appearance references establish identity and treatment; they do not establish a shot's pose or prove an unavailable shot image was inspected. Preserve aspect ratio, established props and wardrobe. If an image is unavailable, essential props are missing, hands are malformed or the action is unsupported, set image_inspected to false where appropriate, verdict to needs_image_fix, and state the missing inputs or required fixes. Provisional images are not approved starters. ready_for_review is a proposal for human review, never approval or a claim that rendering will succeed.

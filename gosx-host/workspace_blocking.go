@@ -556,7 +556,6 @@ func (w workspacePage) blockingEditor(renderer *island.Renderer) gosx.Node {
 			cls("div", "blocking-viewport", stage), blockingMotionControls(seconds, atSeconds), el("p", attrs("class", "fine", "id", "blocking-help"), txt("Select an actor, then click or drag in Plan to place them. Positions are in metres.")),
 			el("p", attrs("role", "status", "id", "blocking-status"), txt("Preparing preview…")), posterNode, noteNode, offerNode, endPosterNode, endNoteNode, endOfferNode), cls("aside", "paper blocking-inspector", el("fieldset", selection...), el("form", controls...))))
 	_ = renderer.RequireFeature("motion-transport")
-	_ = renderer.RequireFeature("scene3d-ribbon")
 	program, err := blockingMotionProgram(seconds, spec, shotText(w.project, "aspect"))
 	if err != nil {
 		program, _ = blockingMotionProgram(seconds, blockingScene{}, shotText(w.project, "aspect"))

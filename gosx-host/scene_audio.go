@@ -24,6 +24,64 @@ type sceneTiming struct {
 	basis           string
 }
 
+func sceneCue(s ProjectDocument) ProjectDocument {
+	return ProjectDocument{"id": s["id"], "duration": s["duration"], "dialogue": rawOr(s, "dialogue", ""), "narration": rawOr(s, "narration", ""), "sound": rawOr(s, "sound", "")}
+}
+
+type scenePlayback struct {
+	start float64
+	basis string
+	take  ProjectDocument
+}
+
+// Group the decoded shots once, preserving the order of return visits to a
+// scene. Reuse the same cue digest and lock rules as a single-shot preview.
+func playbackForShots(p ProjectDocument, shots []ProjectDocument) map[string]scenePlayback {
+	if !audioFirst(p) {
+		return nil
+	}
+	type group struct {
+		cues     []ProjectDocument
+		duration float64
+	}
+	groups := make(map[string]*group)
+	out := make(map[string]scenePlayback, len(shots))
+	for _, s := range shots {
+		scene := shotText(s, "scene")
+		g := groups[scene]
+		if g == nil {
+			g = &group{}
+			groups[scene] = g
+		}
+		out[shotText(s, "id")] = scenePlayback{start: g.duration}
+		g.cues = append(g.cues, sceneCue(s))
+		g.duration += number(s, "duration")
+	}
+	takes := map[[2]string]ProjectDocument{}
+	for _, take := range list(p, "scene_audio_takes") {
+		k := [2]string{shotText(take, "scene"), shotText(take, "id")}
+		if takes[k] == nil {
+			takes[k] = take
+		}
+	}
+	locks := object(p, "scene_audio_locks")
+	for scene, g := range groups {
+		basis := pythonDigest(g.cues)
+		lock := object(locks, scene)
+		var take ProjectDocument
+		if lock != nil && shotText(lock, "basis") == basis {
+			take = takes[[2]string{scene, shotText(lock, "take")}]
+		}
+		for _, cue := range g.cues {
+			id := shotText(cue, "id")
+			x := out[id]
+			x.basis, x.take = basis, take
+			out[id] = x
+		}
+	}
+	return out
+}
+
 // Scene time follows storyboard order, including scenes revisited later in the edit.
 func timingForScene(p, shot ProjectDocument) sceneTiming {
 	var timing sceneTiming
@@ -36,7 +94,7 @@ func timingForScene(p, shot ProjectDocument) sceneTiming {
 			timing.start = timing.duration
 		}
 		timing.shots = append(timing.shots, s)
-		cues = append(cues, ProjectDocument{"id": s["id"], "duration": s["duration"], "dialogue": rawOr(s, "dialogue", ""), "narration": rawOr(s, "narration", ""), "sound": rawOr(s, "sound", "")})
+		cues = append(cues, sceneCue(s))
 		timing.duration += number(s, "duration")
 	}
 	timing.basis = pythonDigest(cues)
@@ -92,7 +150,11 @@ func (s *ProjectStore) lockSceneAudio(pid, sid, aid string, rev int) (ProjectDoc
 
 // Save all cuts together so moving a boundary cannot leave a half-updated scene.
 func (s *ProjectStore) setSceneCuts(pid, sid string, rev int, ends map[string]string) (ProjectDocument, error) {
-	return s.mutate(pid, rev, func(p ProjectDocument) error {
+	return s.mutate(pid, rev, editSceneCuts(sid, ends))
+}
+
+func editSceneCuts(sid string, ends map[string]string) func(ProjectDocument) error {
+	return func(p ProjectDocument) error {
 		selected, err := findShot(p, sid)
 		if err != nil {
 			return err
@@ -117,7 +179,7 @@ func (s *ProjectStore) setSceneCuts(pid, sid string, rev int, ends map[string]st
 		stripDerivedShots(shots)
 		p["shots"] = rawValue(shots)
 		return validateCoverageReservations(p)
-	})
+	}
 }
 
 type performanceImport struct {

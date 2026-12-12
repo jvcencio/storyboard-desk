@@ -24,6 +24,18 @@ func (ui *workspaceClient) mount() {
 	if stage := query(ui.doc, "[data-blocking-editor]"); stage.Truthy() {
 		ui.disposers = append(ui.disposers, mountBlocking(ctx, stage, forms).Dispose)
 	}
+	if finder := query(ui.doc, "[data-project-finder]"); finder.Truthy() {
+		ui.disposers = append(ui.disposers, mountProjectFinder(ctx, finder))
+	}
+	if picker := query(ui.doc, "[data-view-picker]"); picker.Truthy() {
+		ui.disposers = append(ui.disposers, mountViewPicker(ctx, picker))
+	}
+	if find := query(ui.doc, "#storyboard [data-find-tools]"); find.Truthy() {
+		ui.disposers = append(ui.disposers, mountBoardFinder(ctx, closest(find, "#storyboard")))
+	}
+	if query(ui.doc, ".clip-tools").Truthy() {
+		ui.disposers = append(ui.disposers, mountRangeTools(ctx, ui.doc))
+	}
 	if pending := query(ui.doc, "[data-planning-events]"); pending.Truthy() && js.Global().Get("EventSource").Type() == js.TypeFunction {
 		scope := newEventScope(ctx)
 		stream := js.Global().Get("EventSource").New(attr(pending, "data-planning-events"))
@@ -43,8 +55,15 @@ func (ui *workspaceClient) mount() {
 	each(ui.doc, "[data-cloud-form]", func(form js.Value) {
 		ui.disposers = append(ui.disposers, mountCloudControls(ctx, form).Dispose)
 	})
+	each(ui.doc, "[data-check-events]", func(root js.Value) {
+		ui.disposers = append(ui.disposers, mountFileCheck(ctx, root))
+	})
 	each(ui.doc, "[data-review]", func(root js.Value) {
-		ui.disposers = append(ui.disposers, mountReview(ctx, root).Dispose)
+		if query(root, "[data-review-select]").Truthy() {
+			ui.disposers = append(ui.disposers, mountCompactReview(ctx, root).Dispose)
+		} else {
+			ui.disposers = append(ui.disposers, mountReview(ctx, root).Dispose)
+		}
 	})
 	if sketch := query(ui.doc, "[data-sketch-editor]"); sketch.Truthy() {
 		if ctrl := mountSketch(ctx, sketch); ctrl != nil {
@@ -56,6 +75,27 @@ func (ui *workspaceClient) mount() {
 			ui.disposers = append(ui.disposers, ctrl.Dispose)
 		}
 	}
+	each(ui.doc, "[data-cue-batch]", func(form js.Value) {
+		ui.disposers = append(ui.disposers, mountCueChoices(ctx, form))
+	})
+	each(ui.doc, "[data-cue-browser]", func(root js.Value) {
+		ui.disposers = append(ui.disposers, mountCueBrowser(ctx, root))
+	})
+	each(ui.doc, "section[data-audition]", func(root js.Value) {
+		ui.disposers = append(ui.disposers, mountAudition(ctx, root))
+	})
+	each(ui.doc, "[data-episode-track]", func(bar js.Value) {
+		ui.disposers = append(ui.disposers, mountEpisodeTrack(ctx, bar))
+	})
+	each(ui.doc, "[data-cut-player]", func(bar js.Value) {
+		ui.disposers = append(ui.disposers, mountCutPlayer(ctx, bar))
+	})
+	each(ui.doc, "[data-take-pair]", func(root js.Value) {
+		ui.disposers = append(ui.disposers, mountTakePair(ctx, root))
+	})
+	each(ui.doc, "[data-still-pair]", func(root js.Value) {
+		ui.disposers = append(ui.disposers, mountStillPair(ctx, root))
+	})
 	each(ui.doc, "[data-cut-compare]", func(root js.Value) {
 		ui.disposers = append(ui.disposers, mountCutComparison(ctx, root))
 	})

@@ -19,6 +19,23 @@ func promptPackage(p, s ProjectDocument, provider string) ProjectDocument {
 			break
 		}
 	}
+	basis := ""
+	if s["direction_review"] != nil {
+		basis = directionBasis(p, s)
+	}
+	return formatPrompt(p, s, provider, order, shotPlayback(p, s), basis)
+}
+
+func (d *directionBatch) prompt(i int, provider string) ProjectDocument {
+	s := d.shots[i]
+	basis := ""
+	if s["direction_review"] != nil {
+		basis = d.basis(s)
+	}
+	return formatPrompt(d.project, s, provider, (i+1)*10, d.playback[shotText(s, "id")], basis)
+}
+
+func formatPrompt(p, s ProjectDocument, provider string, order int, timing scenePlayback, basis string) ProjectDocument {
 	stem := fmt.Sprintf("%04d_%s", order, shotText(s, "id"))
 	identity := fmt.Sprintf("PROJECT: %s\nSHOT: %s — %s\nSTORY PURPOSE: %s", shotText(p, "title"), stem, shotText(s, "title"), shotText(s, "purpose"))
 	shared := fmt.Sprintf("APPEARANCE AND TREATMENT: %s\nSHARED CONTINUITY: %s\nSHOT CONTINUITY: %s\nFRAME: %s", shotText(p, "look"), shotText(p, "continuity"), shotText(s, "continuity"), shotText(p, "aspect"))
@@ -64,13 +81,15 @@ func promptPackage(p, s ProjectDocument, provider string) ProjectDocument {
 		enhancement += "\nREVIEW NOTES: " + shotText(s, "feedback")
 		animation += "\nREVIEW NOTES: " + shotText(s, "feedback")
 	}
-	optimized := optimizedDirectionReady(p, s)
 	review := object(s, "direction_review")
+	optimized := false
 	var reviewStatus any
 	if review != nil {
 		reviewStatus = shotText(review, "verdict")
-		if shotText(review, "current_basis") != directionBasis(p, s) {
+		if shotText(review, "current_basis") != basis {
 			reviewStatus = "stale"
+		} else {
+			optimized = reviewedStarter(p, s, review)
 		}
 	}
 	if provider == "grok" && optimized {
@@ -81,8 +100,7 @@ func promptPackage(p, s ProjectDocument, provider string) ProjectDocument {
 	}
 	ready := imageApproved(p, s)
 	if audioFirst(p) {
-		timing := timingForScene(p, s)
-		take := lockedPerformance(p, s, timing)
+		take := timing.take
 		if take == nil {
 			ready = false
 			animation = "Lock the performance in Scene audio before animating this shot."

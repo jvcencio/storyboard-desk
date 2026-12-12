@@ -150,10 +150,24 @@ func (h *workspaceHandler) cloudCommand(rw http.ResponseWriter, r *http.Request,
 	return nil, err
 }
 func (w workspacePage) generation() gosx.Node {
+	if w.hasTrial() {
+		return cls("section", "paper", el("h2", txt("Generation history")), el("p", txt("Generation receipts stayed in the original workspace. Use read-only inspection there to check unfinished work. This temporary trial cannot submit or resume requests.")))
+	}
 	if w.cloudError != "" {
 		return cls("div", "error", txt(w.cloudError))
 	}
 	state := w.cloudState
+	if w.labMode() {
+		content := []any{el("h2", txt("Generation history")), el("p", txt("These receipts belong to the temporary copy. The lab cannot submit or resume provider requests."))}
+		jobs := list(state, "jobs")
+		if len(jobs) == 0 {
+			content = append(content, el("p", txt("No generation receipts in this project.")))
+		}
+		for _, j := range jobs {
+			content = append(content, cls("article", "paper", el("h3", txt(shotText(j, "model")+" · "+shotText(j, "status"))), el("p", txt(shotText(j, "message"))), el("p", txt(cloudCostCaption(j)))))
+		}
+		return cls("section", "paper", content...)
+	}
 	pollerNote := "Background video-job polling is off by default (opt-in via STORYBOARD_CLOUD_POLL=1). Manual checks never submit duplicate requests."
 	if diag := w.store.videoPollerDiagnostic(); diag.Enabled {
 		pollerNote = fmt.Sprintf("Background video-job watchdog active (%d polls, %d errors) · checks only confirmed in-flight video jobs with a provider ID.", diag.Polls, diag.Errors)
