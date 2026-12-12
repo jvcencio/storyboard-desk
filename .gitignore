@@ -35,6 +35,9 @@
 !/gosx-host/internal/audition/
 /gosx-host/internal/audition/*
 !/gosx-host/internal/audition/*.go
+!/gosx-host/internal/mediafile/
+/gosx-host/internal/mediafile/*
+!/gosx-host/internal/mediafile/*.go
 !/gosx-host/internal/sheet/
 /gosx-host/internal/sheet/*
 !/gosx-host/internal/sheet/*.go

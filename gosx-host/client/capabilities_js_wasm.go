@@ -32,6 +32,7 @@ func mountCapabilities(parent context.Context, doc js.Value) *capabilities {
 		}
 	})
 	ui.on(doc, "click", ui.click)
+	each(doc, "[data-match-import]", ui.bindImportCheck)
 	each(doc, "[data-json-file]", func(input js.Value) { ui.on(input, "change", func(js.Value) { ui.loadJSON(input) }) })
 	each(doc, "[data-asset] video", func(video js.Value) {
 		card := closest(video, "[data-asset]")

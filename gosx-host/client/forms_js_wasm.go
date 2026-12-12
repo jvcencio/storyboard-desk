@@ -135,7 +135,7 @@ func (forms *formState) submit(e js.Value) {
 
 func (forms *formState) click(e js.Value) {
 	anchor := closest(e.Get("target"), "a[href]")
-	if !anchor.Truthy() || e.Get("ctrlKey").Bool() || e.Get("metaKey").Bool() || e.Get("button").Int() > 0 || anchor.Call("hasAttribute", "download").Bool() {
+	if !anchor.Truthy() || attr(anchor, "target") == "_blank" || e.Get("ctrlKey").Bool() || e.Get("metaKey").Bool() || e.Get("button").Int() > 0 || anchor.Call("hasAttribute", "download").Bool() {
 		return
 	}
 	href := attr(anchor, "href")

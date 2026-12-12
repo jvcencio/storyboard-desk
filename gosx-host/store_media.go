@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/jvcencio/storyboard-desk/gosx-host/internal/mediafile"
 )
 
 const maxUpload int64 = 256 << 20
@@ -122,19 +124,7 @@ func safeProjectPath(dir *os.Root, rel string, createParents bool) error {
 	return nil
 }
 func assetExtension(kind, filename string) (string, error) {
-	ext := strings.ToLower(filepath.Ext(strings.ReplaceAll(filename, "\\", "/")))
-	allowed := []string{".png", ".jpg", ".jpeg", ".webp"}
-	if kind == "clip" {
-		allowed = []string{".mp4", ".mov", ".webm"}
-	} else if kind == "soundtrack" {
-		allowed = []string{".wav"}
-	} else if kind != "sketch" && kind != "keyframe" && kind != "reference" {
-		return "", fmt.Errorf("choose sketch, keyframe, clip or reference")
-	}
-	if !containsField(allowed, ext) {
-		return "", fmt.Errorf("unsupported media extension")
-	}
-	return ext, nil
+	return mediafile.Extension(kind, filename)
 }
 func mediaSignature(ext string, head []byte) bool {
 	s := string(head)

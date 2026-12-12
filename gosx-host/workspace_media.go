@@ -171,7 +171,16 @@ func (w workspacePage) uploadForm(kind string) gosx.Node {
 			action = "Make this WAV the current song"
 		}
 	}
-	children = append(children, el("label", txt("Choose a file · up to 256 MiB"), el("input", attrs("type", "file", "name", "file", "accept", accept, "required", "required"))), button(action))
+	children = append(children, el("label", txt("Choose a file · up to 256 MiB"), el("input", attrs("type", "file", "name", "file", "accept", accept, "required", "required"))))
+	if w.labMode() {
+		children = append(children, cls("div", "import-check", attrs("data-match-import", "", "hidden", ""),
+			cls("div", "import-warning", attrs("data-import-warning", "", "role", "alert", "hidden", ""),
+				el("strong"), cls("div", "move-confirm", el("button", attrs("type", "button", "class", "button secondary", "data-use-kind", "clip"), txt("Use as clip")), el("button", attrs("type", "button", "class", "button secondary", "data-use-kind", "keyframe"), txt("Use as keyframe")), el("button", attrs("type", "button", "class", "button secondary", "data-use-kind", "sketch"), txt("Use as sketch")))),
+			el("button", attrs("type", "button", "class", "button secondary", "data-check-file", ""), txt("Check for an existing copy")),
+			cls("p", "fine", txt("Checks this project using a fingerprint. The chosen file stays in your browser until you import it.")),
+			el("div", attrs("role", "status"))))
+	}
+	children = append(children, button(action))
 	return el("form", children...)
 }
 func (w workspacePage) assetPreview(a ProjectDocument) gosx.Node {

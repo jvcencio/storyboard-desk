@@ -38,6 +38,8 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    the warning on its shot. Download findings CSV saves the list.
    If you see open items, expand the list for requests and cut findings.
 2. In Media Library, try Whole project, Apply filters and Contact sheet.
+   After choosing a file, Check for an existing copy can find it by
+   contents even if it has a different name.
    Open a take, pin it and compare a second one. Two videos share playback.
    For two stills, try Split view and drag across the image.
    In References, choose Compare with a shot under Cool river light.

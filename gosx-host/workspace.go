@@ -300,6 +300,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "Invalid token", 403)
 		return
 	}
+	if r.URL.Path == "/match-import" {
+		h.checkImport(rw, r)
+		return
+	}
 	if r.URL.Path == "/keep-project" {
 		h.keepLabProject(rw, r)
 		return
