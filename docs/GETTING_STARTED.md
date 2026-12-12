@@ -27,7 +27,9 @@ For files up to 64 MiB the browser can add a SHA-256 fingerprint of the audio to
 
 ### Compare two versions of a song
 
-Give your takes matching cue names. Open **Compare cue timing across A and B**. Labels match once per take, ignoring letter case and extra spaces. Give repeated passages distinct labels, such as `Chorus 1` and `Chorus 2`. The table shows where each cue currently lands on the board and how much earlier or later B arrives.
+Open **Compare cue timing across A and B**. Unique labels match automatically, ignoring letter case and extra spaces. For repeated choruses or differently named sections, use **Pair unmatched cues**. Choose a time and label in each take, then **Pair cues**. A cue belongs to just one pair. The table shows where each cue currently lands on the board and how much earlier or later B arrives.
+
+Pairing leaves the cue lists and offsets alone. **Undo last pair** removes the latest manual match. **Undo alignment** reverses the last applied start separately. Editing either cue list or replacing a track clears manual pairs. Include the comparison CSV if you need a record of your choices.
 
 Choose **Chorus** and preview adjusting B. On the sample, all four pairs line up if picture starts 1.500 seconds into B. Check the other rows for timing differences that would remain. **Apply to B** changes its picture start and pauses on that cue. Listen with **Play A then B**. **Undo alignment** restores the previous start until you change the cues, recordings or start times.
 

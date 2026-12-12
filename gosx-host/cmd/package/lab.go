@@ -66,6 +66,8 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    With unadjusted tracks, open Compare cue timing across A and B,
    pick Chorus and preview a start for B. Check which other cues line
    up. Apply to B to try it, or use Undo alignment to go back.
+   Use Pair unmatched cues if both takes repeat a name or label
+   the same moment differently. Pick the exact time on each side.
    With measured footage, turn on Play selected clips. The song continues
    across gaps. Clips play muted within their trims.
    The lab synthesizes these examples locally. Clear both slots when done.

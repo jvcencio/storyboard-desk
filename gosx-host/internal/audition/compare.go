@@ -33,6 +33,59 @@ func MatchCues(a, b []Cue) []CuePair {
 	return out
 }
 
+type Comparison struct {
+	Pairs        []CuePair
+	FreeA, FreeB []Cue
+	Manual       map[CuePair]bool
+}
+
+// Match the unique labels first. A manual pair can use only two remaining
+// cues. Preserve picture order in A, even when B rearranges the song.
+func Compare(a, b []Cue, manual []CuePair) Comparison {
+	pairs := MatchCues(a, b)
+	if len(pairs) == len(a) && len(pairs) == len(b) {
+		return Comparison{Pairs: pairs}
+	}
+	var result Comparison
+	openB := make(map[Cue]bool, len(b))
+	for _, c := range b {
+		openB[c] = true
+	}
+	openA := make(map[Cue]bool, len(a))
+	for _, c := range a {
+		openA[c] = true
+	}
+	paired := make(map[Cue]Cue, len(pairs)+len(manual))
+	add := func(pair CuePair) {
+		delete(openA, pair.A)
+		delete(openB, pair.B)
+		paired[pair.A] = pair.B
+	}
+	for _, p := range pairs {
+		add(p)
+	}
+	result.Manual = make(map[CuePair]bool, len(manual))
+	for _, p := range manual {
+		if openA[p.A] && openB[p.B] {
+			add(p)
+			result.Manual[p] = true
+		}
+	}
+	for _, c := range a {
+		if partner, ok := paired[c]; ok {
+			result.Pairs = append(result.Pairs, CuePair{c, partner})
+		} else {
+			result.FreeA = append(result.FreeA, c)
+		}
+	}
+	for _, c := range b {
+		if openB[c] {
+			result.FreeB = append(result.FreeB, c)
+		}
+	}
+	return result
+}
+
 // Positive deltas mean B arrives later on the picture timeline.
 func (c CuePair) Delta(aStart, bStart int64) int64 {
 	return (c.B.At - bStart) - (c.A.At - aStart)

@@ -79,6 +79,54 @@ func TestWorkspaceGoClientCompareCueTiming(t *testing.T) {
 	}
 }
 
+func TestWorkspaceGoClientManualCuePairs(t *testing.T) {
+	s := testStore(t)
+	s.lab = true
+	p, e := seedLab(s, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	before := storeHashes(t, s.path)
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: s, csrf: "pairs"})
+	snap := labScreens(t, ctx, false)
+	run := func(actions ...chromedp.Action) {
+		t.Helper()
+		if e := chromedp.Run(ctx, actions...); e != nil {
+			var state string
+			_ = chromedp.Run(ctx, chromedp.Evaluate(`[q("[data-compare-help]").textContent,q("[data-pair-status]").textContent,q("[data-alignment-preview]").textContent,q("[data-offset]").value].join(" / ")`, &state))
+			t.Fatal(e, state)
+		}
+	}
+	click := func(sel string) chromedp.Action { return chromedp.Click(sel, chromedp.ByQuery) }
+	js := func(expr string) chromedp.Action { return chromedp.Evaluate(expr, nil) }
+	poll := func(expr string) chromedp.Action {
+		return chromedp.Poll(expr, nil, chromedp.WithPollingTimeout(4*time.Second))
+	}
+	top := js(`q("[data-compare-cues]").scrollIntoView()`)
+	run(chromedp.EmulateViewport(1410, 930), chromedp.Navigate(origin+pageURL(shotText(p, "id"), "audition", "", "")), browserReady(),
+		js(`window.q=s=>document.querySelector(s); window.write=raw=>{const el=q("[data-timings]");el.value=raw;el.dispatchEvent(new Event("input"))};window.choose=(a,b)=>{for(const [s,v] of [["[data-pair-a]",a],["[data-pair-b]",b]]){q(s).value=v;q(s).dispatchEvent(new Event("change"))}};window.links=()=>q("[data-anchor-cue]").options.length`),
+		click("[data-example-pair]"), poll(`!q("[data-hear-both]").disabled`),
+		js(`write("2 | Chorus\n6 | Chorus\n11 | Outro")`), click("[data-track=B] [data-listen]"),
+		js(`write("3.5 | Hook\n7.5 | Hook\n13 | End")`),
+		click("[data-compare-cues] summary"), poll(`links()===0 && q("[data-pair-a]").options.length===4 && q("[data-pair-add]").disabled`),
+		js(`choose("6000","7500")`), click("[data-pair-add]"), poll(`links()===1 && q("[data-alignment-preview]").textContent.includes("1.500 s in B") && q("[data-offset]").value==="0.000" && q("[data-pair-a]").options.length===3`),
+		js(`choose("2000","3500")`), click("[data-pair-add]"), poll(`links()===2 && q("[data-anchor-cue]").selectedIndex===0 && q("[data-pair-status]").textContent.includes("2.000 s")`), top)
+	snap("pair-choruses")
+	run(chromedp.EmulateViewport(390, 844), top)
+	snap("pair-choruses-mobile")
+	run(click("[data-align-takes]"), poll(`q("[data-offset]").value==="1.500" && links()===2 && !q("[data-undo-alignment]").hidden`),
+		click("[data-compare-cues] summary"), poll(`links()===0`), click("[data-compare-cues] summary"), poll(`links()===2`),
+		click("[data-pair-remove]"), poll(`links()===1 && q("[data-offset]").value==="1.500"`),
+		click("[data-pair-remove]"), poll(`links()===0 && q("[data-compare-result]").hidden && !q("[data-undo-alignment]").hidden && !q("[data-compare-download]").hasAttribute("href")`),
+		click("[data-undo-alignment]"), poll(`q("[data-offset]").value==="0.000" && q("[data-undo-alignment]").hidden`),
+		js(`choose("6000","7500")`), click("[data-pair-add]"), poll(`links()===1`),
+		js(`write("3.5 | Hook\n7.7 | Hook\n13 | End")`), poll(`links()===0 && q("[data-pair-remove]").hidden && q("[data-pair-b]").options[2].value==="7700"`),
+		click("[data-track=A] [data-clear-track]"), poll(`q("[data-manual-pairs]").hidden && !q("[data-pair-b]").options.length`))
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("pairing edited the board")
+	}
+}
+
 func TestWorkspaceGoClientLongCueComparison(t *testing.T) {
 	s := testStore(t)
 	s.lab = true

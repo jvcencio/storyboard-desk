@@ -34,6 +34,11 @@ func (d *songDesk) bindComparison() {
 	report, rows := query(root, "[data-alignment-preview]"), query(root, "[data-align-rows]")
 	apply, undo := query(root, "[data-align-takes]"), query(root, "[data-undo-alignment]")
 	download := query(root, "[data-compare-download]")
+	editor := query(root, "[data-manual-pairs]")
+	pickers := query(editor, "[data-pair-selectors]")
+	pickA, pickB := query(editor, "[data-pair-a]"), query(editor, "[data-pair-b]")
+	pairButton, removePair := query(editor, "[data-pair-add]"), query(editor, "[data-pair-remove]")
+	pairStatus := query(editor, "[data-pair-status]")
 	type snapshot struct {
 		source, raw     string
 		start, duration int64
@@ -48,10 +53,13 @@ func (d *songDesk) bindComparison() {
 	}
 	var prior *change
 	var pairs []audition.CuePair
+	var manual []audition.CuePair
+	var matching audition.Comparison
+	var rebuild bool
 	var target *songTake
 	var start, position int64
 	var prepared [2]snapshot
-	var previous string
+	var previous audition.CuePair
 	type deltaRow struct {
 		active  bool
 		columns [4][2]string
@@ -78,7 +86,7 @@ func (d *songDesk) bindComparison() {
 			return
 		}
 		pair := pairs[i]
-		previous = pair.A.Label
+		previous = pair
 		moveB := which.Get("value").String() == "B"
 		nextA, nextB := pair.Align(a.offset, b.offset, moveB)
 		target, start = a, nextA
@@ -123,7 +131,11 @@ func (d *songDesk) bindComparison() {
 					later = "After · " + cueDifference(delta)
 				}
 			}
-			add(i == j, [4][2]string{{p.A.Label}, {"A · " + audition.Seconds(p.A.At) + " s", positionText(p.A.At - a.offset)}, {"B · " + audition.Seconds(p.B.At) + " s", positionText(p.B.At - b.offset)}, {cueDifference(p.Delta(a.offset, b.offset)), later}})
+			name := [2]string{p.A.Label}
+			if matching.Manual[p] {
+				name = [2]string{"A · " + p.A.Label, "B · " + p.B.Label + " · manual"}
+			}
+			add(i == j, [4][2]string{name, {"A · " + audition.Seconds(p.A.At) + " s", positionText(p.A.At - a.offset)}, {"B · " + audition.Seconds(p.B.At) + " s", positionText(p.B.At - b.offset)}, {cueDifference(p.Delta(a.offset, b.offset)), later}})
 		}
 		updateCueRows(rows, &shown, lines, render)
 		if active := query(rows, "[data-anchor]"); active.Truthy() {
@@ -152,31 +164,88 @@ func (d *songDesk) bindComparison() {
 		setText(anchor, "")
 		pairs, labels, shown = nil, nil, nil
 	}
+	refreshPicks := func(js.Value) {
+		pairButton.Set("disabled", pickA.Get("selectedIndex").Int() < 1 || pickB.Get("selectedIndex").Int() < 1)
+	}
+	var optionsA, optionsB []audition.Cue
+	choices := func(input js.Value, prior *[]audition.Cue, cues []audition.Cue) {
+		choices := append([]audition.Cue{{At: -1}}, cues...)
+		updateCueRows(input, prior, choices, func(i int, c audition.Cue) js.Value {
+			opt := doc.Call("createElement", "option")
+			if i == 0 {
+				setText(opt, "Choose a cue")
+			} else {
+				setText(opt, audition.Seconds(c.At)+" s · "+c.Label)
+			}
+			opt.Set("value", strconv.FormatInt(c.At, 10))
+			return opt
+		})
+		input.Set("selectedIndex", 0)
+	}
+	showPairs := func() {
+		available := len(matching.FreeA) > 0 && len(matching.FreeB) > 0
+		editor.Set("hidden", !available && len(manual) == 0)
+		pickers.Set("hidden", !available)
+		removePair.Set("hidden", len(manual) == 0)
+		if available {
+			choices(pickA, &optionsA, matching.FreeA)
+			choices(pickB, &optionsB, matching.FreeB)
+			refreshPicks(js.Undefined())
+		} else if len(optionsA) > 0 {
+			setText(pickA, "")
+			setText(pickB, "")
+			optionsA, optionsB = nil, nil
+		}
+		note := ""
+		if n := len(manual); n > 0 {
+			last := manual[n-1]
+			note = fmt.Sprintf("Paired by hand · %d. Last pair · A %s s and B %s s.", n, audition.Seconds(last.A.At), audition.Seconds(last.B.At))
+		}
+		setText(pairStatus, note)
+	}
 	d.refreshComparison = func() {
+		now := state()
+		if len(manual) > 0 {
+			for i, track := range now {
+				if prepared[i].source != track.source || prepared[i].raw != track.raw {
+					manual = nil
+					break
+				}
+			}
+		}
 		if prior != nil && prior.after != state() {
 			prior = nil
 		}
 		undo.Set("hidden", prior == nil)
 		if !root.Get("open").Bool() {
+			matching = audition.Comparison{}
+			showPairs()
+			rebuild = true
 			if pairs != nil {
 				clearRows()
 			}
 			return
 		}
-		if !result.Get("hidden").Bool() && prepared == state() {
+		if !rebuild && !result.Get("hidden").Bool() && prepared == now {
 			return
 		}
-		prepared = state()
+		prepared = now
+		rebuild = false
 		left, e := audition.Parse(a.raw, a.duration)
 		right, f := audition.Parse(b.raw, b.duration)
 		if e != nil || f != nil || len(left) == 0 || len(right) == 0 {
+			matching = audition.Comparison{}
+			manual = nil
+			showPairs()
 			clearRows()
-			setText(help, "Choose two recordings with valid cues. Use the same label in each take for the moments you want to compare.")
+			setText(help, "Choose two recordings and add cues on each side. Match unique names automatically or choose two moments by hand.")
 			return
 		}
-		pairs = audition.MatchCues(left, right)
+		matching = audition.Compare(left, right, manual)
+		pairs = matching.Pairs
+		showPairs()
 		n := len(pairs)
-		setText(help, fmt.Sprintf("%d matched · %d unpaired in A · %d unpaired in B. Each label must appear once per take. Number repeated sections, such as Chorus 1 and Chorus 2.", n, len(left)-n, len(right)-n))
+		setText(help, fmt.Sprintf("%d matched · %d unpaired in A · %d unpaired in B. Automatic matches use labels that appear once in each take.", n, len(left)-n, len(right)-n))
 		if n == 0 {
 			clearRows()
 			return
@@ -184,8 +253,12 @@ func (d *songDesk) bindComparison() {
 		nextLabels := make([]labelRow, n)
 		selected := 0
 		for i, p := range pairs {
-			nextLabels[i] = labelRow{i, p.A.Label}
-			if previous == p.A.Label {
+			name := p.A.Label
+			if matching.Manual[p] {
+				name = fmt.Sprintf("A %s s · %s ↔ B %s s · %s", audition.Seconds(p.A.At), p.A.Label, audition.Seconds(p.B.At), p.B.Label)
+			}
+			nextLabels[i] = labelRow{i, name}
+			if previous == p || (!matching.Manual[p] && previous.A.Label == p.A.Label) {
 				selected = i
 			}
 		}
@@ -203,6 +276,27 @@ func (d *songDesk) bindComparison() {
 		preview()
 	}
 	d.on(root, "toggle", func(js.Value) { d.refreshComparison() })
+	for _, picker := range []js.Value{pickA, pickB} {
+		d.on(picker, "change", refreshPicks)
+	}
+	d.on(pairButton, "click", func(js.Value) {
+		i, j := pickA.Get("selectedIndex").Int()-1, pickB.Get("selectedIndex").Int()-1
+		if !root.Get("open").Bool() || state() != prepared || i < 0 || i >= len(matching.FreeA) || j < 0 || j >= len(matching.FreeB) {
+			return
+		}
+		previous = audition.CuePair{A: matching.FreeA[i], B: matching.FreeB[j]}
+		manual = append(manual, previous)
+		rebuild = true
+		d.refreshComparison()
+	})
+	d.on(removePair, "click", func(js.Value) {
+		if !root.Get("open").Bool() || state() != prepared || len(manual) == 0 {
+			return
+		}
+		manual = manual[:len(manual)-1]
+		rebuild = true
+		d.refreshComparison()
+	})
 	for _, sel := range []js.Value{which, anchor} {
 		d.on(sel, "change", func(js.Value) { preview() })
 	}
