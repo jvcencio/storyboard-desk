@@ -24,6 +24,8 @@ Storyboard and Contact sheet can resize large stills in memory for browsing. The
 
 Expand **Where this take is used** to follow saved links to other shots, clips that list a starter, or song section ranges. On placed clips, **Open original clip** returns to the source. Review any warnings in **Take bin** before binning a selected or referenced take.
 
+For a clip, pause or scrub the source video, then choose **Set in** or **Set out**. You can also type exact seconds. **Play range** previews the result. **Full clip** resets both draft points. The duration check shows the target and any shortage before you save. **Use this source elsewhere** has its own range and destination. Placing footage selects it in that shot, so check the replacement warning first.
+
 Use **Preview impact** before a broad change. Review the affected shots and scenes, then return to the draft and save if you want those changes. Changes to sequence timing, actions, continuity or transitions can invalidate direction reviews in other shots. Readiness links to those outdated reviews. Saving checks the submitted revision again. If you edit after previewing, preview again to refresh the result.
 
 ### Read-only inspection

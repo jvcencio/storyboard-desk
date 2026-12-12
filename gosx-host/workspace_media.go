@@ -250,18 +250,44 @@ func (w workspacePage) cardArt(s ProjectDocument, projectID, href, title string)
 func (w workspacePage) shotSelector(name, selected string) gosx.Node {
 	options := []any{attrs("name", name)}
 	found := false
-	for _, s := range w.shots {
+	for i, s := range w.shots {
 		a := []any{attrs("value", shotText(s, "id"))}
+		if name == "shot" && w.view == "library" {
+			// Supply timing once per page, even with twelve placement forms.
+			a = append(a, attrs("data-target-seconds", fmt.Sprint(number(s, "duration")), "data-selected-clip", shotText(s, "selected_clip")))
+		}
 		if shotText(s, "id") == selected {
 			a = append(a, attrs("selected", "selected"))
 			found = true
 		}
-		options = append(options, el("option", append(a, txt(shotText(s, "title")))...))
+		title := shotText(s, "title")
+		if w.view == "library" {
+			title = fmt.Sprintf("%03d · %s", (i+1)*10, title)
+		}
+		options = append(options, el("option", append(a, txt(title))...))
 	}
 	if !found && selected != "" {
 		options = append(options, el("option", attrs("value", selected, "selected", "selected"), txt("Unavailable shot")))
 	}
-	return el("label", txt("Shot"), el("select", options...))
+	label := "Shot"
+	if name == "target" {
+		label = "Destination shot"
+	}
+	return el("label", txt(label), el("select", options...))
+}
+
+func (w workspacePage) rangeTools(endpoint, start, end string) gosx.Node {
+	mark := func(action, label, title string) gosx.Node {
+		return el("button", attrs("type", "button", "data-range-action", action, "title", title, "disabled", "disabled"), txt(label))
+	}
+	return cls("div", "clip-tools",
+		cls("div", "trim-values", w.field(endpoint, "Source in (s)", "start", start, "number"), w.field(endpoint, "Source out (s)", "end", end, "number")),
+		cls("div", "trim-actions",
+			mark("in", "Set in", "Use the current video position as the start"),
+			mark("out", "Set out", "Use the current video position as the end"),
+			mark("full", "Full clip", "Use the entire video"),
+			mark("play", "Play range", "Play the chosen range without saving")),
+		el("p", attrs("data-range-impact", "true", "role", "status", "class", "range-impact"), txt("Check the in and out points before saving.")))
 }
 func (w workspacePage) takeCard(a ProjectDocument, uses []takeUse) gosx.Node {
 	w = w.scoped("asset", shotText(a, "id")).scoped("shot", shotText(w.shot, "id"))
@@ -316,10 +342,10 @@ func (w workspacePage) takeCard(a ProjectDocument, uses []takeUse) gosx.Node {
 			end = fmt.Sprint(rangeEnd(a))
 		}
 		trim := w.controls("/clip-range")
-		trim = append(trim, hidden("asset", aid), hidden("measured", fmt.Sprint(number(a, "duration_seconds"))), w.field("/clip-range", "Source in (seconds)", "start", fmt.Sprint(number(a, "in_seconds")), "number"), w.field("/clip-range", "Source out (seconds)", "end", end, "number"), button("Save source range"))
+		trim = append(trim, hidden("asset", aid), hidden("measured", fmt.Sprint(number(a, "duration_seconds"))), w.rangeTools("/clip-range", fmt.Sprint(number(a, "in_seconds")), end), button("Save source range"))
 		children = append(children, el("form", trim...))
 		place := w.controls("/place")
-		place = append(place, hidden("asset", aid), hidden("measured", fmt.Sprint(number(a, "duration_seconds"))), w.shotSelector("target", w.form("/place").value("target", shotText(w.shot, "id"))), w.field("/place", "Source in", "start", fmt.Sprint(number(a, "in_seconds")), "number"), w.field("/place", "Source out", "end", end, "number"), button("Place footage in shot"))
+		place = append(place, hidden("asset", aid), hidden("measured", fmt.Sprint(number(a, "duration_seconds"))), w.shotSelector("target", w.form("/place").value("target", shotText(w.shot, "id"))), w.rangeTools("/place", fmt.Sprint(number(a, "in_seconds")), end), button("Place footage in shot"))
 		children = append(children, w.takeDetails("/place", "Use this source elsewhere", el("form", place...)))
 		if object(a, "source_ref") == nil {
 			review := object(a, "editorial_review")

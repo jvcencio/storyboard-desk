@@ -461,7 +461,7 @@ func (s *ProjectStore) TrimClip(id, sid, aid string, rev int, start, end, measur
 			if duration <= 0 {
 				duration = measured
 			}
-			if duration <= 0 || end > duration+.05 {
+			if duration <= 0 || start >= duration || end > duration+.05 {
 				return fmt.Errorf("range must fit within the source duration")
 			}
 			if number(a, "duration_seconds") == 0 {

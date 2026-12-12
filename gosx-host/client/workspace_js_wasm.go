@@ -21,6 +21,9 @@ func (ui *workspaceClient) mount() {
 	ui.cancel = cancel
 	forms := mountFormState(ctx, ui.doc)
 	ui.disposers = append(ui.disposers, forms.Dispose, mountCapabilities(ctx, ui.doc).Dispose)
+	if query(ui.doc, ".clip-tools").Truthy() {
+		ui.disposers = append(ui.disposers, mountRangeTools(ctx, ui.doc))
+	}
 	if pending := query(ui.doc, "[data-planning-events]"); pending.Truthy() && js.Global().Get("EventSource").Type() == js.TypeFunction {
 		scope := newEventScope(ctx)
 		stream := js.Global().Get("EventSource").New(attr(pending, "data-planning-events"))

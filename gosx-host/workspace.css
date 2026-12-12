@@ -90,6 +90,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .library-count {display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:16px 0;font-variant-numeric:tabular-nums}
 .library-count strong,.library-count h2 {margin:0 auto 0 0}
 .take-card .take-usage {background:#edf0e3;padding:10px 12px;border-radius:5px;font-size:14px}
+.trim-values {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.trim-actions {display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.trim-actions button {flex:1 0 auto;font-size:12px;padding:8px 10px}
+.trim-actions button[aria-pressed=true] {background:var(--ink);color:white}
+.range-impact {font-size:13px;line-height:1.5;padding:10px;background:#edf0e3;border-radius:5px;margin:12px 0 7px;font-variant-numeric:tabular-nums}
+.range-impact.needs-work {background:#fae9df}
 .take-usage p {margin:8px 0}
 #takes .take-card,.library-import,.library-count {overflow-wrap:anywhere}
 #takes .media-grid {margin-bottom:20px}

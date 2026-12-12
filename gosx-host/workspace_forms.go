@@ -144,7 +144,12 @@ func (f FormView) field(label, name, value, kind string) gosx.Node {
 	default:
 		a := []string{"type", kind, "name", name, "value", value}
 		if kind == "number" {
-			a = append(a, "step", "0.01", "min", "0")
+			step := "0.01"
+			// Measured media and saved cuts routinely fall between hundredths.
+			if f.Action == "/clip-range" || f.Action == "/place" || name == "in_seconds" || name == "out_seconds" {
+				step = "any"
+			}
+			a = append(a, "step", step, "min", "0")
 		}
 		input = el("input", attrs(a...), f.validationAttrs(name))
 	}

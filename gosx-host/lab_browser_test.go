@@ -377,3 +377,57 @@ func TestWorkspaceGoClientGridPreview(t *testing.T) {
 		t.Fatal("browsing left grid files on disk")
 	}
 }
+
+func TestWorkspaceGoClientRangeTools(t *testing.T) {
+	s := testStore(t)
+	s.lab = true
+	s.settings = &AppSettings{DataDir: s.path}
+	p, e := seedLab(s, true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	shots := list(p, "shots")
+	if selectedAsset(shots[1], "clip") == nil {
+		if os.Getenv("STORYBOARD_REQUIRE_FFMPEG") == "1" {
+			t.Fatal("missing fixture")
+		}
+		t.Skip("needs clip fixture")
+	}
+	before := storeHashes(t, s.path)
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: s, csrf: "lab"})
+	run := func(actions ...chromedp.Action) {
+		t.Helper()
+		if err := chromedp.Run(ctx, actions...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap := labScreens(t, ctx, false)
+	const trim = "form[action='/clip-range'] "
+	run(chromedp.EmulateViewport(1400, 960), chromedp.Navigate(origin+pageURL(shotText(p, "id"), "library", shotText(shots[1], "id"), "")+"#takes"), browserReady(),
+		chromedp.WaitVisible(trim+"[data-range-action=play]:enabled", chromedp.ByQuery),
+		chromedp.Evaluate("(()=>{let v=document.querySelector('[data-asset] video');v.preload='auto';v.load()})()", nil),
+		chromedp.WaitVisible(trim+"[data-range-action=in]:enabled", chromedp.ByQuery))
+	mark := func(value, button string) {
+		t.Helper()
+		run(chromedp.Evaluate("document.querySelector('[data-asset] video').currentTime="+value, nil),
+			chromedp.Poll("!document.querySelector('[data-asset] video').seeking", nil),
+			chromedp.Click(trim+"[data-range-action="+button+"]", chromedp.ByQuery))
+	}
+	mark(".375", "in")
+	mark("1.125", "out")
+	run(browserText("#save-status", "Unsaved changes"),
+		chromedp.Poll("document.querySelector('[data-range-impact]').textContent.includes('2.250 s short') && document.querySelector('[name=start]').form.checkValidity()", nil),
+		chromedp.Click(trim+"[data-range-action=play]", chromedp.ByQuery),
+		chromedp.Poll("!document.querySelector('video').paused && document.querySelector('video').currentTime>.4", nil),
+		chromedp.Poll("document.querySelector('video').paused && Math.abs(document.querySelector('video').currentTime-1.125)<.04", nil),
+		chromedp.Evaluate("document.querySelector('.clip-tools').closest('article').scrollIntoView()", nil))
+	snap("range-tools")
+	run(chromedp.Click(trim+"[data-range-action=full]", chromedp.ByQuery),
+		chromedp.Poll("document.querySelector('[data-range-impact]').textContent.includes('1.000 s extra')", nil),
+		chromedp.Click("details:has(form[action='/place'])>summary", chromedp.ByQuery),
+		chromedp.Evaluate("(()=>{let d=document.querySelector('select[name=target]');d.selectedIndex=0;d.dispatchEvent(new Event('change',{bubbles:true}))})()", nil),
+		chromedp.Poll("document.querySelector('form[action=\\\"/place\\\"] [data-range-impact]').textContent.includes('replaces')", nil))
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("preview changed a take")
+	}
+}

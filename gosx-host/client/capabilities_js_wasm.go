@@ -34,15 +34,19 @@ func mountCapabilities(parent context.Context, doc js.Value) *capabilities {
 	ui.on(doc, "click", ui.click)
 	each(doc, "[data-json-file]", func(input js.Value) { ui.on(input, "change", func(js.Value) { ui.loadJSON(input) }) })
 	each(doc, "[data-asset] video", func(video js.Value) {
+		card := closest(video, "[data-asset]")
+		ui.on(card, "input", func(e js.Value) { e.Get("target").Call("setAttribute", "data-user-edit", "true") })
 		metadata := func(js.Value) {
 			duration := video.Get("duration").Float()
 			if !finite(duration) || duration <= 0 {
 				return
 			}
-			card := closest(video, "[data-asset]")
-			each(card, `input[name="measured"]`, func(input js.Value) { input.Set("value", fmt.Sprint(duration)) })
-			each(card, `input[name="end"]`, func(input js.Value) {
-				if input.Get("value").String() == "" {
+			each(card, `input[name="measured"],input[name="duration_seconds"]`, func(input js.Value) { input.Set("value", fmt.Sprint(duration)) })
+			each(card, `input[name="end"],input[name="out_seconds"]`, func(input js.Value) {
+				if attr(input, "data-user-edit") != "" || closest(input, "form[data-rejected-draft]").Truthy() {
+					return
+				}
+				if input.Get("value").String() == "" || input.Get("value").String() == "0" && attr(input, "name") == "out_seconds" {
 					input.Set("value", fmt.Sprint(duration))
 				}
 			})
