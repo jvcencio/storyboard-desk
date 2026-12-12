@@ -94,6 +94,7 @@ type songDesk struct {
 	picture                                      int64
 	csvURL                                       string
 	resetImport                                  func()
+	resetCaptions                                func()
 	clearDraft                                   func()
 	refreshComparison                            func()
 	cueRows                                      []cueRow
@@ -113,6 +114,7 @@ func mountAudition(parent context.Context, root js.Value) func() {
 	}
 	d.bindMarkers()
 	d.bindCueFile()
+	d.bindCaptionDraft()
 	d.bindMotion()
 	d.bindDraft()
 	d.bindWorkingAudio()
@@ -206,6 +208,7 @@ func mountAudition(parent context.Context, root js.Value) func() {
 		d.Dispose()
 		d.working.clear()
 		d.clearDraft()
+		d.resetCaptions()
 		hideDownload(query(root, "[data-compare-download]"))
 		if d.motion != nil {
 			d.motion.clear()
@@ -550,6 +553,7 @@ func (d *songDesk) caption() {
 }
 
 func (d *songDesk) renderCues() {
+	defer d.resetCaptions()
 	defer d.refreshComparison()
 	defer d.updateWorkingSheet()
 	d.pickWaveCue(-1)

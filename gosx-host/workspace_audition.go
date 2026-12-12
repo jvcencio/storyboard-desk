@@ -98,7 +98,7 @@ func (w workspacePage) auditionView() gosx.Node {
 					el("button", attrs("type", "button", "data-apply-cues", "", "hidden", ""), txt("Use these timings")),
 					el("button", attrs("type", "button", "data-undo-import", "", "hidden", ""), txt("Undo timing import"))),
 				el("details", el("summary", txt("Get timings from Suno")), el("p", txt("In a separate chat with the official Suno connector, identify the exact recording and ask for available timings. Check them by ear before using them. You can also type your own markers.")),
-					copyArea("suno-timing-request", "View and copy timing request", sunoTimingRequest))),
+					copyArea("suno-timing-request", "View and copy timing request", sunoTimingRequest)), captionDraftPanel()),
 			cls("div", "audition-results", cls("div", "audition-actions", el("h3", txt("Cue to shot")), el("a", attrs("class", "button", "data-cue-sheet", "", "download", "cue-sheet.csv", "hidden", ""), txt("Download CSV ↓"))),
 				el("div", attrs("data-cue-list", "", "aria-label", "Jump to cue"), txt("Enter cue times to see where they land.")), el("span", attrs("data-audio-match", "", "class", "fine", "role", "status")), w.reviewCueButton())),
 		cls("details", "song-wave", attrs("data-working-audio", "", "hidden", ""),
@@ -111,6 +111,19 @@ func (w workspacePage) auditionView() gosx.Node {
 			el("p", attrs("class", "fine", "role", "status", "data-working-status", "")),
 			el("p", attrs("class", "fine", "data-working-cues", ""))),
 		cueComparison(), w.auditionDraft())
+}
+
+func captionDraftPanel() gosx.Node {
+	return cls("details", "cue-import caption-draft", attrs("data-caption-draft", ""),
+		el("summary", txt("Draft captions from these cues")),
+		cls("p", "fine", txt("Every included cue label becomes a caption. Ends are estimated from the next cue, the time limit and the end of the track or picture. Check the words and timing before sharing.")),
+		cls("div", "caption-options",
+			el("label", txt("Start at"), el("select", attrs("data-caption-source", ""), el("option", attrs("value", "picture"), txt("Picture start")), el("option", attrs("value", "song"), txt("Song start")))),
+			el("label", txt("Maximum hold"), el("select", attrs("data-caption-hold", ""), el("option", attrs("value", "2000"), txt("2 seconds")), el("option", attrs("value", "4000", "selected", ""), txt("4 seconds")), el("option", attrs("value", "6000"), txt("6 seconds")), el("option", attrs("value", "8000"), txt("8 seconds"))))),
+		el("button", attrs("type", "button", "data-caption-preview", "", "disabled", ""), txt("Preview captions")),
+		el("p", attrs("data-caption-status", "", "role", "status")),
+		el("pre", attrs("data-caption-lines", "", "aria-label", "Draft SRT captions", "tabindex", "0", "hidden", "")),
+		cls("div", "audition-actions", el("a", attrs("data-caption-srt", "", "class", "button", "hidden", ""), txt("Download SRT ↓")), el("a", attrs("data-caption-vtt", "", "class", "button", "hidden", ""), txt("Download WebVTT ↓"))))
 }
 
 func cueComparison() gosx.Node {

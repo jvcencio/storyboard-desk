@@ -32,9 +32,10 @@ func readLRC(raw string) (string, string, error) {
 			}
 			time, timed := clock(tag)
 			if !timed {
+				// Preserve bracketed labels such as [Chorus].
 				if len(times) > 0 {
 					break
-				} // Bracketed labels such as [Chorus].
+				}
 				key, value, has := strings.Cut(tag, ":")
 				known := false
 				switch strings.ToLower(strings.TrimSpace(key)) {
@@ -164,6 +165,9 @@ func readSubtitles(raw string, vtt bool, duration int64) (string, error) {
 			row := strings.TrimSpace(lines[i])
 			if strings.Contains(row, "-->") || strings.ContainsAny(row, "<>") {
 				return "", fmt.Errorf("Use plain subtitle text and blank lines between cues. Check line %d.", i+1)
+			}
+			if vtt {
+				row = strings.ReplaceAll(row, "&amp;", "&")
 			}
 			rows = append(rows, row)
 			i++

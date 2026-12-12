@@ -80,6 +80,9 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    from the start of the recording. Review proposed cues and shot
    positions. Only caption starts and text carry over. Undo timing
    import is available before the next file, edit or take change.
+   Draft captions from these cues can make an SRT or WebVTT file
+   starting at the picture or song. Review estimated end times and
+   remove any labels that are not intended for viewers.
    Files up to 64 MiB can include an audio fingerprint in the CSV.
    Audio matches means the recording has the same bytes. For older
    sheets and downloads without a fingerprint, check by ear.
