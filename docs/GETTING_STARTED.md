@@ -13,6 +13,10 @@
 
 ## Readiness and takes
 
+On **Storyboard**, choose a scene or the whole episode and click **Filter**. **Find a shot** narrows the visible cards by title, scene or purpose. Enter `#030` for an exact shot number. Press Enter to focus the first matching brief link, then Enter to open it. Escape clears the search. Try **Compact list** on a long board. Clear the search before reordering. Searching leaves any draft in the editor.
+
+Use **Previous** and **Next** in the brief to step through the chosen scene. Times and shot numbers follow the whole episode. **Show card** returns to the selected card, clearing a search if necessary. **Takes** and **Review from here** open that shot directly.
+
 **Review from here** starts at the chosen shot in the full sequence. Use **Jump to shot** or **Jump to range** to move to a different cut. The time beside each title is its start in the sequence or song. The slider pauses playback and moves within the playable part of that shot or range. It leaves saved trims alone. Preview stops at gaps. Closing a song preview pauses both picture and audio.
 
 Choose a scene and **Filter**, then select a count such as **Short clips**. **Download … CSV** saves this shot list with original shot numbers, full-sequence start times, targets, selected filenames, source ranges, direction status and scene audio locks. The sheet uses the revision shown on screen. Refresh first if someone else saved a change. Generation and planning activity, song coverage, audio locks and source file checks cover the whole project.

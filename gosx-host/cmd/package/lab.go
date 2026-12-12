@@ -23,6 +23,9 @@ folder. The lab never uses your default project directory. Provider calls
 and local image generation are disabled. If FFmpeg with libx264 is on your
 PATH, the example includes two short clips. You can also import your own.
 
+Try Compact list on the board. Search for #030 or a word in a shot.
+Select Edit shot, then use Previous, Next or Show card in the shot brief.
+
 1. Open Readiness. Click a shot count to filter, a title to open a brief,
    or a status to inspect a take. Check source files is optional.
 2. In Media Library, try Whole project, Apply filters and Contact sheet.

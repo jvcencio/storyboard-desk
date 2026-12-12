@@ -294,6 +294,44 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .audition-slot .saved-file strong {display:block;color:var(--ink)}
 .recording-history details {padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .recording-history audio {width:min(100%,600px);margin-top:12px}
+.board-tools,.board-find {display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;min-width:0}
+.board-tools {margin-bottom:18px;gap:18px}
+.board-tools .scene-filter {margin:0;max-width:100%;min-width:0}
+.board-tools .scene-filter label {min-width:0}
+.board-tools .scene-filter select {max-width:310px;min-width:min(180px,100%)}
+.board-find {flex:1 1 405px}
+.board-find[hidden],.shot-card[hidden] {display:none!important}
+.board-find label {flex:1 1 176px;min-width:0}
+.board-find [role=status] {color:var(--muted);font-size:12px;align-self:center;margin-top:21px}
+.board-find button[aria-pressed=true] {background:var(--sidebar);color:white}
+.shot-grid.searching .card-footer button {display:none}
+.brief-nav {display:flex;align-items:center;flex-wrap:wrap;gap:7px 15px;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:14px;font-size:12px}
+.brief-nav strong {flex:1 1 100%}
+.brief-nav [data-outside-search] {background:#f7eddc;color:#704c23;padding:6px 9px;border-radius:4px}
+.brief-nav .ready-link {font-size:12px}
+#shot-editor,#active-shot,#storyboard {scroll-margin-top:16px}
+.shot-grid.compact {grid-template-columns:minmax(0,1fr);gap:7px}
+.compact .shot-card {display:grid;grid-template-columns:80px minmax(0,1fr) auto;align-items:center;column-gap:14px;padding:11px}
+.compact .card-art {grid-column:1;grid-row:1 / 3;aspect-ratio:4/3;border-radius:4px;overflow:hidden;font-size:18px}
+.compact .card-top {padding:0;grid-column:2;justify-content:start;flex-wrap:wrap;font-size:11px;gap:4px 15px}
+.compact .card-body {grid-column:2;padding:0;min-width:0}
+.compact .card-body h2 {font:600 15px/1.3 system-ui;margin:4px 0;overflow-wrap:anywhere}
+.compact .card-body p {margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.compact .card-footer {grid-column:3;grid-row:1/3;flex-wrap:wrap;justify-content:center;padding:0;border:0;max-width:94px}
+.compact .card-footer button {padding:1px 9px}
+@media(max-width:1100px){
+ .compact .shot-card {grid-template-columns:65px minmax(0,1fr);column-gap:10px}
+ .compact .card-footer {grid-column:1/3;grid-row:3;justify-content:flex-end;max-width:none;padding-top:8px}
+}
+@media(max-width:760px){
+ .board-tools {gap:8px}
+ .board-tools .scene-filter {width:100%}
+ .board-tools .scene-filter label {flex:1}
+ .board-tools .scene-filter select {max-width:100%}
+ .board-find {gap:6px}
+ .board-find button {font-size:12px;padding:10px}
+ .board-find [role=status] {flex:1 1 100%;margin-top:0}
+}
 .recording-history p {font-size:13px;margin:5px 0}
 .recording-history h3 {margin:20px 0 6px}
 .recording-impact {background:#f1f4e9;border-left:3px solid var(--accent);margin:12px 0 18px;padding:14px;font-size:13px;overflow-wrap:anywhere}

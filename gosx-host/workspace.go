@@ -848,7 +848,7 @@ func (w workspacePage) board() gosx.Node {
 		el("button", attrs("name", "delta", "value", "-1", "title", "Move earlier"), txt("←")),
 		el("button", attrs("name", "delta", "value", "1", "title", "Move later"), txt("→")),
 	}
-	cardClass, selectedClass := attrs("class", "shot-card"), attrs("class", "shot-card selected")
+	cardClass, selectedClass := attrs("class", "shot-card"), attrs("class", "shot-card selected", "id", "active-shot")
 	cardTop, cardBody, cardFooter := attrs("class", "card-top"), attrs("class", "card-body"), attrs("class", "card-footer")
 	eyebrow := attrs("class", "eyebrow")
 	const moveFormID = "board-move"
@@ -872,10 +872,13 @@ func (w workspacePage) board() gosx.Node {
 			artHref = pageURL(scope.ProjectID, "library", shotID, w.scene)
 		}
 		title := shotText(s, "title")
+		if !w.shared {
+			editHref += "#shot-editor"
+		}
 		edit := link("Edit shot ↗", editHref, "button secondary")
 		var footer gosx.Node
 		if w.inspection() {
-			footer = el("div", cardFooter, link("View shot", editHref+"#shot-editor", "button secondary"))
+			footer = el("div", cardFooter, link("View shot", editHref, "button secondary"))
 		} else if rejectedMove {
 			// Only the rejected shot's controls carry its submitted revision.
 			controls := moveControls
@@ -891,7 +894,7 @@ func (w workspacePage) board() gosx.Node {
 				el("button", attrs("form", moveFormID, "name", "move", "value", "1:"+shotID, "title", "Move later"), txt("→")), edit)
 		}
 		cards = append(cards, el("article", class,
-			el("div", cardTop, txt(fmt.Sprintf("SHOT %03d", (i+1)*10)), el("span", txt(fmt.Sprintf("%.1fs", number(s, "duration"))))),
+			el("div", cardTop, el("span", txt(fmt.Sprintf("SHOT %03d", (i+1)*10))), el("span", txt(sectionSeconds(number(s, "duration"))))),
 			w.cardArt(s, scope.ProjectID, artHref, title),
 			el("div", cardBody, el("p", eyebrow, txt(scene)), el("h2", txt(title)), el("p", txt(shotText(s, "purpose")))),
 			footer))
@@ -904,5 +907,5 @@ func (w workspacePage) board() gosx.Node {
 		fields = append(fields, moveControls.afterShot[:]...)
 		moveForm = el("form", fields...)
 	}
-	return el("section", el("form", filters...), moveForm, cls("div", "board-layout", cls("div", "shot-grid", gosx.Fragment(cards...)), w.shotForm()))
+	return el("section", attrs("id", "storyboard"), w.boardTools(el("form", filters...), len(cards)), moveForm, cls("div", "board-layout", cls("div", "shot-grid", gosx.Fragment(cards...)), w.shotForm()))
 }

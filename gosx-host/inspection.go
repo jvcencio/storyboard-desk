@@ -76,7 +76,7 @@ func (w *workspacePage) loadInspection() {
 }
 
 func (w workspacePage) inspectShot() gosx.Node {
-	parts := []any{attrs("id", "shot-editor"), cls("p", "eyebrow", txt("Saved shot brief")), el("h2", txt(shotText(w.shot, "title")))}
+	parts := []any{attrs("id", "shot-editor"), w.briefNavigation(), cls("p", "eyebrow", txt("Saved shot brief")), el("h2", txt(shotText(w.shot, "title")))}
 	for _, k := range shotFields {
 		if v := shotText(w.shot, k); k != "title" && v != "" {
 			parts = append(parts, el("h3", txt(fieldLabels[k])), cls("p", "plan-text", txt(v)))
