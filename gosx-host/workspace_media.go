@@ -303,6 +303,7 @@ func (w workspacePage) rangeTools(endpoint, start, end string) gosx.Node {
 			mark("in", "Set in", "Use the current video position as the start"),
 			mark("out", "Set out", "Use the current video position as the end"),
 			mark("full", "Full clip", "Use the entire video"),
+			mark("fit", "Fit to shot", "Use the target duration. Keep the in point or move it earlier if needed. Preview before saving."),
 			mark("play", "Play range", "Play the chosen range without saving")),
 		el("p", attrs("data-range-impact", "true", "role", "status", "class", "range-impact"), txt("Check the in and out points before saving.")))
 }

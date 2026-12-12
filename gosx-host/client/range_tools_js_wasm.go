@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"syscall/js"
 
+	"github.com/jvcencio/storyboard-desk/gosx-host/internal/mediafile"
 	"m31labs.dev/gosx/client/jsutil"
 	"m31labs.dev/gosx/game/host"
 )
@@ -43,6 +44,15 @@ func mountRangeTools(ctx context.Context, doc js.Value) func() {
 		info := query(tools, "[data-range-impact]")
 		action := func(name string) js.Value { return query(tools, "[data-range-action="+name+"]") }
 		in, out, full, play := action("in"), action("out"), action("full"), action("play")
+		fit := action("fit")
+		targetForForm := func() (cutTarget, bool) {
+			shot := field("shot").Get("value").String()
+			if dest.Truthy() {
+				shot = dest.Get("value").String()
+			}
+			target, ok := targets[shot]
+			return target, ok
+		}
 		read := func() (float64, float64, float64) {
 			d, _ := strconv.ParseFloat(measured.Get("value").String(), 64)
 			return start.Get("valueAsNumber").Float(), end.Get("valueAsNumber").Float(), d
@@ -53,6 +63,9 @@ func mountRangeTools(ctx context.Context, doc js.Value) func() {
 			in.Set("disabled", !ready)
 			out.Set("disabled", !ready)
 			full.Set("disabled", d <= 0)
+			target, ok := targetForForm()
+			from, to, canFit := mediafile.Fit(a, d, target.duration)
+			fit.Set("disabled", !canFit || (a == from && b == to))
 			valid := finite(a) && finite(b) && a >= 0 && b > a && d > 0 && b <= d+.0001
 			play.Set("disabled", !valid)
 			message := ""
@@ -64,11 +77,6 @@ func mountRangeTools(ctx context.Context, doc js.Value) func() {
 				message = fmt.Sprintf("Choose a range from 0 to %.3f s. Out must follow in.", d)
 				warn = true
 			default:
-				shot := field("shot").Get("value").String()
-				if dest.Truthy() {
-					shot = dest.Get("value").String()
-				}
-				target, ok := targets[shot]
 				length := b - a
 				message = fmt.Sprintf("%.3f s range", length)
 				if !ok {
@@ -79,6 +87,9 @@ func mountRangeTools(ctx context.Context, doc js.Value) func() {
 				message += fmt.Sprintf(" · %.2f s target", target.duration)
 				if gap := target.duration - length; gap > .0001 {
 					message += fmt.Sprintf(" · %.3f s short", gap)
+					if canFit {
+						message += fmt.Sprintf(" · Fit to shot suggests %.3f–%.3f s", from, to)
+					}
 					warn = true
 				} else if gap < -0.0001 {
 					message += fmt.Sprintf(" · %.3f s extra", -gap)
@@ -112,6 +123,14 @@ func mountRangeTools(ctx context.Context, doc js.Value) func() {
 		scope.on(in, "click", func(js.Value) { mark(start) })
 		scope.on(out, "click", func(js.Value) { mark(end) })
 		scope.on(full, "click", func(js.Value) { _, _, d := read(); write(start, 0); write(end, d) })
+		scope.on(fit, "click", func(js.Value) {
+			a, _, d := read()
+			target, _ := targetForForm()
+			if from, to, ok := mediafile.Fit(a, d, target.duration); ok {
+				write(start, from)
+				write(end, to)
+			}
+		})
 		scope.on(form, "input", func(e js.Value) { pause(); refresh(e) })
 		scope.on(dest, "change", refresh)
 		scope.on(video, "loadedmetadata", refresh)

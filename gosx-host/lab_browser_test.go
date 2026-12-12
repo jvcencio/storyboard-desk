@@ -814,7 +814,9 @@ func TestWorkspaceGoClientRangeTools(t *testing.T) {
 		chromedp.Poll("document.querySelector('video').paused && Math.abs(document.querySelector('video').currentTime-1.125)<.04", nil),
 		chromedp.Evaluate("document.querySelector('.clip-tools').closest('article').scrollIntoView()", nil))
 	snap("range-tools")
-	run(chromedp.Click(trim+"[data-range-action=full]", chromedp.ByQuery),
+	run(chromedp.Click(trim+"[data-range-action=fit]", chromedp.ByQuery),
+		chromedp.Poll("document.querySelector('[data-range-impact]').textContent.includes('On target') && document.querySelector('[name=end]').value==='3.375' && document.querySelector('[data-range-action=fit]').disabled", nil),
+		chromedp.Click(trim+"[data-range-action=full]", chromedp.ByQuery),
 		chromedp.Poll("document.querySelector('[data-range-impact]').textContent.includes('1.000 s extra')", nil),
 		chromedp.Click("details:has(form[action='/place'])>summary", chromedp.ByQuery),
 		chromedp.Evaluate("(()=>{let d=document.querySelector('select[name=target]');d.selectedIndex=0;d.dispatchEvent(new Event('change',{bubbles:true}))})()", nil),
