@@ -222,6 +222,14 @@ func TestLibraryBoundedAndReadOnly(t *testing.T) {
 }
 
 func BenchmarkWorkspaceTenBoards(b *testing.B) {
+	benchmarkWorkspaceTenBoards(b, false)
+}
+
+func BenchmarkWorkspaceTenBoardsCold(b *testing.B) {
+	benchmarkWorkspaceTenBoards(b, true)
+}
+
+func benchmarkWorkspaceTenBoards(b *testing.B, cold bool) {
 	s, id := workspaceBoardFixture(b)
 	other, err := s.Load(id)
 	if err != nil {
@@ -250,6 +258,9 @@ func BenchmarkWorkspaceTenBoards(b *testing.B) {
 	w := benchmarkResponseWriter{header: httptest.NewRecorder().Header()}
 	b.ReportAllocs()
 	for b.Loop() {
+		if cold {
+			s.sidebar = nil
+		}
 		clear(w.header)
 		h.ServeHTTP(w, r)
 	}

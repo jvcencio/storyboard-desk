@@ -294,16 +294,23 @@ func readProjectDocument(dir *os.Root, id string) (ProjectDocument, error) {
 }
 
 func readProjectSnapshot(dir *os.Root, id string) (projectSnapshot, error) {
+	data, e := readProjectBytes(dir)
+	if e != nil {
+		return projectSnapshot{}, e
+	}
+	return decodeProjectSnapshot(data, id)
+}
+func readProjectBytes(dir *os.Root) ([]byte, error) {
 	info, err := dir.Lstat("project.json")
 	if err != nil {
-		return projectSnapshot{}, err
+		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return projectSnapshot{}, fmt.Errorf("project file must be a regular file")
+		return nil, fmt.Errorf("project file must be a regular file")
 	}
 	f, err := dir.Open("project.json")
 	if err != nil {
-		return projectSnapshot{}, err
+		return nil, err
 	}
 	defer f.Close()
 	// Size the buffer for the usual case, but keep the read bound if the file
@@ -311,9 +318,9 @@ func readProjectSnapshot(dir *os.Root, id string) (projectSnapshot, error) {
 	capacity := int(min(info.Size(), maxProjectBytes+1)) + bytes.MinRead
 	buffer := bytes.NewBuffer(make([]byte, 0, capacity))
 	if _, err := buffer.ReadFrom(io.LimitReader(f, maxProjectBytes+1)); err != nil {
-		return projectSnapshot{}, err
+		return nil, err
 	}
-	return decodeProjectSnapshot(buffer.Bytes(), id)
+	return buffer.Bytes(), nil
 }
 
 func decodeProjectSnapshot(data []byte, id string) (projectSnapshot, error) {
@@ -411,6 +418,14 @@ func (s *ProjectStore) scanProjects(browse *workspaceIndex) ([]ProjectDocument, 
 				projects = append(projects, cached.summary)
 				continue
 			}
+			summary, err := s.loadSidebar(entry.Name())
+			if err != nil {
+				browse.skip(entry.Name(), err)
+				continue
+			}
+			browse.next[entry.Name()] = sidebarEntry{info, summary}
+			projects = append(projects, summary)
+			continue
 		}
 		p, e := s.loadSnapshot(entry.Name())
 		if e != nil {
@@ -422,6 +437,8 @@ func (s *ProjectStore) scanProjects(browse *workspaceIndex) ([]ProjectDocument, 
 		}
 		if browse != nil {
 			browse.record(p, info)
+			projects = append(projects, browse.next[entry.Name()].summary)
+			continue
 		}
 		projects = append(projects, p.document)
 	}

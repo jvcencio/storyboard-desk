@@ -1,8 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"os"
+	"unicode/utf8"
+
+	jsonv2 "github.com/go-json-experiment/json"
+	"github.com/go-json-experiment/json/jsontext"
 )
 
 // Cache only sidebar text. Editing, active project reads, and cross-project
@@ -10,6 +16,75 @@ import (
 type sidebarEntry struct {
 	file    os.FileInfo
 	summary ProjectDocument
+}
+
+func sidebarSummary(p ProjectDocument) ProjectDocument {
+	return ProjectDocument{"id": p["id"], "title": p["title"], "created_at": p["created_at"]}
+}
+
+func (s *ProjectStore) loadSidebar(id string) (ProjectDocument, error) {
+	dir, err := projectDirectory(s.root, id)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	data, err := readProjectBytes(dir)
+	if err != nil {
+		return nil, err
+	}
+	return decodeSidebar(data, id)
+}
+
+// Decode shots directly for inactive boards. Keep the validation performed by
+// the normal reader, without copying and then decoding the entire shots array
+// a second time. Legacy JSON (including duplicate keys) uses the full reader.
+func decodeSidebar(data []byte, id string) (ProjectDocument, error) {
+	if len(data) <= maxProjectBytes && utf8.Valid(data) {
+		if fields, shots := sidebarRows(data); fields != nil && shots != nil {
+			if _, err := validateProjectRows(fields, id, shots); err == nil {
+				return sidebarSummary(fields), nil
+			}
+		}
+	}
+	p, err := decodeProjectSnapshot(data, id)
+	if err != nil {
+		return nil, err
+	}
+	return sidebarSummary(p.document), nil
+}
+
+func sidebarRows(data []byte) (ProjectDocument, []ProjectDocument) {
+	dec := jsontext.NewDecoder(bytes.NewBuffer(data))
+	if tok, e := dec.ReadToken(); e != nil || tok.Kind() != '{' {
+		return nil, nil
+	}
+	fields := ProjectDocument{}
+	var shots []ProjectDocument
+	for dec.PeekKind() != '}' {
+		key, e := dec.ReadToken()
+		if e != nil || key.Kind() != '"' {
+			return nil, nil
+		}
+		name := key.String()
+		if name == "shots" {
+			if jsonv2.UnmarshalDecode(dec, &shots) != nil {
+				return nil, nil
+			}
+			continue
+		}
+		v, e := dec.ReadValue()
+		if e != nil {
+			return nil, nil
+		}
+		fields[name] = bytes.Clone(v)
+	}
+	if _, err := dec.ReadToken(); err != nil {
+		return nil, nil
+	}
+	if _, err := dec.ReadToken(); err != io.EOF {
+		return nil, nil
+	}
+	return fields, shots
 }
 
 func sameRegularFile(previous, current os.FileInfo) bool {
@@ -31,7 +106,7 @@ func (b *workspaceIndex) skip(id string, err error) {
 func (b *workspaceIndex) record(p projectSnapshot, info os.FileInfo) {
 	d := p.document
 	id := shotText(d, "id")
-	b.next[id] = sidebarEntry{info, ProjectDocument{"id": d["id"], "title": d["title"], "created_at": d["created_at"]}}
+	b.next[id] = sidebarEntry{info, sidebarSummary(d)}
 	if b.usage != nil {
 		indexScoutUses(b.usage, p)
 	}

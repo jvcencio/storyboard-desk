@@ -68,6 +68,10 @@ func validateDocument(p ProjectDocument, id string) error {
 }
 
 func validateProject(p ProjectDocument, id string) (projectSnapshot, error) {
+	return validateProjectRows(p, id, nil)
+}
+
+func validateProjectRows(p ProjectDocument, id string, shots []ProjectDocument) (projectSnapshot, error) {
 	if !projectIDPattern.MatchString(id) || shotText(p, "id") != id {
 		return projectSnapshot{}, fmt.Errorf("project ID does not match directory")
 	}
@@ -102,9 +106,12 @@ func validateProject(p ProjectDocument, id string) (projectSnapshot, error) {
 			return projectSnapshot{}, fmt.Errorf("%s must be on or off", flag)
 		}
 	}
-	shots, err := documentShots(p)
-	if err != nil {
-		return projectSnapshot{}, err
+	if shots == nil {
+		var err error
+		shots, err = documentShots(p)
+		if err != nil {
+			return projectSnapshot{}, err
+		}
 	}
 	if len(shots) < 1 || len(shots) > maxShots {
 		return projectSnapshot{}, fmt.Errorf("a storyboard needs 1–%d shots", maxShots)
