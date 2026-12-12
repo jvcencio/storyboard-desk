@@ -96,6 +96,7 @@ type songDesk struct {
 	resetImport                                  func()
 	clearDraft                                   func()
 	motion                                       *songMotion
+	rehearsal                                    *shotRehearsal
 	wave                                         *songWave
 	working                                      *workingAudio
 }
@@ -175,6 +176,7 @@ func mountAudition(parent context.Context, root js.Value) func() {
 		query(root, "[data-transport]").Call("appendChild", t.player)
 		d.bindTrack(t)
 		d.on(t.player, "play", func(js.Value) {
+			d.stopRehearsal()
 			if t != d.active {
 				t.player.Call("pause")
 				return
@@ -184,6 +186,7 @@ func mountAudition(parent context.Context, root js.Value) func() {
 			}
 		})
 	})
+	d.bindRehearsal()
 	d.paint(0)
 	d.bindTempo()
 	d.bindWave()
@@ -196,6 +199,7 @@ func mountAudition(parent context.Context, root js.Value) func() {
 		d.loadRecording(d.takes[1], "/lab-audio/river-pulse.wav", "River pulse.wav", "0 | Intro\n1.500 | Verse\n7.500 | Chorus\n13.500 | Return\n16.500 | Closing chord", "Example")
 	})
 	return func() {
+		d.stopRehearsal()
 		d.Dispose()
 		d.working.clear()
 		d.clearDraft()
@@ -300,12 +304,14 @@ func (d *songDesk) loadRecording(t *songTake, src, file, raw, kind string) {
 
 func (d *songDesk) bindTrack(t *songTake) {
 	clear := func() {
+		d.stopRehearsal()
 		if d.active == t {
 			d.sync()
 			d.activate(nil)
 		}
 		t.reset()
 		d.exampleState()
+		d.showRehearsal()
 	}
 	d.on(t.clear, "click", func(js.Value) {
 		clear()
@@ -377,6 +383,7 @@ func (d *songDesk) bindTrack(t *songTake) {
 		t.duration = audition.Millis(seconds)
 		t.button.Set("disabled", false)
 		t.measure(d.shots[len(d.shots)-1].End)
+		d.showRehearsal()
 		if t.name == "B" && strings.HasPrefix(attr(d.takes[0].player, "src"), "/lab-audio/") && d.takes[0].duration == 0 {
 			return
 		}
@@ -399,6 +406,8 @@ func (d *songDesk) bindTrack(t *songTake) {
 }
 
 func (d *songDesk) activate(t *songTake) {
+	d.stopRehearsal()
+	defer d.showRehearsal()
 	defer d.selectWave()
 	if d.active != nil {
 		d.active.player.Call("pause")
@@ -448,6 +457,8 @@ func (d *songDesk) applyOffset(ms, position int64) {
 	d.renderCues()
 }
 func (d *songDesk) jump(picture int64) {
+	d.stopRehearsal()
+	defer d.showRehearsal()
 	if t := d.active; t != nil {
 		t.player.Call("pause")
 		target := picture + t.offset
@@ -462,12 +473,15 @@ func (d *songDesk) jump(picture int64) {
 	d.paint(picture)
 }
 func (d *songDesk) sync() {
+	if d.rehearsing() {
+		return
+	}
 	if t := d.active; t != nil {
 		d.paint(audition.Millis(t.player.Get("currentTime").Float()) - t.offset)
 	}
 }
 func (d *songDesk) paint(ms int64) {
-	if d.wave != nil && d.wave.visible {
+	if !d.rehearsing() && d.wave != nil && d.wave.visible {
 		defer d.syncWave(false)
 	}
 	if d.motion != nil {
@@ -480,6 +494,7 @@ func (d *songDesk) paint(ms int64) {
 	i := audition.Locate(d.shots, ms)
 	if i != d.cut {
 		d.cut = i
+		d.showRehearsal()
 		var src, detail string
 		title := "Before picture"
 		if i >= len(d.shots) {
@@ -511,7 +526,11 @@ func (d *songDesk) paint(ms int64) {
 
 func (d *songDesk) caption() {
 	var label string
-	if t := d.active; t != nil {
+	t := d.active
+	if d.rehearsing() {
+		t = d.rehearsal.take
+	}
+	if t != nil {
 		at := d.picture + t.offset
 		i := sort.Search(len(t.cues), func(i int) bool { return t.cues[i].At > at })
 		if i > 0 {

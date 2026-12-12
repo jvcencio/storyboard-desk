@@ -354,9 +354,19 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .audition-art {position:relative;background:var(--sidebar);color:#edf0e3;aspect-ratio:16/9;display:grid;place-items:center;border-radius:6px;overflow:hidden}
 .audition-art img,.audition-art video {position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .audition-art video {background:var(--sidebar)}
+.audition-art [data-playing-take] {position:absolute;top:12px;left:12px;color:white;background:rgba(17,38,29,.9);font-size:13px;font-weight:600;padding:6px 10px;border-radius:4px}
+.audition-art [data-playing-take]:before {content:"▶";color:#d5e5a4;font-size:11px;margin-right:7px}
+.audition-source [data-listening] {overflow-wrap:anywhere}
 .audition-motion,.audition-motion label {display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px}
 .audition-motion {justify-content:space-between}
 .audition-motion label {font-size:13px;color:var(--ink);cursor:pointer}
+.shot-audition {display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:10px;border-top:1px solid var(--line)}
+.shot-audition button {font-size:13px;min-height:38px;padding:7px 12px}
+.shot-audition button[aria-pressed=true] {background:var(--sidebar);color:white}
+.shot-audition button:disabled {opacity:.55;cursor:default}
+.shot-audition span {flex:1 1 100%;font-size:12px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.shot-audition[data-running] span {color:var(--ink);font-weight:600}
+.shot-audition audio[hidden] {display:none}
 .audition-art strong:not(:empty) {position:absolute;bottom:5%;max-width:92%;max-height:80%;overflow:auto;background:rgba(17,26,20,.83);padding:5px 14px;border-radius:4px;font-size:16px}
 .audition-caption {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:0 12px}
 .audition-caption span,.audition [data-song-status],.audition [data-cue-list] {font-size:12px;color:var(--muted)}

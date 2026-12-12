@@ -114,6 +114,10 @@ func (d *songDesk) syncMotion() {
 		return
 	}
 	playing := d.active != nil && !d.active.player.Get("paused").Bool() && d.active.player.Get("readyState").Int() >= 3
+	if d.rehearsing() {
+		player := d.rehearsal.player
+		playing = !player.Get("paused").Bool() && player.Get("readyState").Int() >= 3 && !player.Get("seeking").Bool()
+	}
 	if !playing {
 		m.stop()
 	}

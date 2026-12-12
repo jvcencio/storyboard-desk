@@ -51,6 +51,8 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
 5. Open Song auditions and Try two example tracks. Select B and choose
    the Chorus cue. Expand Match a song moment to a cut, select shot 030
    and click Match cut. Switch to A. Both choruses now start on shot 030.
+   Play A then B repeats the same shot using each track’s own start time.
+   Loop this shot repeats one take. Stop to return to your playhead.
    With measured footage, turn on Play selected clips. The song continues
    across gaps. Clips play muted within their trims.
    The lab synthesizes these examples locally. Clear both slots when done.

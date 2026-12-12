@@ -4,6 +4,8 @@
 
 **Try it without a song.** From the fresh **Crossing at Dawn** board, open **Song auditions → Try two example tracks**. Select B, click the **7.500 s · Chorus** cue, then use **Match a song moment to a cut** to choose shot **030** and click **Match cut**. Picture now starts 1.500 seconds into B. Switch to A and the chorus starts on the same shot at 6.000 seconds. Press play to listen. The lab creates both instrumental examples on your Mac. No account or downloads are needed. Clear both slots to try your own files.
 
+Choose **Play A then B** to hear the same shot twice, once per take. **Loop this shot** repeats the selected recording. Each track must cover the full shot after its own offset. The picture shows which take is playing. Stop or press Escape to return to your edit position. Comparing leaves your cue text, shot plan preview and downloads in place.
+
 With FFmpeg available, the sample also has two animated shots. Choose **Play selected clips** and play from the beginning. The first shot holds its still for the last second. The second has a spare second you can try trimming. The final shots deliberately leave gaps for Readiness to find.
 
 1. Open **Start Storyboard Lab.command** for a sample board. For a private copy of a saved project, use option **7** in **Storyboard Desk Tools.command**. Open **Song auditions**.
