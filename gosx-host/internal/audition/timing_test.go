@@ -54,6 +54,26 @@ func TestRetimePreservesLabelsAndOrder(t *testing.T) {
 	}
 }
 
+func TestShiftCuesPreservesLabelsAndOrder(t *testing.T) {
+	raw := "\ufeff  [00:01.00]雪  \r\n\r\n 3.5 \tSecond | part\n 73   |  End"
+	for scope, want := range map[string]string{
+		"all":  "\ufeff  [00:00.000]雪  \r\n\r\n 2.500 \tSecond | part\n 72.000   |  End",
+		"rest": "\ufeff  [00:01.00]雪  \r\n\r\n 2.500 \tSecond | part\n 72.000   |  End",
+	} {
+		if got, e := ShiftCues(raw, 3500, 2500, 78000, scope); e != nil || got != want {
+			t.Fatal(scope, got, e)
+		}
+	}
+	for _, tc := range []struct {
+		scope string
+		to    int64
+	}{{"all", 2499}, {"rest", 1000}, {"rest", 8500}, {"bad", 3500}, {"all", 78000}} {
+		if got, e := ShiftCues(raw, 3500, tc.to, 78000, tc.scope); e == nil || got != raw {
+			t.Fatal(tc, e, got)
+		}
+	}
+}
+
 func TestMarkPreservesDraft(t *testing.T) {
 	raw := "\ufeff[00:01.50]Verse\n\n3 | Chorus"
 	for at, want := range map[int64]string{

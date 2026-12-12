@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"strconv"
 	"syscall/js"
@@ -28,6 +29,9 @@ type songWave struct {
 	start, end                                                            int64
 	selected, priorAt                                                     int64
 	priorRaw                                                              string
+	scope, preview, move                                                  js.Value
+	shiftActive, shiftPlaying                                             bool
+	shiftAt                                                               int64
 }
 
 func (d *songDesk) pickWaveCue(at int64) {
@@ -49,8 +53,50 @@ func (d *songDesk) pickWaveCue(at int64) {
 	}
 	setText(query(w.panel, "[data-wave-selection]"), message)
 	setText(query(w.panel, "[data-wave-message]"), "")
-	query(w.panel, "[data-wave-move]").Set("hidden", w.selected < 0)
+	query(w.panel, "[data-wave-choices]").Set("hidden", w.selected < 0 || d.active == nil || len(d.active.cues) < 2)
+	w.scope.Set("value", "one")
+	w.shiftActive = false
+	w.move.Set("hidden", w.selected < 0)
+	setText(w.move, "Move cue to playhead")
+	w.move.Set("disabled", false)
+	w.preview.Set("hidden", true)
 	query(w.panel, "[data-wave-undo]").Set("hidden", true)
+}
+
+func (w *songWave) previewShift(t *songTake, at int64, playing bool) {
+	if w.selected < 0 {
+		return
+	}
+	scope := w.scope.Get("value").String()
+	w.preview.Set("hidden", scope == "one")
+	if scope == "one" {
+		w.move.Set("disabled", false)
+		setText(w.move, "Move cue to playhead")
+		return
+	}
+	setText(w.move, "Shift cues")
+	plan, e := audition.PlanShift(t.cues, w.selected, at, t.duration, scope)
+	w.move.Set("disabled", playing || e != nil || plan.Delta == 0)
+	switch {
+	case playing:
+		setText(w.preview, "Pause to check the timing change.")
+	case e != nil:
+		setText(w.preview, e.Error())
+	case plan.Delta == 0:
+		setText(w.preview, "Move the playhead to the new time for the chosen cue.")
+	default:
+		direction := "later"
+		ms := plan.Delta
+		if ms < 0 {
+			direction = "earlier"
+			ms = -ms
+		}
+		label := fmt.Sprintf("%d cues", plan.End-plan.First)
+		if plan.End == plan.First+1 {
+			label = "1 cue"
+		}
+		setText(w.preview, fmt.Sprintf("%s · %d ms %s · New range %s–%s s. The picture start stays in place.", label, ms, direction, audition.Seconds(t.cues[plan.First].At+plan.Delta), audition.Seconds(t.cues[plan.End-1].At+plan.Delta)))
+	}
 }
 
 func (d *songDesk) bindWave() {
@@ -60,8 +106,27 @@ func (d *songDesk) bindWave() {
 	}
 	field := func(s string) js.Value { return query(p, "[data-wave-"+s+"]") }
 	w := &songWave{panel: p, controls: field("controls"), status: field("status"), zoom: field("zoom"), canvas: query(p, "canvas"), seek: field("seek"), clock: field("clock"), left: field("left"), right: field("right"), play: field("play")}
+	w.scope, w.preview, w.move = field("scope"), field("preview"), field("move")
 	d.wave = w
 	d.pickWaveCue(-1)
+	d.on(w.scope, "change", func(js.Value) {
+		setText(field("message"), "")
+		w.shiftActive = w.scope.Get("value").String() != "one"
+		w.shiftAt = -1
+		if !w.shiftActive {
+			w.previewShift(d.active, 0, false)
+		}
+		d.syncWave(false)
+	})
+	replace := func(t *songTake, raw string, at int64) {
+		if d.retimePairs != nil {
+			d.retimePairs(t, raw)
+		}
+		t.raw = raw
+		d.timings.Set("value", raw)
+		d.renderCues()
+		d.pickWaveCue(at)
+	}
 	d.on(field("move"), "click", func(js.Value) {
 		t := d.active
 		if t == nil || w.track != t || w.selected < 0 {
@@ -74,26 +139,24 @@ func (d *songDesk) bindWave() {
 			return
 		}
 		before, old := t.raw, w.selected
-		raw, e := audition.Retime(before, old, at, t.duration)
+		scope := w.scope.Get("value").String()
+		raw, e := audition.ShiftCues(before, old, at, t.duration, scope)
 		if e != nil {
 			setText(field("message"), e.Error())
 			return
 		}
-		t.raw = raw
-		d.timings.Set("value", raw)
-		d.renderCues()
-		d.pickWaveCue(at)
+		replace(t, raw, at)
 		w.priorRaw, w.priorAt = before, old
 		field("undo").Set("hidden", false)
-		setText(field("message"), "Moved from "+audition.Seconds(old)+" s in this audition. Any saved cue stays in place.")
+		setText(field("message"), "Moved from "+audition.Seconds(old)+" s in this audition. Saved cues stay in place.")
+		if scope != "one" {
+			setText(field("message"), "Cues shifted in this audition. The board and saved cues are unchanged.")
+		}
 	})
 	d.on(field("undo"), "click", func(js.Value) {
 		if t := d.active; t != nil && w.track == t && w.priorRaw != "" {
 			at := w.priorAt
-			t.raw = w.priorRaw
-			d.timings.Set("value", t.raw)
-			d.renderCues()
-			d.pickWaveCue(at)
+			replace(t, w.priorRaw, at)
 			d.jump(at - t.offset)
 			setText(field("message"), "Cue timing restored.")
 		}
@@ -285,6 +348,11 @@ func (d *songDesk) syncWave(force bool) {
 	}
 	if w.play.Get("textContent").String() != play {
 		setText(w.play, play)
+	}
+	playing := play == "Pause"
+	if w.selected >= 0 && w.shiftActive && (w.shiftAt < 0 || playing != w.shiftPlaying || !playing && at != w.shiftAt) {
+		w.shiftPlaying, w.shiftAt = playing, at
+		w.previewShift(t, at, playing)
 	}
 }
 

@@ -63,6 +63,47 @@ func (d *songDesk) bindComparison() {
 	if attr(d.root, "data-example-start") == "songs" {
 		previous.A.Label = "Chorus"
 	}
+	// Waveform moves and their undo are order-preserving. Carry manual
+	// matches by cue index, including repeated labels. Arbitrary text edits
+	// and file swaps still invalidate manual pairs.
+	d.retimePairs = func(t *songTake, raw string) {
+		if len(manual) == 0 {
+			return
+		}
+		index := 0
+		if t == b {
+			index = 1
+		}
+		if prepared[index].raw != t.raw || prepared[index].source != t.source {
+			return
+		}
+		next, err := audition.Parse(raw, t.duration)
+		if err != nil || len(next) != len(t.cues) {
+			return
+		}
+		changes := make(map[audition.Cue]audition.Cue, len(next))
+		for i, c := range t.cues {
+			if next[i].Label != c.Label {
+				return
+			}
+			changes[c] = next[i]
+		}
+		update := func(pair *audition.CuePair) {
+			c := &pair.A
+			if index == 1 {
+				c = &pair.B
+			}
+			if replacement, ok := changes[*c]; ok {
+				*c = replacement
+			}
+		}
+		for i := range manual {
+			update(&manual[i])
+		}
+		update(&previous)
+		prepared[index].raw = raw
+		rebuild = true
+	}
 	type deltaRow struct {
 		active  bool
 		columns [4][2]string

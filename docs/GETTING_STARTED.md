@@ -31,7 +31,7 @@ For files up to 64 MiB the browser can add a SHA-256 fingerprint of the audio to
 
 Open **Compare cue timing across A and B**. Unique labels match automatically, ignoring letter case and extra spaces. For repeated choruses or differently named sections, use **Pair unmatched cues**. Choose a time and label in each take, then **Pair cues**. A cue belongs to just one pair. The table shows where each cue currently lands on the board and how much earlier or later B arrives.
 
-Pairing leaves the cue lists and offsets alone. **Undo last pair** removes the latest manual match. **Undo alignment** reverses the last applied start separately. Editing either cue list or replacing a track clears manual pairs. Include the comparison CSV if you need a record of your choices.
+Pairing leaves the cue lists and offsets alone. **Undo last pair** removes the latest manual match. **Undo alignment** reverses the last applied start separately. Direct text edits, timing imports and track changes clear manual pairs. Waveform moves keep the pairs intact. Include the comparison CSV if you need a record of your choices.
 
 Choose **Chorus** and preview adjusting B. On the sample, all four pairs line up if picture starts 1.500 seconds into B. Check the other rows for timing differences that would remain. **Apply to B** changes its picture start and pauses on that cue. Listen with **Play A then B**. **Undo alignment** restores the previous start until you change the cues, recordings or start times.
 
@@ -44,6 +44,8 @@ To keep working later, expand **Save or resume an A/B comparison** and choose **
 Open **Waveform** in Song auditions. Orange ticks above the waveform show picture cuts. Blue dots below it show song cues. Drag the playhead, or use the arrow keys while it has focus to move one millisecond. Switch to a two- or ten-second view for a closer look. The nudge buttons move 10 or 100 milliseconds at a time.
 
 Choose a cue from the list, listen for its entrance and select **Move cue to playhead**. A cue must stay between its neighbors. **Undo move** restores its previous timing before you choose another cue, edit the timings or switch takes. **Mark cue** inserts a new marker. These controls affect only the audition. A saved cue will stay at its original time even if you later add a different cue.
+
+When the whole sheet starts late or early, choose one cue and pause on its correct entrance. Set **Move** to **All cues in this take**. If only the lines after an edit are off, select the first affected line and choose **This cue and later cues**. Review the count, shift and new time range, then choose **Shift cues**. The shifted lines keep their spacing and manual A/B pairings. **Undo move** restores the previous timings. The lab blocks any shift that would cross a previous line or run outside the song.
 
 The browser decodes the waveform on demand for supported mono or stereo tracks up to 64 MiB and ten minutes. Decoders and playback precision vary. The regular player works independently.
 

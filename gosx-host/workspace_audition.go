@@ -194,8 +194,13 @@ func wavePanel() gosx.Node {
 				el("button", attrs("type", "button", "data-wave-play", ""), txt("Play")), nudge("-100"), nudge("-10"), nudge("+10"), nudge("+100"),
 				el("button", attrs("type", "button", "data-wave-mark", ""), txt("Mark cue"))),
 			cls("div", "audition-actions wave-retime", el("span", attrs("data-wave-selection", ""), txt("Choose a cue from the list to adjust its timing.")),
+				el("label", attrs("data-wave-choices", "", "hidden", ""), txt("Move"), el("select", attrs("data-wave-scope", "", "autocomplete", "off"),
+					el("option", attrs("value", "one"), txt("This cue")),
+					el("option", attrs("value", "rest"), txt("This cue and later cues")),
+					el("option", attrs("value", "all"), txt("All cues in this take")))),
 				el("button", attrs("type", "button", "data-wave-move", "", "hidden", ""), txt("Move cue to playhead")),
 				el("button", attrs("type", "button", "data-wave-undo", "", "hidden", ""), txt("Undo move"))),
+			el("div", attrs("data-wave-preview", "", "class", "fine", "role", "status", "hidden", "")),
 			el("div", attrs("data-wave-message", "", "role", "status", "class", "fine"))))
 }
 

@@ -112,6 +112,19 @@ func TestWorkspaceGoClientManualCuePairs(t *testing.T) {
 		js(`choose("6000","7500")`), click("[data-pair-add]"), poll(`links()===1 && q("[data-alignment-preview]").textContent.includes("1.500 s in B") && q("[data-offset]").value==="0.000" && q("[data-pair-a]").options.length===3`),
 		js(`choose("2000","3500")`), click("[data-pair-add]"), poll(`links()===2 && q("[data-anchor-cue]").selectedIndex===0 && q("[data-pair-status]").textContent.includes("2.000 s")`), top)
 	snap("pair-choruses")
+	run(click("[data-wave] summary"), poll(`!q("[data-wave-controls]").hidden`), click("[data-cue-ms='7500']"),
+		js(`window.scopeTo=v=>{const s=q("[data-wave-scope]");s.value=v;s.dispatchEvent(new Event("change"))};scopeTo('all')`),
+		click("[data-wave-nudge='+100']"), poll(`q("[data-wave-preview]").textContent.includes("3 cues · 100 ms later") && q("[data-offset]").value==="0.000"`),
+		js(`q("[data-wave]").scrollIntoView({block:"center"})`))
+	snap("shift-lyrics")
+	run(click("[data-wave-move]"), poll(`links()===2 && q("[data-pair-status]").textContent.includes("3.600 s") && q("[data-cue-ms='7600']") && q("[data-cue-ms='13100']")`),
+		click("[data-wave-undo]"), poll(`links()===2 && q("[data-pair-status]").textContent.includes("3.500 s") && q("[data-cue-ms='7500']") && q("[data-wave-scope]").value==="one"`),
+		js(`scopeTo("rest")`), click("[data-wave-nudge='-100']"), poll(`q("[data-wave-preview]").textContent.includes("2 cues · 100 ms earlier")`),
+		click("[data-wave-move]"), poll(`links()===2 && q("[data-cue-ms='3500']") && q("[data-cue-ms='7400']") && q("[data-cue-ms='12900']")`),
+		click("[data-wave-undo]"), poll(`links()===2 && q("[data-cue-ms='7500']")`),
+		js(`scopeTo("all");const s=q("[data-wave-seek]");s.value=200;s.dispatchEvent(new Event("input"))`),
+		poll(`q("[data-wave-move]").disabled && q("[data-wave-preview]").textContent.includes("before the recording") && q("[data-cue-ms='3500']")`),
+		click("[data-wave] summary"), top)
 	run(chromedp.EmulateViewport(390, 844), top)
 	snap("pair-choruses-mobile")
 	run(click("[data-align-takes]"), poll(`q("[data-offset]").value==="1.500" && links()===2 && !q("[data-undo-alignment]").hidden`),

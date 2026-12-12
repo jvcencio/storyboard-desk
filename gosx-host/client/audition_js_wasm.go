@@ -97,6 +97,7 @@ type songDesk struct {
 	resetCaptions                                func()
 	clearDraft                                   func()
 	refreshComparison                            func()
+	retimePairs                                  func(*songTake, string)
 	cueRows                                      []cueRow
 	motion                                       *songMotion
 	rehearsal                                    *shotRehearsal
