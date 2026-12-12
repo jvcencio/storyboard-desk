@@ -62,6 +62,11 @@ func sourceRecords(p ProjectDocument, shots []ProjectDocument) iter.Seq[sourceRe
 		if track := object(p, "soundtrack"); track != nil && !visit(sourceRecord{track, "Soundtrack", ""}) {
 			return
 		}
+		for i, track := range list(p, "soundtrack_history") {
+			if !visit(sourceRecord{track, fmt.Sprintf("Earlier soundtrack %d · %s", i+1, shotText(track, "original_name")), ""}) {
+				return
+			}
+		}
 		for _, ref := range list(p, "visual_references") {
 			if !visit(sourceRecord{ref, "Visual reference · " + shotText(ref, "title"), ""}) {
 				return

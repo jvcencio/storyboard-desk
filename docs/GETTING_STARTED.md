@@ -3,7 +3,7 @@
 ## Song auditions in Storyboard Lab
 
 1. Open **Start Storyboard Lab.command** for a sample board. For a private copy of a saved project, use option **7** in **Storyboard Desk Tools.command**. Open **Song auditions**.
-2. Choose a local MP3 or WAV for A and optionally B. Try a Suno download you already have or another recording. The board shows stills and posters for each shot’s planned length, including shots awaiting a picture. You can jump to any shot. The saved soundtrack, scene recordings, song sections and actual clips stay unchanged.
+2. Choose a local MP3 or WAV for A and optionally B. Try a Suno download you already have or another recording. The board shows stills and posters for each shot’s planned length, including shots awaiting a picture. You can jump to any shot. The saved soundtrack, scene recordings, song sections and actual clips stay unchanged. You can also expand **Use a saved recording** to load a current or earlier master into A or B. This brings in that recording’s cue and section starts. Labels starting together share one line. Choose **Clear** to free the slot.
 3. Play or seek to the first moment you want picture and choose **Start picture here**. The offset is specific to that take. Switch takes to pause at the same point on the board. A short recording can only play to its end.
 4. Paste cue times measured from the start of the file. Use one line per cue in increasing order, for example `3.250 | Chorus`, `00:03.250` followed by a tab and a label, or `[00:03.250]Chorus`. Choose a cue to see its shot. A cue on a cut belongs to the incoming shot.
 5. You can also choose **Mark cue** while listening. Rename the inserted marker in the text box. To line up the chorus, click its cue, expand **Match a song moment to a cut**, select a shot and click **Match cut**. This moves the picture start for this take. If the cue is too early, choose an earlier shot or a later cue.
@@ -17,7 +17,7 @@
 
 Choose a scene and **Filter**, then select a count such as **Short clips**. **Download … CSV** saves this shot list with original shot numbers, full-sequence start times, targets, selected filenames, source ranges, direction status and scene audio locks. The sheet uses the revision shown on screen. Refresh first if someone else saved a change. Generation and planning activity, song coverage, audio locks and source file checks cover the whole project.
 
-**Check source files** on Readiness is optional. Use **Quick check** to spot missing or resized files. **Verify contents** reads files with saved checksums, so allow extra time on a large project. Both check the current soundtrack, scene audio takes, visual references and every shot take, including binned ones. The report links shot issues back to their takes. Older files without checksums appear separately. The report describes the revision you opened and never repairs, replaces or moves media. Generated posters, unlisted files and historical soundtracks are outside this check.
+**Check source files** on Readiness is optional. Use **Quick check** to spot missing or resized files. **Verify contents** reads files with saved checksums, so allow extra time on a large project. Both check current and earlier soundtracks, scene audio takes, visual references and every shot take, including binned ones. The report links shot issues back to their takes. Older files without checksums appear separately. The report describes the revision you opened and never repairs, replaces or moves media. Generated posters and unlisted files are outside this check.
 
 Open **Readiness** for a project overview. Choose a count to filter shots. The shot title opens the brief. The starter and footage columns open the corresponding library. Durations come from saved trim points and source metadata. A clip with no measured end is listed separately until you open the clip and save a range. A starter is optional for imported footage. Approvals refer to image generation.
 
@@ -41,7 +41,7 @@ Use **Preview impact** before a broad change. Review the affected shots and scen
 
 ### Read-only inspection
 
-Choose **Inspect** from **Storyboard Desk Tools.command** and select a workspace folder. Storyboard, Readiness, Episode map, Review sequence, Song sections and Media Library are available without starting background workers or taking the writer lock. Refresh to see newly saved revisions. All edits are disabled and the inspector cannot make paid requests. A warning identifies unreadable projects. Their files remain in place.
+Choose **Inspect** from **Storyboard Desk Tools.command** and select a workspace folder. Storyboard, Readiness, Episode map, Review sequence, Music & lyrics, Song sections and Media Library are available without starting background workers or taking the writer lock. Refresh to see newly saved revisions. All edits are disabled and the inspector cannot make paid requests. A warning identifies unreadable projects. Their files remain in place.
 
 ### Try a saved project while the editor stays open
 
@@ -96,6 +96,8 @@ Import a short H.264 MP4 and review it under **Clips**. Save its in/out range or
 ## Try the music-video workflow
 
 Create a project with **Music video** enabled. Use **Music & lyrics** to attach a PCM WAV and paste your lyrics. Text is retained as supplied; shot allocations and musical alignment are separate choices.
+
+Before replacing a recording, check the current song’s cue and section counts. Importing a different WAV keeps the old file, cues and section ranges in **Soundtrack versions**. The cue and section lists follow the exact source file. Saved project lyrics and board timings stay in place. Read-only inspection shows every version under **Music & lyrics**.
 
 Import your clips and attach your song. Open **Song sections**. Use **Add a song section** to name a section such as Chorus 1 or **Split a time range into portions** to make working portions you can label later. You supply the boundaries.
 

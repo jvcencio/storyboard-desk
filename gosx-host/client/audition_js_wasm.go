@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 	"syscall/js"
 
 	"github.com/jvcencio/storyboard-desk/gosx-host/internal/audition"
@@ -32,11 +33,13 @@ func (t *songTake) reset() {
 	t.offset, t.duration = 0, 0
 	t.button.Set("disabled", true)
 	t.clear.Set("disabled", true)
+	query(t.slot, "[data-saved-name]").Set("hidden", true)
+	query(t.slot, "label").Set("hidden", false)
 	t.player.Set("hidden", true)
 	setText(t.fit, "No file selected")
 }
 func releaseObjectURL(url string) {
-	if url != "" {
+	if strings.HasPrefix(url, "blob:") {
 		js.Global().Get("URL").Call("revokeObjectURL", url)
 	}
 }
@@ -236,10 +239,40 @@ func (d *songDesk) bindTrack(t *songTake) {
 		setText(t.fit, "Reading local file…")
 		t.player.Set("src", t.source)
 	})
+	d.on(query(d.root, "[data-use-recording="+t.name+"]"), "click", func(js.Value) {
+		selectSong := query(d.root, "[data-saved-song]")
+		opt := query(selectSong, "option:checked")
+		if !opt.Truthy() {
+			return
+		}
+		src := attr(opt, "value")
+		if !strings.HasPrefix(src, "/media/") {
+			return
+		}
+		clear()
+		t.input.Set("value", "")
+		t.file = attr(opt, "data-name")
+		t.raw = attr(opt, "data-markers")
+		query(t.slot, "label").Set("hidden", true)
+		saved := query(t.slot, "[data-saved-name]")
+		saved.Set("hidden", false)
+		setText(saved, "Take "+t.name+" · Saved WAV")
+		name := d.root.Get("ownerDocument").Call("createElement", "strong")
+		setText(name, t.file)
+		saved.Call("appendChild", name)
+		t.clear.Set("disabled", false)
+		setText(t.fit, "Reading saved recording…")
+		t.player.Set("src", src)
+		t.source = t.player.Get("src").String()
+	})
 	fail := func() {
+		saved := !strings.HasPrefix(t.source, "blob:")
 		clear()
 		t.input.Set("value", "")
 		setText(t.fit, "Can’t play this file. Try another MP3 or WAV.")
+		if saved {
+			setText(t.fit, "Recording unavailable. Check source files in Readiness.")
+		}
 	}
 	d.on(t.player, "error", func(js.Value) {
 		if t.source != "" && t.player.Get("error").Truthy() {

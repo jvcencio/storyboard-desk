@@ -16,6 +16,57 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
+func TestWorkspaceGoClientSavedSongs(t *testing.T) {
+	s := testStore(t)
+	s.lab = true
+	p, e := seedLab(s, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	p = versionFixture(t, s, p)
+	before := storeHashes(t, s.path)
+	reader, e := openInspection(s.path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer reader.Close()
+	id := shotText(p, "id")
+	inspect, inspectorURL := editorBrowser(t, &workspaceHandler{store: reader, csrf: "test"})
+	if e = chromedp.Run(inspect, chromedp.Navigate(inspectorURL+pageURL(id, "music", "", "")+"#recordings"), browserReady(), chromedp.Click("#recordings details:last-of-type summary", chromedp.ByQuery), chromedp.Evaluate("document.querySelector('#recordings').scrollIntoView()", nil)); e != nil {
+		t.Fatal(e)
+	}
+	labScreens(t, inspect, true)("song-history")
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: s, csrf: "lab"})
+	run := func(actions ...chromedp.Action) {
+		t.Helper()
+		if e := chromedp.Run(ctx, actions...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	ready := func(e string) chromedp.Action {
+		return chromedp.Poll(e, nil, chromedp.WithPollingTimeout(5*time.Second))
+	}
+	click := func(sel string) chromedp.Action { return chromedp.Click(sel, chromedp.ByQuery) }
+	top := chromedp.Evaluate("document.querySelector('#audition').scrollIntoView()", nil)
+	run(chromedp.EmulateViewport(1410, 1050), chromedp.Navigate(origin+pageURL(id, "audition", "", "")+"#audition"), browserReady(),
+		chromedp.Evaluate(`window.q=s=>document.querySelector(s);window.current=()=>q('#audition audio:not([hidden])')`, nil),
+		ready(`!document.querySelector('#audition audio[src]') && !performance.getEntriesByType("resource").some(r=>r.name.endsWith(".wav"))`),
+		click(".audition-recordings summary"), click("[data-use-recording=A]"),
+		ready(`current()?.duration===21 && q("[data-timings]").value==="4.500 | Crossing"`),
+		chromedp.Evaluate(`q("[data-saved-song]").selectedIndex=1`, nil), click("[data-use-recording=B]"),
+		ready(`!q("[data-track=B] [data-listen]").disabled && current()?.duration===21`),
+		click("[data-track=B] [data-listen]"), ready(`current()?.duration===18&&q("[data-cue-ms='6000']")?.textContent.includes("Verse 02 / Over the ridge")&&!q("[data-timings]").value.includes("Crossing")`),
+		click("[data-cue-ms='6000']"), ready(`q("[data-song-shot]").selectedIndex===2 && !current().seeking`), top)
+	snap := labScreens(t, ctx, false)
+	snap("saved-songs")
+	run(chromedp.EmulateViewport(390, 844), top)
+	snap("saved-songs-mobile")
+	run(click("[data-track=A] [data-listen]"), ready(`current()?.duration===21&&current().currentTime===6&&q("[data-current-cue]").textContent==="Crossing"`))
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("versions changed project files")
+	}
+}
+
 func TestWorkspaceGoClientSongAuditions(t *testing.T) {
 	s := testStore(t)
 	s.lab = true

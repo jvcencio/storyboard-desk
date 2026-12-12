@@ -15,7 +15,8 @@ const sunoTimingRequest = "Use the official Suno connector to read existing lyri
 func auditionSlot(name string) gosx.Node {
 	return cls("div", "audition-slot", attrs("data-track", name),
 		el("label", txt("Take "+name+" · MP3 or WAV"), el("input", attrs("type", "file", "accept", ".mp3,.wav,audio/mpeg,audio/wav", "data-local-track", ""))),
-		cls("div", "audition-actions", el("button", attrs("type", "button", "data-listen", "", "disabled", "", "aria-pressed", "false"), txt("Listen to "+name)),
+		cls("div", "saved-file", attrs("data-saved-name", "", "hidden", "")),
+		cls("div", "audition-actions", el("button", attrs("type", "button", "data-listen", "", "disabled", "", "aria-pressed", "false"), txt("Select "+name)),
 			el("button", attrs("type", "button", "data-clear-track", "", "disabled", "", "aria-label", "Clear take "+name), txt("Clear"))),
 		el("span", attrs("class", "fine", "data-fit", "", "role", "status"), txt("No file selected")),
 		el("audio", attrs("preload", "metadata", "controls", "controls", "hidden", "", "aria-label", "Take "+name)))
@@ -47,6 +48,7 @@ func (w workspacePage) auditionView() gosx.Node {
 				cls("div", "audition-caption", el("strong", attrs("data-song-title", "")), el("span", attrs("data-song-clock", "")), el("span", attrs("data-song-line", ""))),
 				el("label", txt("Jump to shot"), el("select", opts...))),
 			cls("div", "audition-source",
+				w.recordingPicker(),
 				cls("div", "audition-pair", auditionSlot("A"), auditionSlot("B")),
 				cls("div", "audition-player", el("strong", attrs("data-listening", ""), txt("Choose a track to begin")), el("div", attrs("data-transport", "")),
 					el("label", txt("Picture starts at song second"), el("input", attrs("data-offset", "", "type", "number", "min", "0", "step", "0.001", "value", "0", "disabled", ""))),

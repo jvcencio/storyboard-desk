@@ -37,7 +37,7 @@ func openInspection(dir string) (*ProjectStore, error) {
 
 func inspectionView(view string) bool {
 	switch view {
-	case "", "board", "readiness", "episode", "library", "review", "sections":
+	case "", "board", "readiness", "episode", "library", "review", "sections", "music":
 		return true
 	}
 	return false

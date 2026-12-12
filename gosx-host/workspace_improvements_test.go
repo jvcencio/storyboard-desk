@@ -20,7 +20,7 @@ func TestInspectionNoLockNoWrites(t *testing.T) {
 	}
 	defer reader.Close()
 	h := &workspaceHandler{store: reader, csrf: "token"}
-	for _, view := range []string{"board", "readiness", "episode", "review", "library", "sections"} {
+	for _, view := range []string{"board", "readiness", "episode", "review", "library", "sections", "music"} {
 		body := labPage(t, h, pageURL(id, view, "", ""), 200)
 		if strings.Contains(body, `method="post"`) || !strings.Contains(body, "Read-only inspection") {
 			t.Fatalf("editing controls on inspection %s", view)

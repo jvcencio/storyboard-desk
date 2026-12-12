@@ -160,10 +160,14 @@ func (w workspacePage) uploadForm(kind string) gosx.Node {
 		accept = ".png,.jpg,.jpeg,.webp"
 		children = append(children, w.field("/upload", "Reference title", "title", "", "text"), w.field("/upload", "Reference notes", "notes", "", "textarea"))
 	}
+	action := "Copy into project"
 	if kind == "soundtrack" {
 		accept = ".wav"
+		if object(w.project, "soundtrack") != nil {
+			action = "Make this WAV the current song"
+		}
 	}
-	children = append(children, el("label", txt("Choose a file · up to 256 MiB"), el("input", attrs("type", "file", "name", "file", "accept", accept, "required", "required"))), button("Copy into project"))
+	children = append(children, el("label", txt("Choose a file · up to 256 MiB"), el("input", attrs("type", "file", "name", "file", "accept", accept, "required", "required"))), button(action))
 	return el("form", children...)
 }
 func (w workspacePage) assetPreview(a ProjectDocument) gosx.Node {

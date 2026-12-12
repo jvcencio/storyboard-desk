@@ -95,8 +95,19 @@ func (w workspacePage) sectionSelector(endpoint string, sections []ProjectDocume
 	return el("label", txt("Song section"), el("select", options...))
 }
 func (w workspacePage) music() gosx.Node {
+	versions := songVersions(w.project)
+	if w.inspection() {
+		return w.recordingHistory(versions)
+	}
 	track := object(w.project, "soundtrack")
-	content := []any{el("h2", txt("Music & lyrics")), el("p", txt("Keep the original PCM WAV as the soundtrack. Footage is reviewed and exported as silent picture.")), w.uploadForm("soundtrack")}
+	content := []any{el("h2", txt("Music & lyrics")), el("p", txt("Keep the original PCM WAV as the soundtrack. Footage is reviewed and exported as silent picture."))}
+	if w.labMode() {
+		content = append(content, link("Compare recordings in Song auditions", w.href("audition", "")+"#audition", "ready-link"))
+	}
+	if track != nil {
+		content = append(content, cls("div", "recording-impact", el("strong", txt("Before changing the song")), el("p", txt(versions[0].title()+" · "+versions[0].counts())), txt("A different WAV becomes the current song. This file and its timings stay with the earlier version. Check the saved lyrics and shot lengths against the new recording.")))
+	}
+	content = append(content, w.uploadForm("soundtrack"))
 	if track != nil {
 		timing := musicTiming(w.project)
 		content = append(content, el("h3", txt(shotText(track, "original_name"))), el("audio", attrs("controls", "controls", "preload", "metadata", "src", mediaURL(shotText(w.project, "id"), shotText(track, "path")))), el("p", txt(fmt.Sprintf("Song %.1fs · planned %.1fs · covered %.1fs · gaps %.1fs", number(timing, "track_seconds"), number(timing, "planned_seconds"), number(timing, "covered_seconds"), number(timing, "gap_seconds")))))
@@ -115,6 +126,9 @@ func (w workspacePage) music() gosx.Node {
 	f := w.controls("/project")
 	f = append(f, hidden("music_video", "true"), w.field("/project", "Exact original lyrics", "lyrics", shotText(w.project, "lyrics"), "textarea"), button("Save lyrics"))
 	content = append(content, el("form", f...))
+	if len(versions) > 1 {
+		return gosx.Fragment(cls("section", "paper", content...), w.recordingHistory(versions[1:]))
+	}
 	return cls("section", "paper", content...)
 }
 func (w workspacePage) sections() gosx.Node {
