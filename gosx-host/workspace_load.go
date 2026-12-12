@@ -93,11 +93,13 @@ func sameRegularFile(previous, current os.FileInfo) bool {
 }
 
 type workspaceIndex struct {
-	id       string
-	usage    map[string][]scoutUse
-	next     map[string]sidebarEntry
-	selected projectSnapshot
-	issues   []string
+	id        string
+	usage     map[string][]scoutUse
+	next      map[string]sidebarEntry
+	selected  projectSnapshot
+	issues    []string
+	overview  map[string]*projectOverview
+	cancelled func() error
 }
 
 func (b *workspaceIndex) skip(id string, err error) {
@@ -108,6 +110,9 @@ func (b *workspaceIndex) record(p projectSnapshot, info os.FileInfo) {
 	d := p.document
 	id := shotText(d, "id")
 	b.next[id] = sidebarEntry{info, sidebarSummary(d)}
+	if b.overview != nil {
+		b.overview[id] = summarizeBoard(p)
+	}
 	if b.usage != nil {
 		indexScoutUses(b.usage, p)
 	}

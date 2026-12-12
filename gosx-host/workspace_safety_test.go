@@ -222,14 +222,18 @@ func TestLibraryBoundedAndReadOnly(t *testing.T) {
 }
 
 func BenchmarkWorkspaceTenBoards(b *testing.B) {
-	benchmarkWorkspaceTenBoards(b, false)
+	benchmarkWorkspaceTenBoards(b, false, "board")
 }
 
 func BenchmarkWorkspaceTenBoardsCold(b *testing.B) {
-	benchmarkWorkspaceTenBoards(b, true)
+	benchmarkWorkspaceTenBoards(b, true, "board")
 }
 
-func benchmarkWorkspaceTenBoards(b *testing.B, cold bool) {
+func BenchmarkOverviewTenBoards(b *testing.B) {
+	benchmarkWorkspaceTenBoards(b, false, "overview")
+}
+
+func benchmarkWorkspaceTenBoards(b *testing.B, cold bool, view string) {
 	s, id := workspaceBoardFixture(b)
 	other, err := s.Load(id)
 	if err != nil {
@@ -252,7 +256,8 @@ func benchmarkWorkspaceTenBoards(b *testing.B, cold bool) {
 		}
 	}
 	h := &workspaceHandler{store: s, csrf: "benchmark"}
-	path := pageURL(id, "board", "", "")
+	s.lab = view == "overview"
+	path := pageURL(id, view, "", "")
 	r := httptest.NewRequest("GET", "http://127.0.0.1:4444"+path, nil)
 	labPage(b, h, path, 200)
 	w := benchmarkResponseWriter{header: httptest.NewRecorder().Header()}

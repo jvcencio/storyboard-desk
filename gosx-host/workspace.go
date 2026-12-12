@@ -39,12 +39,14 @@ type workspacePage struct {
 	quoteID                                             string
 	projects                                            []ProjectDocument
 	projectIssues                                       []string
+	overview                                            map[string]*projectOverview
 	project, shot                                       ProjectDocument
 	csrf, view, scene, message                          string
 	promptProvider                                      string
 	library                                             libraryQuery
 	showDrawing                                         bool
 	readinessFilter                                     string
+	showActivity                                        bool
 	pendingGeneration                                   []generationSummary
 	sectionID, reviewFrom                               string
 	files                                               *fileReport
@@ -566,6 +568,14 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 		scoutUsage = map[string][]scoutUse{}
 	}
 	index := workspaceIndex{id: id, usage: scoutUsage}
+	if query.Get("view") == "overview" {
+		if !(h.store.inspect || h.store.lab) || r.Method != http.MethodGet || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+			http.NotFound(rw, r)
+			return
+		}
+		index.overview = map[string]*projectOverview{}
+		index.cancelled = r.Context().Err
+	}
 	projects, err := h.store.workspaceProjects(&index)
 	project := index.selected
 	if err != nil {
@@ -587,6 +597,7 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	}
 	w.scoutSearch = query.Get("q")
 	w.readinessFilter = query.Get("show")
+	w.showActivity = query.Get("open") == "activity"
 	w.sectionID = query.Get("section")
 	if query.Get("start") == "here" {
 		w.reviewFrom = query.Get("shot")
@@ -632,7 +643,10 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 			}
 		}
 	}
-	if w.view == "readiness" && w.project != nil {
+	if index.overview != nil {
+		w.overview = index.overview
+		w.countGenerationJobs()
+	} else if w.view == "readiness" && w.project != nil {
 		w.readGenerationActivity()
 	} else if !w.inspection() {
 		h.loadPageFeatures(&w)
@@ -644,9 +658,16 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 
 func (w workspacePage) render() gosx.Node {
 	nav := []any{}
+	if w.inspection() || w.labMode() {
+		class := "project-link"
+		if w.view == "overview" {
+			class += " active"
+		}
+		nav = append(nav, link("All projects · Overview", "/?view=overview", class))
+	}
 	for _, p := range w.projects {
 		class := "project-link"
-		if shotText(p, "id") == shotText(w.project, "id") {
+		if w.view != "overview" && shotText(p, "id") == shotText(w.project, "id") {
 			class += " active"
 		}
 		view := "board"
@@ -671,7 +692,11 @@ func (w workspacePage) render() gosx.Node {
 	if w.submission.Submitted() && !downloadForm(w.submission.Name) {
 		saveStatus = "Unsaved changes"
 	}
-	main := []any{cls("header", "topbar", txt("WORKBENCH / "+shotText(w.project, "title")), cls("span", "fine", attrs("id", "download-status", "role", "status")), cls("span", "status", attrs("id", "save-status"), txt(saveStatus)))}
+	title := shotText(w.project, "title")
+	if w.overview != nil {
+		title = "All projects"
+	}
+	main := []any{cls("header", "topbar", txt("WORKBENCH / "+title), cls("span", "fine", attrs("id", "download-status", "role", "status")), cls("span", "status", attrs("id", "save-status"), txt(saveStatus)))}
 	if w.labMode() {
 		note := "Temporary workspace · provider requests disabled"
 		banner := []any{el("strong", txt("Storyboard Lab"))}
@@ -705,7 +730,9 @@ func (w workspacePage) render() gosx.Node {
 		}
 		main = append(main, cls("div", "error", attrs("role", "alert"), txt(message)))
 	}
-	if w.inspection() && w.project == nil {
+	if w.overview != nil {
+		main = append(main, w.projectOverview())
+	} else if w.inspection() && w.project == nil {
 		main = append(main, cls("section", "paper", el("h1", txt("No readable projects found"))))
 	} else if w.view == "scouting" && w.project == nil {
 		main = append(main, w.scoutShelf())

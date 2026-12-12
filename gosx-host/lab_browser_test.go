@@ -40,6 +40,40 @@ func labScreens(t *testing.T, ctx context.Context, inspect bool) func(string) {
 	}
 }
 
+func TestWorkspaceGoClientOverview(t *testing.T) {
+	s := testStore(t)
+	overviewFixture(t, s)
+	before := storeHashes(t, s.path)
+	r, e := openInspection(s.path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer r.Close()
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: r})
+	run := func(a ...chromedp.Action) {
+		t.Helper()
+		if err := chromedp.Run(ctx, a...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap := labScreens(t, ctx, true)
+	run(chromedp.EmulateViewport(1410, 930), chromedp.Navigate(origin+"/?view=overview"), browserReady())
+	snap("overview")
+	run(chromedp.EmulateViewport(390, 844), chromedp.Evaluate("document.querySelector('#overview').scrollIntoView()", nil))
+	snap("overview-mobile")
+	for _, sel := range []string{"#overview a[href*='show=activity']", ".overview-row a[href*='open=activity']"} {
+		res, err := chromedp.RunResponse(ctx, chromedp.Click(sel, chromedp.ByQuery))
+		if err != nil || res == nil || res.Status != 200 {
+			t.Fatalf("following %s: %v %v", sel, res, err)
+		}
+		run(browserReady())
+	}
+	run(browserText("#open-items[open] summary", "Review 3 open items"), chromedp.WaitVisible("#open-items .activity-item", chromedp.ByQuery))
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("overview wrote to workspace")
+	}
+}
+
 func TestWorkspaceGoClientReadinessActivity(t *testing.T) {
 	s := testStore(t)
 	p := activityFixture(t, s)

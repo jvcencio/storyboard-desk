@@ -390,6 +390,11 @@ func (s *ProjectStore) scanProjects(browse *workspaceIndex) ([]ProjectDocument, 
 	projects := []ProjectDocument{}
 	for _, entry := range entries {
 		// Ignore private creation staging and auxiliary directories (cloud etc.).
+		if browse != nil && browse.cancelled != nil {
+			if e := browse.cancelled(); e != nil {
+				return nil, e
+			}
+		}
 		if !projectIDPattern.MatchString(entry.Name()) {
 			continue
 		}
@@ -413,7 +418,7 @@ func (s *ProjectStore) scanProjects(browse *workspaceIndex) ([]ProjectDocument, 
 			}
 			return nil, e
 		}
-		if browse != nil && browse.usage == nil && entry.Name() != browse.id {
+		if browse != nil && browse.usage == nil && browse.overview == nil && entry.Name() != browse.id {
 			if cached, ok := s.sidebar[entry.Name()]; ok && sameRegularFile(cached.file, info) {
 				browse.next[entry.Name()] = cached
 				projects = append(projects, cached.summary)

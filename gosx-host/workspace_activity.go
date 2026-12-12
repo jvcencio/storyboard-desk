@@ -157,5 +157,9 @@ func (w workspacePage) activityPanel(planning []planningJob, notes []ProjectDocu
 	} else if w.inspection() {
 		note = "Saved details for this project only. Refresh to see status changes in the editor."
 	}
-	return cls("details", "readiness-activity", el("summary", txt("Review "+countLabel(total, "open item"))), cls("p", "fine", txt(note)), cls("div", "activity-list", attrs("tabindex", "0", "aria-label", "Open project items"), fragment(rows...)))
+	attributes := attrs("id", "open-items")
+	if w.showActivity {
+		attributes = append(attributes, gosx.Attr("open", "open"))
+	}
+	return cls("details", "readiness-activity", attributes, el("summary", txt("Review "+countLabel(total, "open item"))), cls("p", "fine", txt(note)), cls("div", "activity-list", attrs("tabindex", "0", "aria-label", "Open project items"), fragment(rows...)))
 }

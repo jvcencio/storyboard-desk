@@ -49,7 +49,7 @@ func inspectionRequest(r *http.Request) bool {
 	}
 	switch r.URL.Path {
 	case "/":
-		return inspectionView(r.URL.Query().Get("view"))
+		return r.URL.Query().Get("view") == "overview" || inspectionView(r.URL.Query().Get("view"))
 	case "/workspace.css", "/download/readiness":
 		return true
 	}

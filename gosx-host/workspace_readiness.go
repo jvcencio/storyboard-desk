@@ -183,7 +183,7 @@ func (w workspacePage) readiness() gosx.Node {
 	return el("section", items...)
 }
 
-func (w workspacePage) readinessReviews(base string, stale int) gosx.Node {
+func (w workspacePage) openProjectItems() ([]ProjectDocument, []planningJob, error) {
 	var open []ProjectDocument
 	var planning []planningJob
 	for _, n := range list(w.project, "cut_notes") {
@@ -199,6 +199,11 @@ func (w workspacePage) readinessReviews(base string, stale int) gosx.Node {
 			}
 		}
 	}
+	return open, planning, e
+}
+
+func (w workspacePage) readinessReviews(base string, stale int) gosx.Node {
+	open, planning, e := w.openProjectItems()
 	jobText := countLabel(len(w.pendingGeneration), "unfinished generation request")
 	if w.hasTrial() {
 		jobText = "Generation receipts stayed in the original workspace"

@@ -53,6 +53,8 @@ If a second window saves while you are editing a shot in the lab, **Review your 
 
 Choose **Inspect** from **Storyboard Desk Tools.command** and select a workspace folder. Storyboard, Readiness, Episode map, Review sequence, Music & lyrics, Song sections, Media Library and Exports are available without starting background workers or taking the writer lock. Refresh to see newly saved revisions. All edits are disabled and the inspector cannot make paid requests. A warning identifies unreadable projects. Their files remain in place.
 
+Choose **All projects · Overview** in the sidebar to compare saved revisions. The counters filter projects by footage gaps, starter approvals, outdated direction, open items and full shot coverage. Follow a count in a project row to see those shots or expand its open items. Full shot coverage means every selected clip has enough measured time. Use **Readiness** to check the actual files, song sections and locked performances before exporting. The overview reads projects individually, so a save during the scan may appear on the next refresh.
+
 ### Check a release before delivery
 
 In **Exports**, the newest files appear first. Choose **Verify ZIP** beside a release to check the picture, audio, caption and artwork files listed in its manifest. Use option **8** in **Storyboard Desk Tools.command** for an exported release ZIP stored elsewhere. Both checks read the archive in place. They confirm that its contents match its own manifest. They cannot confirm who made it or whether it is the latest edit. Check the version, picture and sound before delivery.
