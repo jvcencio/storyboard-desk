@@ -54,6 +54,9 @@ func (w workspacePage) briefNavigation() gosx.Node {
 	}
 	if w.labMode() && len(w.shots) > 1 {
 		parts = append(parts, link("Move shot…", w.href("order", sid)+"#move-shot", "ready-link"))
+		if current+1 < len(w.shots) {
+			parts = append(parts, link("Adjust next cut…", w.href("cut", sid)+"#adjust-cut", "ready-link"))
+		}
 	}
 	parts = append(parts, link("Takes", w.href("library", sid)+"#takes", "ready-link"), link("Review from here", w.href("review", sid)+"&start=here#sequence", "ready-link"))
 	return cls("nav", "brief-nav", parts...)

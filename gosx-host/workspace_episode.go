@@ -70,6 +70,9 @@ func (w workspacePage) episode() gosx.Node {
 		}
 		links = append(links, link("Open shot ↗", pageURL(id, "board", sid, "")+"#shot-editor", "ready-link"),
 			link("Review from here", pageURL(id, "review", sid, "")+"&start=here#sequence", "ready-link"))
+		if w.labMode() && !w.shared && i+1 < len(w.shots) {
+			links = append(links, link("Adjust next cut…", pageURL(id, "cut", sid, "")+"#adjust-cut", "ready-link"))
+		}
 		rows = append(rows, cls("article", "episode-row", attrs("id", anchor, "data-end", audition.Seconds(to), "data-number", numberText),
 			cls("span", "shot-number", txt(numberText)), el("div", details...), cls("nav", "episode-links", attrs("aria-label", "Shot "+numberText), fragment(links...))))
 	}

@@ -591,6 +591,27 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .impact-list {margin:16px 0;overflow-wrap:anywhere}
 .impact-list li {padding-block:5px;font-size:13px}
 .move-confirm {display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.cut-tool {scroll-margin-top:12px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.cut-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:15px 0 18px}
+.cut-shot {display:grid;grid-template-columns:minmax(100px,42%) minmax(0,1fr);gap:15px;align-items:center;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.cut-shot .card-art {width:100%;min-height:100%;aspect-ratio:16/9;display:grid;place-items:center}
+.cut-shot>div {padding:14px 12px 14px 0}
+.cut-shot h3 {margin:0 0 7px;font-size:15px}
+.cut-shot p {margin:4px 0 0}
+.cut-controls,.cut-controls form {display:flex;align-items:end;flex-wrap:wrap;gap:12px;min-width:0}
+.cut-controls {margin:14px 0}
+.cut-controls form {flex:0 1 575px}
+.cut-controls form>label {margin:0;min-width:0;flex:1 1 180px}
+.cut-controls form>button {margin:0}
+.cut-controls select {text-overflow:ellipsis}
+.cut-controls .fine {padding-bottom:10px}
+.cut-preview {border-top:1px solid var(--line);margin-top:18px;padding-top:8px}
+.rehearse-cut output {min-width:132px}
+.rehearse-cut input {height:26px;cursor:ew-resize}
+.cut-shot[aria-current] {background:#edf2e5;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+@media(max-width:600px){.rehearse-cut .pair-controls {display:grid;grid-template-columns:1fr 1fr;gap:8px}.rehearse-cut .pair-controls button {margin:0;padding:9px 4px;font-size:12px}.rehearse-cut input {grid-column:1/-1;width:100%}.rehearse-cut output {min-width:0;font-size:12px}}
+@media(max-width:1020px){.cut-shot {display:flex;align-items:stretch;flex-direction:column;gap:0}.cut-shot .card-art {min-height:0}.cut-shot>div {padding:12px}.cut-shot h3 {font-size:13px}.cut-shot strong {font-size:14px}.cut-pair {gap:9px}}
+@media(max-width:600px){.cut-controls form>* {width:100%}.cut-controls .fine {padding:0}.cut-controls {gap:6px}}
 @media(max-width:815px){
  .order-picker {grid-template-columns:1fr}
  .move-row {grid-template-columns:40px minmax(0,1fr) 46px;gap:6px}

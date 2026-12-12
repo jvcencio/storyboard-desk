@@ -51,6 +51,11 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    Printable storyboard saves an offline HTML file with small pictures
    and timings. Open it in your browser to print or save a PDF. Review
    the content first and turn off browser headers to hide local paths.
+   In a shot brief or Episode map, choose Adjust next cut to move the
+   boundary with the next shot. Preview before saving. Try Play saved
+   cut and Play proposed cut. Later shots stay in sync. Undo cut is
+   available until the next save on this board.
+
 5. Open Song auditions and Try two example tracks. Select B and choose
    the Chorus cue. Expand Match a song moment to a cut, select shot 030
    and click Match cut. Switch to A. Both choruses now start on shot 030.

@@ -30,6 +30,7 @@ type workspaceHandler struct {
 	sheetMu       sync.Mutex
 	takeUndoMu    sync.Mutex
 	takeEdits     map[string]*takeEdit
+	cutEdits      map[string]*cutUndo
 	previews      gridPreviews
 	onSave        func(int)
 }
@@ -45,6 +46,7 @@ type workspacePage struct {
 	projectIssues                                       []string
 	overview                                            map[string]*projectOverview
 	lastTake                                            *takeEdit
+	lastCut                                             *cutUndo
 	project, shot                                       ProjectDocument
 	csrf, view, scene, message                          string
 	promptProvider                                      string
@@ -57,6 +59,7 @@ type workspacePage struct {
 	sectionID, reviewFrom, cueID                        string
 	gapQuery                                            url.Values
 	moveTarget, moveSide                                string
+	cutAt, cutRevision                                  string
 	files                                               *fileReport
 	submission                                          action.View
 	nativeSave                                          bool
@@ -467,6 +470,13 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 						return
 					}
 				}
+			case "/adjust-cut", "/undo-cut":
+				if !h.store.lab {
+					http.NotFound(rw, r)
+					return
+				}
+				view = "cut"
+				updated, err = h.changeCut(id, sid, rev, values, r.URL.Path == "/undo-cut")
 			case "/move-to":
 				if !h.store.lab {
 					http.NotFound(rw, r)
@@ -543,6 +553,9 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		if view == "scouting" && r.URL.Path == "/scout-promote" {
 			q = scoutReturnQuery(id, values)
 		}
+		if view == "cut" {
+			q.Set("scene", values.Get("scene_filter"))
+		}
 		if view == "sections" {
 			q.Set("section", values.Get("section"))
 			q.Set("scene", values.Get("scene_filter"))
@@ -583,6 +596,9 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/move-to" {
 		target = pageURL(id, "board", sid, "") + "#active-shot"
+	}
+	if r.URL.Path == "/adjust-cut" || r.URL.Path == "/undo-cut" {
+		target = pageURL(id, "cut", sid, values.Get("scene_filter")) + "#adjust-cut"
 	}
 	if h.store.lab && view == "music" && (r.URL.Path == "/edit-cue" || r.URL.Path == "/music-cue") {
 		target += "#song-cues"
@@ -727,6 +743,19 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 		w.view = "board"
 	}
 	w.selectShot(query.Get("shot"))
+	if w.view == "cut" {
+		if !w.labMode() || w.shared || w.shot == nil || shotText(w.shot, "id") != query.Get("shot") {
+			http.NotFound(rw, r)
+			return
+		}
+		w.lastCut = h.previousCut(id, query.Get("shot"), documentRevision(w.project))
+		if submission.Submitted() {
+			w.submission = action.View{}
+			w.message += ". No timing changed. Preview the cut again."
+		} else {
+			w.cutAt, w.cutRevision = query.Get("at"), query.Get("revision")
+		}
+	}
 	if w.view == "order" {
 		if !w.labMode() || w.shared || w.shot == nil || shotText(w.shot, "id") != query.Get("shot") {
 			http.NotFound(rw, r)
@@ -912,6 +941,8 @@ func (w workspacePage) render() gosx.Node {
 			main = append(main, cls("nav", "tabs", attrs("aria-label", "Workspace views"), fragment(tabs...)))
 		}
 		switch w.view {
+		case "cut":
+			main = append(main, w.cutView())
 		case "order":
 			main = append(main, w.orderView())
 		case "audition":
