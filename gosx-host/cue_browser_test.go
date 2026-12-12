@@ -40,6 +40,8 @@ func TestWorkspaceGoClientCueEditor(t *testing.T) {
 		js(`window.q=s=>document.querySelector(s);window.song=q("#song-cues").parentElement.querySelector('audio')`),
 		chromedp.SendKeys("#song-cues input[type=search]", "REFRAIN 3.125", chromedp.ByQuery),
 		poll(`q("#song-cues [data-cue-browser] [role=status]").textContent==="1 of 3 cues"`),
+		js(`(()=>{const b=q("#song-cues li:not([hidden]) button");b.click();b.click()})()`),
+		poll(`song.paused && !q("#song-cues [data-playing]")`),
 		click("#song-cues li:not([hidden]) button"), poll(`!song.paused && song.currentTime>=3.125 && song.currentTime<4.5`),
 		click("#song-cues li:not([hidden]) button"), poll(`song.paused`))
 	nav("#song-cues li:not([hidden]) a")
@@ -48,7 +50,12 @@ func TestWorkspaceGoClientCueEditor(t *testing.T) {
 		poll(`q("#song-cues [name=start_seconds]").value==="4.625" && q("#song-cues [name=end_seconds]").value==="5.125"`),
 		js(`q("#song-cues").scrollIntoView()`))
 	snap("cue-editor")
-	run(click("[data-listen-draft]"), poll(`!song.paused && song.currentTime>=4.625`), poll(`song.paused && Math.abs(song.currentTime-5.125)<.01`))
+	run(js(`window.draftStarts=[];window.rejected=0;
+        window.addEventListener("unhandledrejection",()=>window.rejected++);
+        song.addEventListener('playing',()=>draftStarts.push(song.currentTime));
+		(()=>{const b=q('[data-listen-draft]');b.click();b.click();q('#song-cues li button').click();b.click()})()`),
+		poll(`draftStarts.some(t=>t>=4.62 && t<5.125)`),
+		poll(`song.paused && Math.abs(song.currentTime-5.125)<.01 && !rejected && !q("#song-cues [data-playing]")`))
 	run(chromedp.EmulateViewport(390, 844), js(`q("#song-cues").scrollIntoView()`))
 	snap("cue-editor-mobile")
 	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {

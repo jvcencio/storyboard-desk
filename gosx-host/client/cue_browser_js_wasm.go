@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall/js"
 
+	"m31labs.dev/gosx/client/jsutil"
 	"m31labs.dev/gosx/game/host"
 )
 
@@ -103,7 +104,11 @@ func mountCueBrowser(ctx context.Context, root js.Value) func() {
 	frames := host.NewFrameSourceJS()
 	frame := -1
 	until := 0.
+	generation := 0
+	pendingStart := -1.
 	stop := func() {
+		generation++
+		pendingStart = -1
 		if playing.Truthy() {
 			if playing.Equal(preview) {
 				setText(preview, "Listen to draft")
@@ -123,14 +128,28 @@ func mountCueBrowser(ctx context.Context, root js.Value) func() {
 			stop()
 			return
 		}
-		if player.Get("currentTime").Float() >= until {
+		if pendingStart < 0 && !player.Get("seeking").Bool() && player.Get("currentTime").Float() >= until {
 			player.Call("pause")
-			player.Set("currentTime", until)
+			seek(player, until)
 			stop()
 			return
 		}
 		frame = frames.RequestFrame(tick)
 	}
+	// Competing seeks can leave a PCM decoder waiting at the previous
+	// buffer boundary. Finish the in-flight seek, then use only the latest.
+	applySeek := func(js.Value) {
+		if pendingStart < 0 || player.Get("readyState").Int() == 0 || player.Get("seeking").Bool() {
+			return
+		}
+		start := pendingStart
+		pendingStart = -1
+		if player.Get("currentTime").Float() != start {
+			seek(player, start)
+		}
+	}
+	scope.on(player, "loadedmetadata", applySeek)
+	scope.on(player, "seeked", applySeek)
 	play := func(row js.Value, start, end float64) {
 		if playing.Equal(row) && !player.Get("paused").Bool() {
 			player.Call("pause")
@@ -148,16 +167,33 @@ func mountCueBrowser(ctx context.Context, root js.Value) func() {
 			return
 		}
 		until = end
-		player.Set("currentTime", start)
-		player.Call("play")
+		pendingStart = start
+		applySeek(js.Undefined())
+		request := generation
+		promise := player.Call("play")
 		playing = row
 		row.Call("setAttribute", "data-playing", "true")
 		if row.Equal(preview) {
 			setText(preview, "Pause draft")
 		}
-		if until > start {
-			frame = frames.RequestFrame(tick)
-		}
+		// Pause, rapid cue changes and switching recordings can interrupt
+		// play() before it resolves. Only the active request owns the timer.
+		go func() {
+			_, err := jsutil.AwaitPromiseContext(scope.ctx, promise)
+			if scope.disposed || generation != request {
+				return
+			}
+			if err != nil {
+				if !strings.Contains(err.Error(), "AbortError") {
+					setText(status, "Playback could not start. Check the recording and try again.")
+				}
+				stop()
+				return
+			}
+			if end > start {
+				tick(0)
+			}
+		}()
 	}
 	scope.on(list, "click", func(e js.Value) {
 		btn := closest(e.Get("target"), "button")
@@ -193,7 +229,7 @@ func mountCueBrowser(ctx context.Context, root js.Value) func() {
 		}
 	}
 	scope.on(root.Get("ownerDocument"), "visibilitychange", func(js.Value) {
-		if frame >= 0 && root.Get("ownerDocument").Get("hidden").Bool() {
+		if playing.Truthy() && root.Get("ownerDocument").Get("hidden").Bool() {
 			player.Call("pause")
 			stop()
 		}
@@ -204,6 +240,10 @@ func mountCueBrowser(ctx context.Context, root js.Value) func() {
 			stop()
 		}
 	})
-	scope.on(player, "ended", func(js.Value) { stop() })
-	return func() { stop(); scope.Dispose() }
+	scope.on(player, "ended", func(js.Value) {
+		if player.Get("ended").Bool() {
+			stop()
+		}
+	})
+	return func() { stop(); scope.Dispose(); player.Call("pause") }
 }
