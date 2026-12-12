@@ -132,6 +132,8 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
 7. In Plan a new storyboard from this take, preview the shot list.
    Choose Play plan to follow the timing. Click a shot number to
    listen from that cut. Press Escape to stop.
+   Take shot timings to an editor offers a CSV and a shot-number
+   subtitle guide. Lay the SRT over the song from zero to see cuts.
    To start from an instrumental, choose Musical bars. For sample B,
    try a first downbeat of 1.500 seconds and 80 BPM in 4/4. Or pause
    at 13.500 seconds and choose Measure four bars. Bar markers stay

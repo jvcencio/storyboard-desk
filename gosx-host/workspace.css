@@ -618,6 +618,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .audition-draft .audition-actions {gap:12px 18px;align-items:end}
 .audition-draft form.audition-actions>* {margin:0}
 .audition-draft .draft-source {max-width:18rem;margin-bottom:12px}
+.audition-draft .draft-guides {padding:12px 0;border-bottom:1px solid var(--line)}
 .audition-draft .bar-plan {margin:0 0 16px;padding:1px 14px;background:#eff2e8;border-left:3px solid var(--accent)}
 .audition-draft .bar-plan input {width:8rem}
 .audition-draft .song-copy {margin-top:18px;background:var(--paper);padding:14px;border:1px solid var(--line);border-radius:6px;overflow-wrap:anywhere}

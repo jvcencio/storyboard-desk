@@ -85,6 +85,8 @@ Choose a take with timings and open **Plan a new storyboard from this take**. Pi
 
 Choose **Play plan** to hear the song while the proposed list highlights each shot. Select a shot number to start at its cut. Press Escape to stop. This plays the chosen take from its own song time and leaves the main playhead in place.
 
+Under **Take shot timings to an editor**, the CSV gives each planned shot’s start, end, duration and format. It includes the titles and notes shown in the preview. The SRT shows only shot numbers, each held until the next cut. Place it at the start of the full song to check the rhythm in an editor. These downloads use the new shot list after grouping and splitting.
+
 **Create new lab board** opens an independent project in a new tab. Your audition stays open. **Download template** saves a reusable JSON file for **A new story → Start from a template**. Both options leave out the audio, saved cue list, other media and approvals.
 
 For a board with sound, open **Include a WAV and cue times**. Check the filename and cue count, then choose **Copy WAV and create new lab board**. This sends the chosen file and timings to the local lab. Use a PCM WAV up to 64 MiB, either example, or a working WAV prepared from your MP3. The lab verifies the recording and its duration, then opens **Music & lyrics** on the new board. Every cue keeps its song time, even when several cues share a shot. Cues get numbers unless you opt in to labels. Saved project tracks stay with their original boards.

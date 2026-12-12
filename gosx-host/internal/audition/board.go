@@ -1,9 +1,12 @@
 package audition
 
 import (
+	"encoding/csv"
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/jvcencio/storyboard-desk/gosx-host/internal/sheet"
 )
 
 // A new project template contains no old identities, local file names,
@@ -79,6 +82,25 @@ func DraftBoard(duration, minimum int64, cues []Cue, aspect string, labels bool)
 		}
 	}
 	return out, nil
+}
+
+// Use the finished shot boundaries after grouping and subdivision. Each
+// numbered overlay holds until the next shot, including the final tail.
+// Both guides are derived from the reviewed draft alone.
+func (d Draft) CutGuides() (string, string) {
+	var table, overlay strings.Builder
+	w := csv.NewWriter(&table)
+	w.UseCRLF = true
+	w.Write([]string{"Shot", "Start (s)", "End (s)", "Duration (s)", "Format", "Title", "Sound notes"})
+	for i, shot := range d.Shots {
+		length := Millis(shot.Duration)
+		end := shot.Start + length
+		n := fmt.Sprintf("Shot %03d", (i+1)*10)
+		w.Write([]string{n, Seconds(shot.Start), Seconds(end), Seconds(length), d.Aspect, sheet.Text(shot.Title), sheet.Text(shot.Sound)})
+		fmt.Fprintf(&overlay, "%d\r\n%s --> %s\r\n%s\r\n\r\n", i+1, captionClock(shot.Start, ','), captionClock(end, ','), n)
+	}
+	w.Flush()
+	return table.String(), overlay.String()
 }
 
 // A plain object lets the browser encode JSON without adding a second

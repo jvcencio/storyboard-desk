@@ -21,6 +21,21 @@ func (d *songDesk) bindDraft() {
 	results := query(root, "[data-plan-result]")
 	submit := query(root, "[type=submit]")
 	download := query(root, "[data-draft-download]")
+	guides := query(root, ".draft-guides")
+	csv, srt := query(guides, "[data-guide-csv]"), query(guides, "[data-guide-srt]")
+	var plan audition.Draft
+	offerGuides := func() {
+		if !guides.Get("open").Bool() || len(plan.Shots) == 0 || attr(csv, "href") != "" {
+			return
+		}
+		table, overlay := plan.CutGuides()
+		blob := func(s, mime string) js.Value {
+			return js.Global().Get("Blob").New([]any{s}, map[string]any{"type": mime + ";charset=utf-8"})
+		}
+		offerDownload(csv, blob(table, "text/csv"), "shot-list.csv")
+		offerDownload(srt, blob(overlay, "application/x-subrip"), "shot-numbers.srt")
+	}
+	d.on(guides, "toggle", func(js.Value) { offerGuides() })
 	data := query(root, "[name=template]")
 	rows := query(root, "[data-plan-rows]")
 	planAudio := d.bindPlanAudio(root, rows)
@@ -61,6 +76,9 @@ func (d *songDesk) bindDraft() {
 			every.Set("value", values.every)
 		}
 		if url != "" {
+			hideDownload(csv)
+			hideDownload(srt)
+			plan = audition.Draft{}
 			releaseObjectURL(url)
 			url = ""
 			download.Call("removeAttribute", "href")
@@ -190,6 +208,8 @@ func (d *songDesk) bindDraft() {
 			setText(notice, fmt.Sprintf("Take %s · %d %s · %s s · %d bar markers at %s BPM. The current board and lyric cues stay unchanged.", t.name, count, unit, audition.Seconds(duration), len(markers), bpm.Get("value").String()))
 		}
 		d.plannedCues = markers
+		plan = draft
+		offerGuides()
 		results.Call("setAttribute", "data-plan-duration", strconv.FormatInt(duration, 10))
 		download.Set("href", url)
 		data.Set("value", json)

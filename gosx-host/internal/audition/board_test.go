@@ -1,10 +1,42 @@
 package audition
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"strings"
 	"testing"
 )
+
+func TestCutGuides(t *testing.T) {
+	cues := []Cue{{0, "=Intro"}, {500, "Echo"}, {3125, "雪, dawn"}, {15000, "Finale"}}
+	for _, labels := range []bool{false, true} {
+		d, err := DraftBoard(18250, 3000, cues, "16:9", labels)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, srt := d.CutGuides()
+		rows, err := csv.NewReader(strings.NewReader(data)).ReadAll()
+		if err != nil || len(rows) != 5 {
+			t.Fatal(err, rows)
+		}
+		if rows[1][2] != "3.125" || rows[2][2] != "9.062" || rows[4][2] != "18.250" || rows[4][3] != "3.250" {
+			t.Fatal(rows)
+		}
+		if labels && (rows[1][5] != "'=Intro" || !strings.Contains(rows[1][6], "Echo") || rows[2][5] != "雪, dawn") {
+			t.Fatal(rows)
+		}
+		if !labels && strings.Contains(data, "Intro") || strings.Contains(srt, "Intro") || strings.Contains(srt, "雪") {
+			t.Fatal(data, srt)
+		}
+		if !strings.HasSuffix(srt, "00:00:15,000 --> 00:00:18,250\r\nShot 040\r\n\r\n") {
+			t.Fatal(srt)
+		}
+		sheet, e := ReadSheet(srt, "review.srt", "", 18250, 0, "")
+		if e != nil || sheet.Count != 4 || !strings.Contains(sheet.Text, "9.062 | Shot 030") {
+			t.Fatal(sheet, e)
+		}
+	}
+}
 
 func TestDraftTimings(t *testing.T) {
 	cues := []Cue{{0, "First line"}, {1250, "Echo"}, {3625, "Chorus"}, {15000, "Outro"}, {15620, "End"}}

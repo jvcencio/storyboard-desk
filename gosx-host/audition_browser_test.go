@@ -302,10 +302,27 @@ func TestWorkspaceGoClientAuditionDraft(t *testing.T) {
 	if e != nil || err != nil || shotText(empty, "template_kind") != "storyboard-project-v1" || len(list(empty, "shots")) != 4 || strings.Contains(string(raw), "Chorus") {
 		t.Fatal("invalid download", err, e)
 	}
-	run(click("[data-with-labels]"), poll(`q('[data-plan-result]').hidden && !draft() && !q('[data-draft-download]').hasAttribute('href')`),
+	run(click(".draft-guides>summary"), poll(`q("[data-guide-csv]").href && q("[data-guide-srt]").href`),
+		click("[data-with-labels]"), poll(`q('[data-plan-result]').hidden && !draft() && !q('[data-draft-download]').hasAttribute('href') && !q("[data-guide-csv]").hasAttribute("href") && !q("[data-guide-srt]").hasAttribute("href")`),
 		js(`q('[data-timings]').value="0 | Opening\n1 | The road\n3.125 | Chorus\n9 | Return\n15 | Closing chord";q('[data-timings]').dispatchEvent(new Event('input'))`),
 		click("[data-plan-shots]"), poll(`JSON.parse(draft()).shots[0].duration===3.125 && draft().includes("Chorus")`), top)
 	snap("audition-draft")
+	for _, guide := range []struct{ key, name, contains string }{
+		{"csv", "shot-list.csv", "3.125 s · Chorus"}, {"srt", "shot-numbers.srt", "00:00:03,125 --> 00:00:09,000\r\nShot 020"},
+	} {
+		run(click("[data-guide-" + guide.key + "]"))
+		var contents []byte
+		for deadline := time.Now().Add(4 * time.Second); time.Now().Before(deadline); {
+			contents, e = os.ReadFile(filepath.Join(dir, guide.name))
+			if e == nil && len(contents) > 0 {
+				break
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		if !strings.Contains(string(contents), guide.contains) || strings.Contains(string(contents), "Crossing at Dawn") || guide.key == "srt" && strings.Contains(string(contents), "Chorus") {
+			t.Fatal(guide.name, string(contents), e)
+		}
+	}
 	run(chromedp.EmulateViewport(390, 844), top)
 	snap("audition-draft-mobile")
 	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
