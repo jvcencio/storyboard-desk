@@ -99,6 +99,7 @@ type songDesk struct {
 	resetCaptions                                func()
 	clearDraft                                   func()
 	plannedCues                                  []audition.Cue
+	stopPlan                                     func()
 	refreshComparison                            func()
 	retimePairs                                  func(*songTake, string)
 	cueRows                                      []cueRow
@@ -184,6 +185,7 @@ func mountAudition(parent context.Context, root js.Value) func() {
 		query(root, "[data-transport]").Call("appendChild", t.player)
 		d.bindTrack(t)
 		d.on(t.player, "play", func(js.Value) {
+			d.stopPlan()
 			d.stopRehearsal()
 			if t != d.active {
 				t.player.Call("pause")

@@ -103,7 +103,14 @@ func TestWorkspaceGoClientCreateSong(t *testing.T) {
 	run(preview...)
 	run(poll(`q("[data-plan-notice]").textContent.includes("6 bar markers") && q("[data-plan-rows]").textContent.includes("Bar 5") && q("[data-timings]").value.includes("Chorus")`),
 		js(`q("[data-song-draft]").scrollIntoView()`))
+	run(js(`window.plan=q("[data-plan-player]");window.heard=q("[data-transport] audio:not([hidden])");heard.muted=true`),
+		click("[data-plan-jump='030']"),
+		poll(`!plan.paused && plan.currentTime>=7.5 && q("[data-plan-rows] [aria-current] [data-plan-jump='030']") && heard.paused && heard.currentTime===13.5`))
 	snap("bar-plan")
+	run(js(`plan.currentTime=13.75`), poll(`q("[data-plan-clock]").textContent.includes("Shot 050")`),
+		chromedp.KeyEvent("\u001b"), poll(`plan.paused && !plan.hasAttribute("src") && !q("[data-plan-rows] [aria-current]") && heard.currentTime===13.5`),
+		click("[data-plan-play]"), poll(`!plan.paused && plan.currentTime<2 && q("[data-plan-clock]").textContent.includes("Shot 010")`),
+		click("[data-plan-play]"), poll(`plan.paused && heard.currentTime===13.5 && q("[data-timings]").value.includes("Chorus")`))
 	barBoard, posted := save()
 	barCues := list(barBoard, "music_cues")
 	if bytes.Contains(posted, []byte("Chorus")) || len(barCues) != 6 || shotText(barCues[4], "label") != "Bar 5" || number(barCues[4], "seconds") != 13.5 || number(list(barBoard, "shots")[0], "duration") != 4.5 {
@@ -115,8 +122,8 @@ func TestWorkspaceGoClientCreateSong(t *testing.T) {
 		poll(`q("[data-plan-notice]").textContent.includes("3 bar markers") && !q("[data-plan-result]").hidden && !q("[data-timings]").value`),
 		chromedp.EmulateViewport(390, 844), js(`q("[data-song-draft]").scrollIntoView()`))
 	snap("bar-plan-mobile")
-	run(js(`q("[data-bar-bpm]").value=0;q("[data-bar-bpm]").dispatchEvent(new Event("input",{bubbles:true}))`),
-		poll(`q("[data-plan-result]").hidden && !q("[data-draft-download]").hasAttribute("href")`),
+	run(click("[data-plan-play]"), poll(`!plan.paused`), js(`q("[data-bar-bpm]").value=0;q("[data-bar-bpm]").dispatchEvent(new Event("input",{bubbles:true}))`),
+		poll(`plan.paused && !plan.hasAttribute("src") && q("[data-plan-result]").hidden && !q("[data-draft-download]").hasAttribute("href")`),
 		click("[data-plan-shots]"), poll(`q("[data-plan-notice]").textContent.includes("40 to 200")`),
 		chromedp.EmulateViewport(1410, 930), js(`setPlan("[data-plan-source]","cues")`), click("[data-with-labels]"))
 	wav := fixtureWAV(8)

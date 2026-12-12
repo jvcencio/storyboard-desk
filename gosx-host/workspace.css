@@ -624,6 +624,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .audition-draft .song-copy button {margin:0;white-space:normal;max-width:100%}
 .draft-shots>div:first-child {position:sticky;top:0;background:var(--sidebar);color:var(--white);font-weight:600}
 .draft-shots>div:nth-child(even) {background:var(--paper)}
+.draft-shots>div[aria-current=true] {background:#e3ebcf;box-shadow:inset 3px 0 var(--accent)}
+.draft-shots .draft-jump {font:inherit;color:var(--sidebar);padding:0;background:transparent;border:none;min-height:0;text-align:left;text-decoration:underline;text-underline-offset:3px;align-self:start}
+.audition-draft .draft-audio {align-items:center;margin-bottom:10px;font-variant-numeric:tabular-nums}
+.draft-audio span {flex:1 1 180px}
+.draft-audio button[aria-pressed=true] {background:var(--sidebar);color:white}
 .audition-draft .draft-labels {flex-direction:row;align-items:center;padding-bottom:8px}
 .audition-draft .draft-shots {max-height:265px;overflow:auto;border-block:1px solid var(--line)}
 .draft-shots>div {display:grid;grid-template-columns:55px 95px 86px minmax(0,1fr);padding:8px;gap:8px;font-variant-numeric:tabular-nums}

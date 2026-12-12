@@ -23,6 +23,7 @@ func (d *songDesk) bindDraft() {
 	download := query(root, "[data-draft-download]")
 	data := query(root, "[name=template]")
 	rows := query(root, "[data-plan-rows]")
+	planAudio := d.bindPlanAudio(root, rows)
 	notice := query(root, "[data-plan-notice]")
 	minimum := query(root, "[data-shot-min]")
 	aspect := query(root, "[name=draft_aspect]")
@@ -43,6 +44,7 @@ func (d *songDesk) bindDraft() {
 	var url string
 	d.clearDraft = func() {
 		d.plannedCues = nil
+		planAudio(nil)
 		panel.Set("hidden", mode.Get("value").String() != "bars")
 		if t := d.active; loaded != t || t != nil && version != t.wave.generation {
 			loaded = t
@@ -152,8 +154,15 @@ func (d *songDesk) bindDraft() {
 		list := doc.Call("createDocumentFragment")
 		add := func(values ...string) {
 			row := doc.Call("createElement", "div")
-			for _, s := range values {
+			for i, s := range values {
 				cell := doc.Call("createElement", "span")
+				if i == 0 && s != "Shot" {
+					cell = doc.Call("createElement", "button")
+					cell.Set("type", "button")
+					cell.Set("className", "draft-jump")
+					cell.Call("setAttribute", "data-plan-jump", s)
+					cell.Call("setAttribute", "aria-label", "Play plan from shot "+s)
+				}
 				setText(cell, s)
 				row.Call("appendChild", cell)
 			}
@@ -168,6 +177,7 @@ func (d *songDesk) bindDraft() {
 			add(fmt.Sprintf("%03d", (i+1)*10), audition.Seconds(shot.Start)+" s", fmt.Sprintf("%.3f s", shot.Duration), text)
 		}
 		rows.Call("appendChild", list)
+		planAudio(draft.Shots)
 		blob := js.Global().Get("Blob").New([]any{json}, map[string]any{"type": "application/json"})
 		url = js.Global().Get("URL").Call("createObjectURL", blob).String()
 		count := len(draft.Shots)
