@@ -53,6 +53,10 @@ Choose the data folder containing the projects. Inspection only reads saved
 versions. Refresh to see a newer save. For songs, choose a section name
 in Readiness to see preferred footage, gaps and the rough assembly.
 Previewing a saved range leaves the timing and original files alone.
+Exports lists saved downloads, latest first. Verify ZIP checks a release
+against its own manifest. Use 8 to check a release stored elsewhere.
+This reads the ZIP without extracting it. Check the version before delivery.
+Use 3 for a workspace checkpoint instead.
 
 Choose 7 to try an edit on one saved project. Leave the editor open,
 choose the workspace folder and enter a project number in Terminal.

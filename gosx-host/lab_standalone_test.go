@@ -108,6 +108,22 @@ func TestStandaloneLabAndInspection(t *testing.T) {
 			t.Fatal("missing isolation notice")
 		}
 	}
+	t.Run("verify_release", func(t *testing.T) {
+		releaseStore := testStore(t)
+		project, rel := releaseFixture(t, releaseStore)
+		release := filepath.Join(releaseStore.path, shotText(project, "id"), rel)
+		damaged := filepath.Join(tmp, "changed.zip")
+		changedRelease(t, release, damaged)
+		if out, err := run("-verify-release", release); err != nil || !strings.Contains(out, "4 files matched") {
+			t.Fatalf("release %v %s", err, out)
+		}
+		if out, err := run("-verify-release", damaged); err == nil || !strings.Contains(out, "Captions fingerprint changed") {
+			t.Fatalf("damaged release %v %s", err, out)
+		}
+		if _, err := run("-verify-release", release, "-data-dir", root); err == nil {
+			t.Fatal("mixed release verification with workspace open")
+		}
+	})
 	browse("Storyboard Lab", "Crossing at Dawn")
 	browse("Read-only inspection", shotText(p, "title"), "-inspect", "-data-dir", root)
 	browse("Storyboard Lab", "Independent copy from revision", "-lab-project", id, "-data-dir", root)

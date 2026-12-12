@@ -21,7 +21,7 @@ Use **Previous** and **Next** in the brief to step through the chosen scene. Tim
 
 Choose a scene and **Filter**, then select a count such as **Short clips**. **Download … CSV** saves this shot list with original shot numbers, full-sequence start times, targets, selected filenames, source ranges, direction status and scene audio locks. The sheet uses the revision shown on screen. Refresh first if someone else saved a change. Generation and planning activity, song coverage, audio locks and source file checks cover the whole project.
 
-**Check source files** on Readiness is optional. Use **Quick check** to spot missing or resized files. **Verify contents** reads files with saved checksums, so allow extra time on a large project. Both check current and earlier soundtracks, scene audio takes, visual references and every shot take, including binned ones. The report links shot issues back to their takes. Older files without checksums appear separately. The report describes the revision you opened and never repairs, replaces or moves media. Generated posters and unlisted files are outside this check.
+**Check source files** on Readiness is optional. Use **Quick check** to spot missing or resized files. **Verify contents** reads files with saved checksums, so allow extra time on a large project. Both check current and earlier soundtracks, release files, scene audio takes, visual references and every shot take, including binned ones. The report links shot issues back to their takes. Older files without checksums appear separately. The report describes the revision you opened and never repairs, replaces or moves media. Generated posters and unlisted files are outside this check.
 
 Open **Readiness** for a project overview. Choose a count to filter shots. The shot title opens the brief. The starter and footage columns open the corresponding library. Durations come from saved trim points and source metadata. A clip with no measured end is listed separately until you open the clip and save a range. A starter is optional for imported footage. Approvals refer to image generation.
 
@@ -45,7 +45,13 @@ Use **Preview impact** before a broad change. Review the affected shots and scen
 
 ### Read-only inspection
 
-Choose **Inspect** from **Storyboard Desk Tools.command** and select a workspace folder. Storyboard, Readiness, Episode map, Review sequence, Music & lyrics, Song sections and Media Library are available without starting background workers or taking the writer lock. Refresh to see newly saved revisions. All edits are disabled and the inspector cannot make paid requests. A warning identifies unreadable projects. Their files remain in place.
+Choose **Inspect** from **Storyboard Desk Tools.command** and select a workspace folder. Storyboard, Readiness, Episode map, Review sequence, Music & lyrics, Song sections, Media Library and Exports are available without starting background workers or taking the writer lock. Refresh to see newly saved revisions. All edits are disabled and the inspector cannot make paid requests. A warning identifies unreadable projects. Their files remain in place.
+
+### Check a release before delivery
+
+In **Exports**, the newest files appear first. Choose **Verify ZIP** beside a release to check the picture, audio, caption and artwork files listed in its manifest. Use option **8** in **Storyboard Desk Tools.command** for an exported release ZIP stored elsewhere. Both checks read the archive in place. They confirm that its contents match its own manifest. They cannot confirm who made it or whether it is the latest edit. Check the version, picture and sound before delivery.
+
+Choose **Readiness → Check source files → Verify contents** separately to check masters stored in the project. A release ZIP can remain intact even if its source files were damaged after export.
 
 ### Try a saved project while the editor stays open
 

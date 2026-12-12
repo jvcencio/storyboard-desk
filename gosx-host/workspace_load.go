@@ -197,13 +197,6 @@ func (h *workspaceHandler) loadPageFeatures(w *workspacePage) {
 		if err != nil {
 			w.planningError = err.Error()
 		}
-	case "exports":
-		files, err := h.store.Exports(id)
-		if err != nil {
-			w.message = err.Error()
-		} else {
-			w.exportFiles = files
-		}
 	case "generate", "scene-audio", "readiness":
 		cloud, err := h.store.Cloud()
 		if err != nil {

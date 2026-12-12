@@ -111,7 +111,7 @@ func (w workspacePage) fileChecks(base string) gosx.Node {
 		children = append(children, attrs("open", "open"))
 	}
 	children = append(children, el("summary", txt(summary)),
-		cls("p", "fine", txt("Checks every shot take, including binned takes, plus visual references, scene audio and all saved soundtrack versions. The quick check looks for missing, unreadable or resized files. Verify contents reads each file with a saved checksum and can take several minutes.")),
+		cls("p", "fine", txt("Checks every shot take, including binned takes, plus visual references, scene audio, saved soundtracks and release files. The quick check looks for missing, unreadable or resized files. Verify contents reads each file with a saved checksum and can take several minutes.")),
 		cls("div", "file-actions", link("Quick check", base+"&check=files#file-checks", "button secondary"), link("Verify contents", base+"&check=hashes#file-checks", "button secondary")))
 	if report != nil {
 		message := fmt.Sprintf("Revision %d · %s passed the quick check.", documentRevision(w.project), countLabel(report.matched, "file"))

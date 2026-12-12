@@ -334,6 +334,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 }
 .recording-history p {font-size:13px;margin:5px 0}
 .recording-history h3 {margin:20px 0 6px}
+.export-file {display:flex;align-items:center;flex-wrap:wrap;gap:10px;border-top:1px solid var(--line);padding:14px 0;overflow-wrap:anywhere}
+.export-file>div:first-child {flex:1 1 200px;min-width:0}
+.export-file .button {font-size:12px}
+.release-result {flex:1 1 100%;padding:10px 14px;background:#eff4e8;border-left:3px solid var(--accent);scroll-margin-top:80px}
+.release-result.failed {background:#fae9df;color:var(--danger);border-color:var(--danger)}
+@media(max-width:540px){
+ .export-file>div:first-child {flex-basis:100%}
+}
 .recording-impact {background:#f1f4e9;border-left:3px solid var(--accent);margin:12px 0 18px;padding:14px;font-size:13px;overflow-wrap:anywhere}
 .recording-impact p {margin:4px 0}
 .audition-match p,.audition-match span {font-size:12px;color:var(--muted)}

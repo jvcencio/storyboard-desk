@@ -67,6 +67,24 @@ func sourceRecords(p ProjectDocument, shots []ProjectDocument) iter.Seq[sourceRe
 				return
 			}
 		}
+		// Check dependencies saved with a release even if they have since
+		// disappeared from the list of available masters. Shared files are
+		// verified once unless the recorded size or hash disagrees.
+		releaseFile := func(a ProjectDocument, group string) bool {
+			return visit(sourceRecord{a, group + " · " + shotText(a, "role") + " · " + shotText(a, "original_name"), ""})
+		}
+		for _, v := range list(p, "release_masters") {
+			for _, a := range list(v, "files") {
+				if !releaseFile(a, "Release "+shotText(v, "version")) {
+					return
+				}
+			}
+		}
+		for _, a := range list(p, "release_files") {
+			if !releaseFile(a, "Release file") {
+				return
+			}
+		}
 		for _, ref := range list(p, "visual_references") {
 			if !visit(sourceRecord{ref, "Visual reference · " + shotText(ref, "title"), ""}) {
 				return

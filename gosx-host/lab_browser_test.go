@@ -40,6 +40,45 @@ func labScreens(t *testing.T, ctx context.Context, inspect bool) func(string) {
 	}
 }
 
+func TestWorkspaceGoClientReleaseCheck(t *testing.T) {
+	s := testStore(t)
+	p, rel := releaseFixture(t, s)
+	id := shotText(p, "id")
+	root := filepath.Join(s.path, id)
+	changedRelease(t, filepath.Join(root, rel), filepath.Join(root, "exports", "release-repacked.zip"))
+	before := storeHashes(t, s.path)
+	reader, e := openInspection(s.path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer reader.Close()
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: reader, csrf: "test"})
+	run := func(actions ...chromedp.Action) {
+		t.Helper()
+		if e := chromedp.Run(ctx, actions...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	verify := func(name, want string) {
+		t.Helper()
+		selector := "#exports a[href*='verify_release='][href*='" + name + "']"
+		if res, e := chromedp.RunResponse(ctx, chromedp.Click(selector, chromedp.ByQuery)); e != nil || res == nil || res.Status != 200 {
+			t.Fatalf("verification response %v %v", res, e)
+		}
+		run(browserReady(), browserText("#release-check", want))
+	}
+	snap := labScreens(t, ctx, true)
+	run(chromedp.EmulateViewport(1400, 900), chromedp.Navigate(origin+pageURL(id, "exports", "", "")+"#exports"), browserReady())
+	verify(filepath.Base(rel), "Verified River cut 2 · 4 files matched the release manifest")
+	snap("release-check")
+	run(chromedp.EmulateViewport(390, 844))
+	verify("release-repacked.zip", "Could not verify · Captions fingerprint changed")
+	snap("release-check-mobile")
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("verification changed the project")
+	}
+}
+
 func TestWorkspaceGoClientLab(t *testing.T) {
 	store := testStore(t)
 	store.lab = true

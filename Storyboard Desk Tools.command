@@ -22,6 +22,7 @@ printf '%s\n' 'Storyboard Desk Tools' \
   '5    Restore into a new folder' \
   '6    Try edits on a temporary copy of a checkpoint' \
   '7    Try edits on a copy of one saved project while the editor stays open' \
+  '8    Verify an exported release ZIP' \
   'Return to exit'
 printf '> '
 IFS= read -r choice
@@ -60,6 +61,10 @@ case "$choice" in
     workspace=$(choose_workspace) || exit 0
     exec "$app" -lab-project :pick -data-dir "$workspace"
     ;;
+  8)
+    source=$(/usr/bin/osascript -e 'POSIX path of (choose file of type {"zip"} with prompt "Choose an exported Storyboard Desk release ZIP")') || exit 0
+    exec "$app" -verify-release "$source"
+    ;;
   "") exit 0 ;;
-  *) printf '%s\n' 'Choose a number from 1 to 7.' >&2; exit 1 ;;
+  *) printf '%s\n' 'Choose a number from 1 to 8.' >&2; exit 1 ;;
 esac

@@ -31,7 +31,7 @@ type workspaceHandler struct {
 }
 type workspacePage struct {
 	shots                                               []ProjectDocument
-	exportFiles                                         []string
+	exportFiles                                         []exportFile
 	store                                               *ProjectStore
 	cloudState, quote                                   ProjectDocument
 	cloudError, drawError, handoffClaude, handoffIntake string
@@ -609,6 +609,16 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 		w.view = "board"
 	}
 	w.selectShot(query.Get("shot"))
+	if w.view == "exports" && w.project != nil {
+		verify := ""
+		if r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Site") != "cross-site" {
+			verify = query.Get("verify_release")
+		}
+		w.loadExports(r.Context(), verify)
+		if r.Context().Err() != nil {
+			return
+		}
+	}
 	if w.view == "readiness" && w.project != nil && r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Site") != "cross-site" {
 		if mode := query.Get("check"); mode == "files" || mode == "hashes" {
 			w.files = w.checkFiles(r.Context(), mode == "hashes")
@@ -740,7 +750,12 @@ func (w workspacePage) render() gosx.Node {
 		case "scouting":
 			main = append(main, w.scoutShelf())
 		case "exports":
-			main = append(main, w.releasePanel(), w.exports())
+			if w.inspection() {
+				main = append(main, w.releaseHistory())
+			} else {
+				main = append(main, w.releasePanel())
+			}
+			main = append(main, w.exports())
 		case "review":
 			if w.comparison != nil {
 				main = append(main, link("Compare cuts · "+w.comparison.Title, w.href("compare", ""), "button secondary"))

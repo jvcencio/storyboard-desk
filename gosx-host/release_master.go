@@ -270,6 +270,10 @@ func verifyReleaseArchive(path string) (string, int, error) {
 		return "", 0, err
 	}
 	defer z.Close()
+	return verifyReleaseContents(&z.Reader)
+}
+
+func verifyReleaseContents(z *zip.Reader) (string, int, error) {
 	files := map[string]*zip.File{}
 	for _, f := range z.File {
 		if files[f.Name] != nil {

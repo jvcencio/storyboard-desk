@@ -86,6 +86,16 @@ func run() error {
 	flag.Parse()
 	explicit := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	if explicit["verify-release"] {
+		if *verifyRelease == "" || flag.NFlag() != 1 || flag.NArg() != 0 {
+			return fmt.Errorf("use -verify-release with the path to one SBD release ZIP")
+		}
+		version, n, err := verifyReleaseArchive(*verifyRelease)
+		if err == nil {
+			fmt.Printf("Verified %q · %s matched the release manifest\n", version, countLabel(n, "file"))
+		}
+		return err
+	}
 	if *inspect {
 		for name := range explicit {
 			if name != "inspect" && name != "data-dir" && name != "no-open" {
@@ -143,16 +153,6 @@ func run() error {
 		if err == nil {
 			fmt.Printf("Verified checkpoint · %q · %s\n", c.Created, countLabel(len(c.Files), "file"))
 			c.health.print(os.Stdout)
-		}
-		return err
-	}
-	if *verifyRelease != "" {
-		if flag.NFlag() != 1 || flag.NArg() != 0 {
-			return fmt.Errorf("use -verify-release with the path to one SBD release ZIP")
-		}
-		version, n, err := verifyReleaseArchive(*verifyRelease)
-		if err == nil {
-			fmt.Printf("Verified %s · %d release files\n", version, n)
 		}
 		return err
 	}
