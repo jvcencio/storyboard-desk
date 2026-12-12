@@ -214,6 +214,14 @@ func mountAudition(parent context.Context, root js.Value) func() {
 	if exampleButton.Truthy() && attr(root, "data-example-start") == "songs" {
 		examples(js.Undefined())
 	}
+	// Only the explicit master link opts in. Resolve the current recording
+	// from this page, never a path, slot number or cue list in the URL.
+	if opt := query(root, "[data-audition-master]"); opt.Truthy() && len(d.takes) > 0 {
+		if src := attr(opt, "value"); strings.HasPrefix(src, "/media/") {
+			opt.Set("selected", true)
+			d.loadRecording(d.takes[0], src, attr(opt, "data-name"), attr(opt, "data-markers"), "Current master")
+		}
+	}
 	return func() {
 		d.stopRehearsal()
 		d.Dispose()

@@ -74,6 +74,7 @@ func (w workspacePage) auditionView() gosx.Node {
 			cls("div", "audition-source",
 				w.exampleAudition(), w.recordingPicker(),
 				cls("div", "audition-pair", auditionSlot("A"), auditionSlot("B")),
+				cls("div", "fine needs-work", attrs("data-same-recording", "", "role", "status", "hidden", ""), txt("A and B contain identical audio files. Choose another recording to compare versions, or keep both to try different start times.")),
 				cls("div", "audition-player", el("strong", attrs("data-listening", ""), txt("Choose a track to begin")), el("div", attrs("data-transport", "")),
 					el("label", txt("Picture starts at song second"), el("input", attrs("data-offset", "", "type", "number", "min", "0", "step", "0.001", "value", "0", "disabled", ""))),
 					el("button", attrs("type", "button", "data-start-here", "", "disabled", ""), txt("Start picture here"))),

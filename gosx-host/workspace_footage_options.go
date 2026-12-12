@@ -57,7 +57,7 @@ func footageOptions(r shotProgress, available func(ProjectDocument) bool) []foot
 			if !ok {
 				continue
 			}
-		} else if end-start+.0001 < target {
+		} else if mediafile.VisibleGap(target - (end - start)) {
 			continue
 		}
 		option.start, option.end = start, end

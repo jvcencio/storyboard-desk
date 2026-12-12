@@ -29,6 +29,8 @@ For files up to 64 MiB the browser can add a SHA-256 fingerprint of the audio to
 
 ### Compare two versions of a song
 
+On a lab copy with a saved master, open **Readiness → Audition current master**. The current recording opens paused in A with its cue and section starts. Selected clips are enabled when available. Choose an alternate WAV or MP3 in B, jump to a shot and try **Play A then B**. A warning appears if the two files have identical fingerprints, even under different names. You can still compare different offsets of the same recording. The regular **Song auditions** tab opens with empty slots.
+
 Open **Compare cue timing across A and B**. Unique labels match automatically, ignoring letter case and extra spaces. For repeated choruses or differently named sections, use **Pair unmatched cues**. Choose a time and label in each take, then **Pair cues**. A cue belongs to just one pair. The table shows where each cue currently lands on the board and how much earlier or later B arrives.
 
 Pairing leaves the cue lists and offsets alone. **Undo last pair** removes the latest manual match. **Undo alignment** reverses the last applied start separately. Direct text edits, timing imports and track changes clear manual pairs. Waveform moves keep the pairs intact. Include the comparison CSV if you need a record of your choices.
@@ -94,6 +96,10 @@ For a board with sound, open **Include a WAV and cue times**. Check the filename
 To keep the new board with its audio, use **Keep this project → Download project ZIP** in the new tab before closing the temporary lab.
 
 ## Readiness and takes
+
+**Starters to review** includes shots missing both a starter and a clip, plus unresolved starter selections. A clip can stand on its own. **Short clips** flags a measured gap of 1 ms or more. Smaller differences between frame lengths and shot times count toward coverage. Readiness shows their total and marks the individual takes. This leaves the exact media, trim points and song coverage totals unchanged.
+
+**Song coverage** compares the entire board’s planned duration with the master, even with a scene filter. Matching lengths do not guarantee that every shot has footage. If you edit shot by shot, section planning is optional. Once you add sections, check this panel for gaps, overlaps or timings from other recordings.
 
 In the lab or inspector, **Readiness → Shot list → Find footage for gaps** looks at the shots in the current filter. It checks for a longer trim of a short selection or up to three original takes on the same shot with enough measured time. It prioritizes clips marked Candidate and skips binned, avoided and placed takes. Open a suggestion to review the range or compare it against the current selection. The quick file check covers availability and saved size. Use **Verify contents** for checksum verification. You can try **Fit to shot** in the lab.
 

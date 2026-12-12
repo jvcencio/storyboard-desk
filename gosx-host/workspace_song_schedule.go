@@ -2,10 +2,12 @@ package main
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 
 	jsonv2 "github.com/go-json-experiment/json"
+	"github.com/jvcencio/storyboard-desk/gosx-host/internal/audition"
 	"m31labs.dev/gosx"
 )
 
@@ -84,6 +86,55 @@ func measureSongSchedule(p ProjectDocument) songSchedule {
 	}
 	result.gap, result.overlap = roundSeconds(result.gap), roundSeconds(result.overlap)
 	return result
+}
+
+// A board can be timed directly to a recording without a section plan.
+// Once any sections exist, keep reporting invalid or earlier plans too.
+func (s songSchedule) shotOnly() bool {
+	return s.duration > 0 && s.valid+s.earlier+s.invalid == 0
+}
+
+func songDifference(delta int64) string {
+	if delta > 0 {
+		return audition.Seconds(delta) + " s of song after picture"
+	}
+	if delta < 0 {
+		return audition.Seconds(-delta) + " s of picture after song"
+	}
+	return ""
+}
+
+func (s songSchedule) boardIssues(picture float64) string {
+	if s.shotOnly() {
+		return songDifference(audition.Millis(s.duration) - audition.Millis(picture))
+	}
+	return s.issues()
+}
+
+func songClock(seconds float64) string {
+	ms := audition.Millis(seconds)
+	return fmt.Sprintf("%d:%02d.%03d", ms/60000, ms/1000%60, ms%1000)
+}
+
+func (s songSchedule) pictureSummary(w workspacePage) gosx.Node {
+	// A scene filter narrows the shot list only. Sum before rounding.
+	var picture float64
+	for _, shot := range w.shots {
+		picture += number(shot, "duration")
+	}
+	text, style := songDifference(audition.Millis(s.duration)-audition.Millis(picture)), "needs-work"
+	if text == "" {
+		text, style = "Song and picture have the same length", ""
+	}
+	info := fmt.Sprintf("Full board %s · Master %s", songClock(picture), songClock(s.duration))
+	if s.shotOnly() {
+		info += " · Sections are optional for a shot-based edit."
+	}
+	row := []any{el("div", cls("strong", style, txt(text)), cls("div", "fine", txt(info)))}
+	if w.canAuditionMaster() {
+		row = append(row, link("Audition current master", w.auditionLink(), "button secondary"))
+	}
+	return cls("div", "readiness-head picture-summary", row...)
 }
 
 func (s songSchedule) issues() string {

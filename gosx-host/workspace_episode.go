@@ -80,13 +80,9 @@ func (w workspacePage) episode() gosx.Node {
 		items = append(items, cls("nav", "episode-scenes", attrs("aria-label", "Jump to scene"), fragment(jumps...)))
 	}
 	if song > 0 {
-		delta := song - audition.Millis(elapsed)
-		fit := "Song and picture have the same length"
-		if delta > 0 {
-			fit = audition.Seconds(delta) + " s of song after picture"
-		}
-		if delta < 0 {
-			fit = audition.Seconds(-delta) + " s of picture after song"
+		fit := songDifference(song - audition.Millis(elapsed))
+		if fit == "" {
+			fit = "Song and picture have the same length"
 		}
 		items = append(items, cls("div", "episode-track", attrs("data-episode-track", ""),
 			el("div", el("strong", txt(version.title())), cls("div", "fine", txt(fit))),

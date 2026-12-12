@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"os"
@@ -258,6 +259,79 @@ func TestWorkspaceGoClientSavedSongs(t *testing.T) {
 	run(click("[data-track=A] [data-listen]"), ready(`current()?.duration===21&&current().currentTime===6&&q("[data-current-cue]").textContent==="Crossing"`))
 	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
 		t.Fatal("versions changed project files")
+	}
+}
+
+func TestWorkspaceGoClientAuditionMaster(t *testing.T) {
+	s := testStore(t)
+	s.lab = true
+	p, e := seedLab(s, true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	id := shotText(p, "id")
+	wav := labScores["/lab-audio/first-light.wav"]()
+	p, e = s.ImportMedia(id, "", "soundtrack", "First light.wav", int64(len(wav)), bytes.NewReader(wav), documentRevision(p), "", "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	p, e = s.MusicCue(id, documentRevision(p), "Crossing", 6, nil, "", false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	hasClip := selectedAsset(list(p, "shots")[0], "clip") != nil
+	if !hasClip && os.Getenv("STORYBOARD_REQUIRE_FFMPEG") == "1" {
+		t.Fatal("missing sample clip")
+	}
+	tmp := t.TempDir()
+	same, other := filepath.Join(tmp, "Also first light.wav"), filepath.Join(tmp, "River pulse.wav")
+	for name, data := range map[string][]byte{same: wav, other: labScores["/lab-audio/river-pulse.wav"]()} {
+		if e = os.WriteFile(name, data, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	before := storeHashes(t, s.path)
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: s, csrf: "test"})
+	run := func(actions ...chromedp.Action) {
+		t.Helper()
+		if e := chromedp.Run(ctx, actions...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	snap := labScreens(t, ctx, false)
+	wait := func(expr string) chromedp.Action {
+		return chromedp.Poll(expr, nil, chromedp.WithPollingTimeout(6*time.Second))
+	}
+	click := func(sel string) chromedp.Action { return chromedp.Click(sel, chromedp.ByQuery) }
+	run(chromedp.EmulateViewport(1410, 1000), chromedp.Navigate(origin+pageURL(id, "readiness", "", "")+"#readiness"), browserReady(),
+		chromedp.Evaluate(`document.querySelector("#readiness").scrollIntoView()`, nil))
+	snap("master-coverage")
+	resp, e := chromedp.RunResponse(ctx, click("#song-coverage a[href*='listen=master']"))
+	if e != nil || resp == nil || resp.Status != 200 {
+		t.Fatalf("open current recording: %v %v", resp, e)
+	}
+	top := chromedp.Evaluate(`document.querySelector("#audition").scrollIntoView()`, nil)
+	run(browserReady(), chromedp.Evaluate(`window.q=s=>document.querySelector(s);window.a=q("[data-transport] audio")`, nil),
+		wait(`a.paused && a.duration===18 && q("[data-timings]").value==="6.000 | Crossing" && q("[data-track=B] [data-listen]").disabled`))
+	if hasClip {
+		if err := chromedp.Run(ctx, wait(`q("[data-motion-toggle]").checked && !q("[data-song-video]").hidden && q("[data-song-video]").paused`)); err != nil {
+			var details string
+			_ = chromedp.Run(ctx, chromedp.Evaluate(`(()=>{const v=q("[data-song-video]");return JSON.stringify([q("[data-motion-toggle]").checked,q("[data-motion-status]").textContent,v.readyState,v.hidden,v.paused,v.duration,v.currentTime,v.networkState,v.error?.message])})()`, &details))
+			t.Fatal(err, details)
+		}
+	}
+	run(top)
+	snap("master-audition")
+	pickB := func(name string) chromedp.Action {
+		return chromedp.SetUploadFiles("[data-track=B] input", []string{name}, chromedp.ByQuery)
+	}
+	run(pickB(same), wait(`!q("[data-same-recording]").hidden`), chromedp.EmulateViewport(390, 844),
+		chromedp.Evaluate(`q(".audition-pair").scrollIntoView()`, nil))
+	snap("master-duplicate-mobile")
+	run(click("[data-track=B] [data-clear-track]"), wait(`q("[data-same-recording]").hidden`),
+		pickB(other), click("[data-session] summary"), wait(`!q("[data-track=B] [data-listen]").disabled && !q("[data-session-download]").hidden && q("[data-same-recording]").hidden`))
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("audition changed saved files")
 	}
 }
 

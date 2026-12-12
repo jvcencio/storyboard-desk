@@ -63,7 +63,7 @@ func TestWorkspaceOverviewReadOnly(t *testing.T) {
 	for _, f := range []struct {
 		key string
 		n   int
-	}{{"activity", 1}, {"footage", 2}, {"covered", 1}, {"direction", 1}, {"starter", 3}} {
+	}{{"activity", 1}, {"footage", 2}, {"covered", 1}, {"direction", 1}, {"starter", 1}} {
 		body = labPage(t, h, path+"&show="+f.key, 200)
 		if n := strings.Count(body, "class=\"overview-row\""); n != f.n {
 			t.Errorf("filter %s gave %d rows", f.key, n)

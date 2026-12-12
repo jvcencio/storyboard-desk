@@ -8,6 +8,7 @@ import (
 
 	jsonv2 "github.com/go-json-experiment/json"
 	"github.com/go-json-experiment/json/jsontext"
+	"github.com/jvcencio/storyboard-desk/gosx-host/internal/mediafile"
 	"m31labs.dev/gosx"
 )
 
@@ -18,6 +19,7 @@ type shotProgress struct {
 	starter, clip                                string
 	stillName, clipName                          string
 	in, end                                      float64
+	rounding                                     float64
 	approved, selected, short, unmeasured, stale bool
 }
 
@@ -90,11 +92,15 @@ func measureShot(s, p ProjectDocument, index int) shotProgress {
 		case r.in < 0 || r.in >= r.end || take.Duration > 0 && r.end > take.Duration+.001:
 			r.unmeasured = true
 			r.clip = "Check range"
-		case available+0.0001 < target:
+		case mediafile.VisibleGap(target - available):
 			r.short = true
 			r.clip = sectionSeconds(target-available) + " short"
 		default:
 			r.clip = sectionSeconds(available) + " available"
+			if gap := target - available; gap > 1e-10 {
+				r.rounding = gap
+				r.clip += " · within 1 ms"
+			}
 		}
 	}
 	return r
@@ -105,7 +111,9 @@ func (r shotProgress) matches(filter string) bool {
 	case "direction":
 		return r.stale
 	case "starter":
-		return !r.approved
+		// A selected clip can stand alone. Keep a pending or broken
+		// starter selection visible even after a clip has been chosen.
+		return !r.approved && (!r.selected || shotText(r.shot, "selected_keyframe") != "")
 	case "missing":
 		return !r.selected
 	case "short":
@@ -144,18 +152,26 @@ func (w workspacePage) readiness() gosx.Node {
 	batch := newDirectionBatch(w.project, w.shots)
 	rows := w.progressRows(batch)
 	approved, selected, short, unknown, stale := 0, 0, 0, 0, 0
+	pendingStarters := 0
+	rounded, rounding := 0, 0.0
 	for _, r := range rows {
 		if r.stale {
 			stale++
 		}
 		if r.approved {
 			approved++
+		} else if r.matches("starter") {
+			pendingStarters++
 		}
 		if r.selected {
 			selected++
 		}
 		if r.short {
 			short++
+		}
+		if r.rounding > 0 {
+			rounded++
+			rounding += r.rounding
 		}
 		if r.unmeasured {
 			unknown++
@@ -185,9 +201,19 @@ func (w workspacePage) readiness() gosx.Node {
 	controls = append(controls, link("Review full sequence", pageURL(id, "review", "", ""), "button secondary"))
 	header := cls("div", "readiness-head", controls...)
 	metrics := cls("nav", "readiness-counts", attrs("aria-label", "Filter shots by readiness"),
-		counter("", "All shots", total), counter("selected", "Selected clips", selected), counter("missing", "Missing clips", total-selected), counter("short", "Short clips", short), counter("unknown", "Unmeasured", unknown), counter("starter", "Unapproved or missing starters", total-approved))
-	summary := fmt.Sprintf("Approved starters · %d of %d     /     Shots with enough footage · %d of %d", approved, total, selected-short-unknown, total)
-	items := []any{attrs("class", "readiness", "id", "readiness"), header, metrics, cls("p", "fine", txt(summary)), w.readinessReviews(base, stale), w.fileChecks(base + "&show=" + url.QueryEscape(w.readinessFilter))}
+		counter("", "All shots", total), counter("selected", "Selected clips", selected), counter("missing", "Missing clips", total-selected), counter("short", "Short clips", short), counter("unknown", "Unmeasured", unknown), counter("starter", "Starters to review", pendingStarters))
+	summary := fmt.Sprintf("Shots with enough footage · %d of %d", selected-short-unknown, total)
+	if approved+pendingStarters > 0 {
+		summary += fmt.Sprintf("   /   Approved starters · %d of %d", approved, approved+pendingStarters)
+	}
+	if approved+pendingStarters < total {
+		summary += "   /   Starter images are optional for shots with a selected clip."
+	}
+	items := []any{attrs("class", "readiness", "id", "readiness"), header, metrics, cls("p", "fine", txt(summary))}
+	if rounded > 0 {
+		items = append(items, cls("p", "fine", txt(fmt.Sprintf("Included in coverage · %s under target by less than 1 ms each (%.3f ms total).", countLabel(rounded, "clip"), rounding*1000))))
+	}
+	items = append(items, w.readinessReviews(base, stale), w.fileChecks(base+"&show="+url.QueryEscape(w.readinessFilter)))
 	if boolean(w.project, "music_video") {
 		items = append(items, w.sectionProgress())
 	}
@@ -369,12 +395,20 @@ func (w workspacePage) sectionProgress() gosx.Node {
 		return cls("section", "paper", content[0], content[1], link("Attach a soundtrack", w.href("music", ""), "ready-link"))
 	}
 	schedule := measureSongSchedule(w.project)
+	if schedule.duration > 0 {
+		content = append(content, schedule.pictureSummary(w))
+	}
+	if schedule.shotOnly() {
+		if w.canAuditionMaster() {
+			content = append(content, link("Plan sections", w.href("sections", "")+"&gap="+gapKey(w.project, 0)+"#gap-plan", "ready-link"))
+		}
+		return cls("section", "paper", content...)
+	}
 	content = append(content, schedule.summary(w))
 	data := ProjectDocument{"music_sections": w.project["music_sections"]}
 	prepareCoverage(data)
 	sections := list(data, "music_sections")
 	if len(sections) == 0 {
-		content = append(content, el("p", txt("Add sections to compare preferred footage with song timing.")))
 		return cls("section", "paper", content...)
 	}
 	var earlier []any

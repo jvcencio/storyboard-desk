@@ -2,6 +2,12 @@ package mediafile
 
 import "math"
 
+// VisibleGap reports a difference of at least one millisecond. Shot boundaries
+// are saved on a millisecond clock, while frame durations often include
+// fractional milliseconds. The epsilon keeps an exact 1 ms gap visible after
+// subtracting two floating-point timestamps. Never use this to extend a trim.
+func VisibleGap(seconds float64) bool { return seconds >= .001-1e-10 }
+
 // Fit keeps the in point unless there is too little footage after it.
 // Move it earlier only by the shortage, never beyond the source bounds.
 func Fit(start, duration, target float64) (float64, float64, bool) {

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/jvcencio/storyboard-desk/gosx-host/internal/mediafile"
 	"m31labs.dev/gosx"
 )
 
@@ -83,7 +84,7 @@ func pairTakeNote(p ProjectDocument, t libraryTake, chosen bool) string {
 		if available > 0 {
 			delta := available - number(t.shot, "duration")
 			note = sectionSeconds(available) + " available"
-			if delta < -.0001 {
+			if mediafile.VisibleGap(-delta) {
 				note += " · " + sectionSeconds(-delta) + " short"
 			} else {
 				note += " · Covers this shot"

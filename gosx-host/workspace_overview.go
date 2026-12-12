@@ -13,6 +13,7 @@ import (
 // these results with the sidebar, which has a different freshness contract.
 type projectOverview struct {
 	revision, shots, missing, short, unknown, approved, stale int
+	pendingStarters                                           int
 	seconds                                                   float64
 	generation, plans, notes                                  int
 	planningUnavailable                                       bool
@@ -29,6 +30,8 @@ func summarizeBoard(p projectSnapshot) *projectOverview {
 		s.seconds += number(r.shot, "duration")
 		if r.approved {
 			s.approved++
+		} else if r.matches("starter") {
+			s.pendingStarters++
 		}
 		if r.stale {
 			s.stale++
@@ -52,7 +55,7 @@ func summarizeBoard(p projectSnapshot) *projectOverview {
 			s.format += " · No master"
 			s.audio = "Master recording missing"
 		} else {
-			s.audio = measureSongSchedule(p.document).issues()
+			s.audio = measureSongSchedule(p.document).boardIssues(s.seconds)
 		}
 	case audioFirst(p.document):
 		s.format = "Audio first"
@@ -90,7 +93,7 @@ func (s projectOverview) matches(key string) bool {
 	case "footage":
 		return s.missing+s.short+s.unknown > 0
 	case "starter":
-		return s.approved < s.shots
+		return s.pendingStarters > 0
 	case "direction":
 		return s.stale > 0
 	case "activity":
@@ -220,8 +223,12 @@ func (s projectOverview) row(id string, name projectLabel) gosx.Node {
 			footage = append(footage, link(countLabel(v.n, v.label), ready+"&show="+v.key+"#readiness", "ready-link needs-work"))
 		}
 	}
-	review := []any{cls("p", "eyebrow", txt("Approvals & audio")), el("strong", txt(fmt.Sprintf("%d of %d starters approved", s.approved, s.shots)))}
-	if n := s.shots - s.approved; n > 0 {
+	starterStatus := "No starters to review"
+	if n := s.pendingStarters + s.approved; n > 0 {
+		starterStatus = fmt.Sprintf("%d of %d starters approved", s.approved, n)
+	}
+	review := []any{cls("p", "eyebrow", txt("Approvals & audio")), el("strong", txt(starterStatus))}
+	if n := s.pendingStarters; n > 0 {
 		review = append(review, link(countLabel(n, "starter")+" to review", ready+"&show=starter#readiness", "ready-link"))
 	}
 	if s.stale > 0 {

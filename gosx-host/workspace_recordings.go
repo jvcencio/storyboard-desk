@@ -103,6 +103,18 @@ func (v songVersion) markers() string {
 	return strings.Join(lines, "\n")
 }
 
+func (w workspacePage) canAuditionMaster() bool {
+	return w.labMode() && !w.shared && !w.inspection() && len(w.shots) > 0 && boolean(w.project, "music_video") && sourceKey(object(w.project, "soundtrack")).valid()
+}
+
+func (w workspacePage) auditionLink() string {
+	url := pageURL(shotText(w.project, "id"), "audition", "", "")
+	if w.canAuditionMaster() {
+		url += "&listen=master"
+	}
+	return url + "#audition"
+}
+
 func (w workspacePage) recordingPicker() gosx.Node {
 	options := []any{attrs("data-saved-song", "")}
 	for _, v := range songVersions(w.project) {
@@ -110,7 +122,11 @@ func (w workspacePage) recordingPicker() gosx.Node {
 			continue
 		}
 		src := mediaURL(shotText(w.project, "id"), shotText(v.track, "path"))
-		options = append(options, el("option", attrs("value", src, "data-name", shotText(v.track, "original_name"), "data-markers", v.markers()), txt(v.title()+" · "+v.counts())))
+		option := attrs("value", src, "data-name", shotText(v.track, "original_name"), "data-markers", v.markers())
+		if w.auditionMaster && v.current {
+			option = append(option, gosx.Attr("data-audition-master", ""))
+		}
+		options = append(options, el("option", option, txt(v.title()+" · "+v.counts())))
 	}
 	if len(options) == 1 {
 		return gosx.Fragment()

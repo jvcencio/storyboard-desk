@@ -59,6 +59,7 @@ type workspacePage struct {
 	referenceFilter                                     referenceQuery
 	showDrawing                                         bool
 	readinessFilter                                     string
+	auditionMaster                                      bool
 	showActivity                                        bool
 	pendingGeneration                                   []generationSummary
 	sectionID, reviewFrom, cueID                        string
@@ -786,7 +787,9 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	if w.view == "" {
 		w.view = "board"
 	}
-	if w.view == "audition" && w.sampleBoard() && r.Method == http.MethodGet {
+	if w.view == "audition" && r.Method == http.MethodGet && query.Get("listen") == "master" && w.canAuditionMaster() {
+		w.auditionMaster = true
+	} else if w.view == "audition" && w.sampleBoard() && r.Method == http.MethodGet {
 		if query.Get("example") == "songs" && object(w.project, "soundtrack") == nil {
 			w.example = "songs"
 		}

@@ -28,6 +28,7 @@ func (d *songDesk) bindComparison() {
 		return
 	}
 	a, b := d.takes[0], d.takes[1]
+	duplicate := query(d.root, "[data-same-recording]")
 	doc := root.Get("ownerDocument")
 	help, result := query(root, "[data-compare-help]"), query(root, "[data-compare-result]")
 	anchor, which := query(root, "[data-anchor-cue]"), query(root, "[data-adjust-take]")
@@ -264,6 +265,7 @@ func (d *songDesk) bindComparison() {
 		d.applyOffset(d.active.offset, d.picture)
 	})
 	d.refreshComparison = func() {
+		duplicate.Set("hidden", a.fingerprint == "" || a.fingerprint != b.fingerprint)
 		now := state()
 		if len(manual) > 0 {
 			for i, track := range now {
@@ -287,7 +289,7 @@ func (d *songDesk) bindComparison() {
 			}
 			return
 		}
-		// An async fingerprint result changes session eligibility only.
+		// Async fingerprint results do not change cue matches.
 		// Keep a partially chosen manual pair even before the first match.
 		if !rebuild && prepared == now {
 			return

@@ -3,12 +3,14 @@ package main
 import (
 	"errors"
 	"fmt"
-	"m31labs.dev/gosx"
-	"m31labs.dev/gosx/action"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/jvcencio/storyboard-desk/gosx-host/internal/mediafile"
+	"m31labs.dev/gosx"
+	"m31labs.dev/gosx/action"
 )
 
 type changeImpact struct {
@@ -149,7 +151,7 @@ func compareImpact(before, after ProjectDocument) changeImpact {
 		if number(n, "duration") > number(s, "duration") {
 			if a := selectedAsset(s, "clip"); a != nil && rangeEnd(a) > 0 {
 				missing := number(n, "duration") - (rangeEnd(a) - number(a, "in_seconds"))
-				if missing > .0001 {
+				if mediafile.VisibleGap(missing) {
 					impact.Footage = append(impact.Footage, name+" · "+sectionSeconds(missing)+" short")
 				}
 			}

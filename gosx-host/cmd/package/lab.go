@@ -59,6 +59,9 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    In Plans & handoffs, preview a revised plan. Choose project fields
    and shots, then Preview selection before applying checked changes.
 4. In Readiness, try filtering by scene and downloading the shot list.
+   Shots with selected clips can skip starter images. A selected starter
+   still needs its own review. Short clips shows gaps of 1 ms or more.
+   Smaller differences appear in the coverage summary and shot list.
    Find footage for gaps checks for same-shot options and longer trims.
    Open a suggestion, try Fit to shot and Play range before saving.
    Review from here jumps to a shot. Use the slider to check cut points.
@@ -92,6 +95,9 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    the brief. Check actual recordings by ear.
 6. In Song auditions, try a pair of local WAV or MP3 files. Jump to a
    shot and switch takes. Set a separate picture start on each take.
+   On a lab copy with a master, choose Readiness → Audition current master.
+   It opens paused in A with saved cues and available clips. Try another
+   version in B. The lab flags identical files when both hashes match.
    If the project has saved soundtracks, choose Use a saved recording to
    try a current or earlier WAV with its own cue and section starts.
    To bring an earlier WAV back, open Music & lyrics and expand its
@@ -157,8 +163,9 @@ Leave extra room for a temporary ZIP when downloading to the same drive.
 In Scene audio, set a cue beside a line and play different takes from it.
 For songs, choose a section name in Readiness to see preferred footage,
 gaps and the rough assembly.
-Song & scene audio in Overview finds unassigned song time, overlaps and
-scenes without a current lock. On an editable lab copy, choose Plan sections
+Without sections, Overview checks the song against the full board length.
+With a section plan it checks for gaps and overlaps. Song & scene audio
+also finds missing masters and scenes awaiting a lock. Choose Plan sections
 beside a gap to split it at selected saved cues. Listen before saving.
 Undo last section edit can reverse the whole group.
 Previewing a saved range leaves the timing and original files alone.

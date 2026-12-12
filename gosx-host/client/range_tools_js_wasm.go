@@ -85,13 +85,13 @@ func mountRangeTools(ctx context.Context, doc js.Value) func() {
 					break
 				}
 				message += fmt.Sprintf(" · %.2f s target", target.duration)
-				if gap := target.duration - length; gap > .0001 {
+				if gap := target.duration - length; mediafile.VisibleGap(gap) {
 					message += fmt.Sprintf(" · %.3f s short", gap)
 					if canFit {
 						message += fmt.Sprintf(" · Fit to shot suggests %.3f–%.3f s", from, to)
 					}
 					warn = true
-				} else if gap < -0.0001 {
+				} else if mediafile.VisibleGap(-gap) {
 					message += fmt.Sprintf(" · %.3f s extra", -gap)
 				} else {
 					message += " · On target"

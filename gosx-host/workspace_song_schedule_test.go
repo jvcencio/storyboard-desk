@@ -51,6 +51,65 @@ func TestSongScheduleIntervals(t *testing.T) {
 	}
 }
 
+func TestSongCoverageWithoutSectionPlan(t *testing.T) {
+	s := testStore(t)
+	s.lab = true
+	p, e := seedLab(s, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	id := shotText(p, "id")
+	wav := fixtureWAV(18)
+	p, e = s.ImportMedia(id, "", "soundtrack", "Master.wav", int64(len(wav)), bytes.NewReader(wav), documentRevision(p), "", "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	schedule := measureSongSchedule(p)
+	for _, tt := range []struct {
+		picture float64
+		want    string
+	}{
+		{18, ""}, {17.999, "0.001 s of song after picture"}, {18.001, "0.001 s of picture after song"},
+	} {
+		if got := schedule.boardIssues(tt.picture); got != tt.want {
+			t.Errorf("board %v gave %q, want %q", tt.picture, got, tt.want)
+		}
+	}
+	if songClock(59.9999) != "1:00.000" || songClock(252.76) != "4:12.760" {
+		t.Error("rounded the clock incorrectly")
+	}
+	before := storeHashes(t, s.path)
+	h := &workspaceHandler{store: s, csrf: "test"}
+	ready := pageURL(id, "readiness", "", "Valley")
+	body := labPage(t, h, ready, 200)
+	for _, want := range []string{"Full board 0:18.000 · Master 0:18.000", "Song and picture have the same length", "Plan sections", "Audition current master", "listen=master"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if strings.Contains(body, "outside sections") || strings.Contains(body, "No sections for current song") || !strings.Contains(labPage(t, h, "/?view=overview&show=audio", 200), "No projects match") {
+		t.Fatal("optional sections became an issue")
+	}
+	plain := pageURL(id, "audition", "", "")
+	if strings.Contains(labPage(t, h, plain, 200), "data-audition-master") || !strings.Contains(labPage(t, h, plain+"&listen=master", 200), "data-audition-master") {
+		t.Fatal("loading the master must require an explicit choice")
+	}
+	reader, e := openInspection(s.path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer reader.Close()
+	inspect := labPage(t, &workspaceHandler{store: reader}, ready, 200)
+	if strings.Contains(inspect, "listen=master") || strings.Contains(inspect, "Plan sections") || !strings.Contains(inspect, "Full board 0:18.000") || !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("inspection changed files or offered edits")
+	}
+	for _, s := range []songSchedule{{}, {duration: 18, earlier: 1}, {duration: 18, invalid: 1}, {duration: 18, valid: 1, gap: 1}, {duration: 18, valid: 2, overlap: 1}} {
+		if s.boardIssues(18) == "" {
+			t.Errorf("lost existing warning %+v", s)
+		}
+	}
+}
+
 func TestOverviewSongAndSceneAudio(t *testing.T) {
 	s := testStore(t)
 	song := episodeFixture(t, s)

@@ -16,6 +16,7 @@ type songMotion struct {
 	enabled, failed, playing bool
 	cut, version             int
 	in, out                  float64
+	lastSeek                 float64
 	message                  string
 }
 
@@ -38,6 +39,7 @@ func (m *songMotion) clear() {
 	m.stop()
 	m.version++
 	m.cut = -2
+	m.lastSeek = -1
 	m.failed = false
 	m.video.Set("hidden", true)
 	if attr(m.video, "src") != "" {
@@ -55,7 +57,8 @@ func (d *songDesk) bindMotion() {
 	d.motion = m
 	video.Set("muted", true)
 	toggle := query(d.root, "[data-motion-toggle]")
-	toggle.Set("checked", false)
+	m.enabled = query(d.root, "[data-audition-master]").Truthy()
+	toggle.Set("checked", m.enabled)
 	d.on(toggle, "change", func(js.Value) {
 		m.enabled = toggle.Get("checked").Bool()
 		m.clear()
@@ -125,7 +128,14 @@ func (d *songDesk) syncMotion() {
 	if playing {
 		tolerance = .1
 	}
-	if !v.Get("seeking").Bool() && math.Abs(v.Get("currentTime").Float()-at) > tolerance {
+	// A fragmented MP4 can begin with a positive presentation timestamp.
+	// Chrome clamps a seek to the first frame. Repeating that same request
+	// on every seeked event would keep a paused preview hidden forever.
+	if m.lastSeek != at {
+		m.lastSeek = -1
+	}
+	if !v.Get("seeking").Bool() && m.lastSeek != at && math.Abs(v.Get("currentTime").Float()-at) > tolerance {
+		m.lastSeek = at
 		seek(v, at)
 	}
 	if v.Get("readyState").Int() < 2 || v.Get("seeking").Bool() {

@@ -235,6 +235,32 @@ func TestReadinessSelectedMedia(t *testing.T) {
 	}
 }
 
+func TestReadinessClipWithoutStarter(t *testing.T) {
+	clip := ProjectDocument{"id": rawValue("v"), "kind": rawValue("clip"), "duration_seconds": rawValue(158.0 / 24)}
+	shot := ProjectDocument{"selected_clip": clip["id"], "duration": rawValue(6.584), "assets": rawValue([]ProjectDocument{clip})}
+	r := measureShot(shot, nil, 0)
+	if r.short || r.rounding <= 0 || r.rounding >= .001 || !r.selected || r.approved || r.matches("starter") || r.starter != "No starter" {
+		t.Fatalf("clip-only shot: %+v", r)
+	}
+	if !strings.Contains(pairTakeNote(nil, libraryTake{shot: shot, asset: clip}, true), "Covers this shot") {
+		t.Fatal("take comparison disagrees with readiness")
+	}
+	shot["selected_keyframe"] = rawValue("k")
+	if !measureShot(shot, nil, 0).matches("starter") {
+		t.Fatal("broken starter selection hidden by a clip")
+	}
+	still := ProjectDocument{"id": rawValue("k"), "kind": rawValue("keyframe")}
+	shot["assets"] = rawValue([]ProjectDocument{clip, still})
+	if !measureShot(shot, nil, 0).matches("starter") {
+		t.Fatal("pending starter approval hidden by a clip")
+	}
+	delete(shot, "selected_keyframe")
+	delete(shot, "selected_clip")
+	if !measureShot(shot, nil, 0).matches("starter") {
+		t.Fatal("empty shot omitted")
+	}
+}
+
 func TestReadinessMusicAndClipDurations(t *testing.T) {
 	s := ProjectDocument{"title": rawValue("Clip"), "selected_clip": rawValue("a"), "duration": rawValue(5)}
 	clip := ProjectDocument{"id": rawValue("a"), "kind": rawValue("clip"), "sha256": rawValue("v1"), "in_seconds": rawValue(2)}

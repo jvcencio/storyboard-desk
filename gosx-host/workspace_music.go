@@ -109,7 +109,7 @@ func (w workspacePage) music() gosx.Node {
 	content := []any{el("h2", txt("Music & lyrics")), el("p", txt("Keep the original PCM WAV as the soundtrack. Footage is reviewed and exported as silent picture."))}
 	if w.labMode() {
 		content = append(content, attrs("id", "music-editor"), w.undoSongForm())
-		content = append(content, link("Compare recordings in Song auditions", w.href("audition", "")+"#audition", "ready-link"))
+		content = append(content, link("Compare recordings in Song auditions", w.auditionLink(), "ready-link"))
 	}
 	if track != nil {
 		content = append(content, cls("div", "recording-impact", el("strong", txt("Before changing the song")), el("p", txt(versions[0].title()+" · "+versions[0].counts())), txt("A different WAV becomes the current song. This file and its timings stay with the earlier version. Check the saved lyrics and shot lengths against the new recording.")))
