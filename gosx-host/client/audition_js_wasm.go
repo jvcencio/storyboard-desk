@@ -195,14 +195,19 @@ func mountAudition(parent context.Context, root js.Value) func() {
 	d.paint(0)
 	d.bindTempo()
 	d.bindWave()
-	d.on(query(root, "[data-example-pair]"), "click", func(js.Value) {
+	examples := func(js.Value) {
 		if len(d.takes) != 2 || d.takes[0].source != "" || d.takes[1].source != "" {
 			return
 		}
 		d.paint(0)
 		d.loadRecording(d.takes[0], "/lab-audio/first-light.wav", "First light.wav", "0 | Verse\n6 | Chorus\n12 | Return\n15 | Closing chord", "Example")
 		d.loadRecording(d.takes[1], "/lab-audio/river-pulse.wav", "River pulse.wav", "0 | Intro\n1.500 | Verse\n7.500 | Chorus\n13.500 | Return\n16.500 | Closing chord", "Example")
-	})
+	}
+	exampleButton := query(root, "[data-example-pair]")
+	d.on(exampleButton, "click", examples)
+	if exampleButton.Truthy() && attr(root, "data-example-start") == "songs" {
+		examples(js.Undefined())
+	}
 	return func() {
 		d.stopRehearsal()
 		d.Dispose()
@@ -313,6 +318,9 @@ func (d *songDesk) loadRecording(t *songTake, src, file, raw, kind string) {
 func (d *songDesk) bindTrack(t *songTake) {
 	clear := func() {
 		d.stopRehearsal()
+		if guide := query(d.root, "[data-example-help]"); guide.Truthy() {
+			guide.Set("hidden", true)
+		}
 		if d.active == t {
 			d.sync()
 			d.activate(nil)

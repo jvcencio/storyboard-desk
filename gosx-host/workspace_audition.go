@@ -57,16 +57,16 @@ func (w workspacePage) auditionView() gosx.Node {
 		controls = cls("div", "audition-motion", el("label", el("input", attrs("type", "checkbox", "data-motion-toggle", "", "autocomplete", "off")), txt("Play selected clips · "+countLabel(motion, "shot"))), cls("span", "fine", attrs("data-motion-status", "", "role", "status"), txt("Stills only")))
 		hint = "The song sets the pace. Clips play muted within their trims. Stills cover any remaining time."
 	}
-	return cls("section", "paper audition", attrs("id", "audition", "data-audition", ""),
+	return cls("section", "paper audition", attrs("id", "audition", "data-audition", "", "data-example-start", w.example),
 		cls("span", "eyebrow", txt(fmt.Sprintf("Lab · %d shots · %s of picture", len(w.shots), sectionSeconds(elapsed)))), heading,
 		el("p", txt("Compare two Suno downloads or local tracks against the same shots. Your saved song stays unchanged. Download timings or create a new board before leaving this tab.")),
-		tempoPanel(),
+		tempoPanel(w.example == "tempo"),
 		cls("div", "audition-layout",
 			cls("div", "audition-screen",
 				cls("div", "audition-art", el("img", attrs("data-song-art", "", "hidden", "", "alt", "")), el("span", attrs("data-song-gap", ""), txt("Picture pending")), video, el("span", attrs("data-playing-take", "", "hidden", "")), el("strong", attrs("data-current-cue", ""))),
 				cls("div", "audition-caption", el("strong", attrs("data-song-title", "")), el("span", attrs("data-song-clock", "")), el("span", attrs("data-song-line", ""))),
 				el("label", txt("Jump to shot"), el("select", opts...)), controls,
-				cls("div", "shot-audition", attrs("data-rehearsal", ""),
+				cls("div", "shot-audition", attrs("data-rehearsal", "", "id", "example-player"),
 					el("button", attrs("type", "button", "data-loop-shot", "", "disabled", "", "aria-pressed", "false"), txt("Loop this shot")),
 					el("button", attrs("type", "button", "data-hear-both", "", "disabled", "", "aria-pressed", "false"), txt("Play A then B")),
 					el("span", attrs("role", "status", "data-rehearsal-status", ""), txt("Choose a track to rehearse the current shot.")),
@@ -110,7 +110,7 @@ func (w workspacePage) auditionView() gosx.Node {
 				el("a", attrs("class", "button", "data-working-csv", "", "hidden", ""), txt("Download CSV for this WAV ↓"))),
 			el("p", attrs("class", "fine", "role", "status", "data-working-status", "")),
 			el("p", attrs("class", "fine", "data-working-cues", ""))),
-		cueComparison(), auditionSession(), w.auditionDraft())
+		cueComparison(w.example == "songs"), auditionSession(), w.auditionDraft())
 }
 
 func auditionSession() gosx.Node {
@@ -144,9 +144,16 @@ func captionDraftPanel() gosx.Node {
 		cls("div", "audition-actions", el("a", attrs("data-caption-srt", "", "class", "button", "hidden", ""), txt("Download SRT ↓")), el("a", attrs("data-caption-vtt", "", "class", "button", "hidden", ""), txt("Download WebVTT ↓"))))
 }
 
-func cueComparison() gosx.Node {
-	return cls("details", "compare-cues", attrs("data-compare-cues", ""),
+func cueComparison(example bool) gosx.Node {
+	a := attrs("data-compare-cues", "", "id", "cue-comparison")
+	note := gosx.Fragment()
+	if example {
+		a = append(a, attrs("open", "")...)
+		note = cls("div", "sample-song-help", attrs("data-example-help", ""), el("strong", txt("Try the chorus")), el("p", txt("B has a longer intro. Choose Apply to B to line up both choruses, then "), link("go to Play A then B", "#example-player", "ready-link"), txt(" to hear the same shot twice.")))
+	}
+	return cls("details", "compare-cues", a,
 		el("summary", txt("Compare cue timing across A and B")),
+		note,
 		el("p", attrs("data-compare-help", "", "class", "fine")),
 		cls("div", "manual-pairs", attrs("data-manual-pairs", "", "hidden", ""),
 			el("strong", txt("Pair unmatched cues")),
@@ -205,8 +212,12 @@ func (w workspacePage) reviewCueButton() gosx.Node {
 		button("Preview new cues in lab ↗"))
 }
 
-func tempoPanel() gosx.Node {
-	return cls("details", "song-tempo", attrs("data-tempo", ""),
+func tempoPanel(example bool) gosx.Node {
+	a := attrs("data-tempo", "", "id", "song-tempo")
+	if example {
+		a = append(a, attrs("open", "")...)
+	}
+	return cls("details", "song-tempo", a,
 		el("summary", txt("Find a tempo and draft a Suno brief")),
 		cls("div", "tempo-grid",
 			el("div", el("h3", txt("Test a pulse against the cuts")),
@@ -248,7 +259,7 @@ func (w workspacePage) auditionDraft() gosx.Node {
 }
 
 func (w workspacePage) exampleAudition() gosx.Node {
-	if !w.labMode() || w.store.labSample == "" || w.store.labSample != shotText(w.project, "id") || object(w.project, "soundtrack") != nil {
+	if !w.sampleBoard() || object(w.project, "soundtrack") != nil {
 		return gosx.Fragment()
 	}
 	return cls("div", "audition-example", attrs("data-example", ""),

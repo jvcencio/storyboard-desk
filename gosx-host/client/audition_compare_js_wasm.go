@@ -60,6 +60,9 @@ func (d *songDesk) bindComparison() {
 	var start, position int64
 	var prepared [2]snapshot
 	var previous audition.CuePair
+	if attr(d.root, "data-example-start") == "songs" {
+		previous.A.Label = "Chorus"
+	}
 	type deltaRow struct {
 		active  bool
 		columns [4][2]string

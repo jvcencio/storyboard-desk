@@ -36,6 +36,7 @@ type workspaceHandler struct {
 	onSave        func(int)
 }
 type workspacePage struct {
+	example                                             string
 	shots                                               []ProjectDocument
 	exportFiles                                         []exportFile
 	store                                               *ProjectStore
@@ -784,6 +785,14 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	if w.view == "" {
 		w.view = "board"
 	}
+	if w.view == "audition" && w.sampleBoard() && r.Method == http.MethodGet {
+		if query.Get("example") == "songs" && object(w.project, "soundtrack") == nil {
+			w.example = "songs"
+		}
+		if query.Get("example") == "tempo" {
+			w.example = "tempo"
+		}
+	}
 	w.selectShot(query.Get("shot"))
 	if w.view == "cut" {
 		if !w.labMode() || w.shared || w.shot == nil || shotText(w.shot, "id") != query.Get("shot") {
@@ -911,6 +920,9 @@ func (w workspacePage) render() gosx.Node {
 			banner = append(banner, w.keepProjectForm())
 		}
 		main = append(main, cls("div", "lab-notice", banner...))
+		if w.sampleBoard() && w.view == "board" && !w.submission.Submitted() {
+			main = append(main, w.sampleShortcuts())
+		}
 	}
 	if len(w.projectIssues) > 0 {
 		issues := []any{el("summary", txt(fmt.Sprintf("Unavailable projects (%d)", len(w.projectIssues)))), el("p", txt("These items could not be opened. Check the original folder or restore a verified copy to a separate location."))}

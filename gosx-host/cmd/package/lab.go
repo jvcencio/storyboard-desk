@@ -29,6 +29,11 @@ and browser auditions stay in the tab. If the name ends in -needs-review,
 check the original source issues with Tools option 3. Use 6 to try the
 ZIP again. Keep it private. Allow space for two copies while downloading.
 
+On Crossing at Dawn, choose Compare two songs under Try the sample.
+Choose Apply to B. Follow the link to Play A then B and press the
+button to hear the same shot with both recordings. Draft a Suno
+brief opens the tempo tools without connecting to a service.
+
 Try Compact list on the board. Search for #030 or a word in a shot.
 Select Edit shot, then use Previous, Next or Show card in the shot brief.
 
