@@ -21,6 +21,9 @@ func (ui *workspaceClient) mount() {
 	ui.cancel = cancel
 	forms := mountFormState(ctx, ui.doc)
 	ui.disposers = append(ui.disposers, forms.Dispose, mountCapabilities(ctx, ui.doc).Dispose)
+	if finder := query(ui.doc, "[data-project-finder]"); finder.Truthy() {
+		ui.disposers = append(ui.disposers, mountProjectFinder(ctx, finder))
+	}
 	if find := query(ui.doc, "#storyboard [data-find-tools]"); find.Truthy() {
 		ui.disposers = append(ui.disposers, mountBoardFinder(ctx, closest(find, "#storyboard")))
 	}

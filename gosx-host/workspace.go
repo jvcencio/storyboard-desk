@@ -738,7 +738,13 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 
 func (w workspacePage) render() gosx.Node {
 	nav := []any{}
+	var names map[string]projectLabel
+	finder := gosx.Fragment()
 	if w.inspection() || w.labMode() {
+		names = projectNames(w.projects)
+		if w.view != "overview" && len(w.projects) >= 6 {
+			finder = projectFinder(false)
+		}
 		class := "project-link"
 		if w.view == "overview" {
 			class += " active"
@@ -754,9 +760,13 @@ func (w workspacePage) render() gosx.Node {
 		if w.view == "planning" {
 			view = "planning"
 		}
-		nav = append(nav, link(shotText(p, "title"), pageURL(shotText(p, "id"), view, "", ""), class))
+		name := projectLabel{title: shotText(p, "title")}
+		if names != nil {
+			name = names[shotText(p, "id")]
+		}
+		nav = append(nav, name.link(pageURL(shotText(p, "id"), view, "", ""), class))
 	}
-	side := []any{link("▤  STORYBOARD DESK", "/", "brand"), cls("p", "eyebrow", txt("YOUR PROJECTS")), el("nav", attrs("aria-label", "Projects"), fragment(nav...))}
+	side := []any{link("▤  STORYBOARD DESK", "/", "brand"), cls("p", "eyebrow", txt("YOUR PROJECTS")), finder, el("nav", attrs("aria-label", "Projects"), fragment(nav...))}
 	saveStatus := "Saved locally"
 	if w.inspection() {
 		saveStatus = "Read only"
@@ -814,7 +824,7 @@ func (w workspacePage) render() gosx.Node {
 		main = append(main, cls("div", "error", attrs("role", "alert"), txt(message)))
 	}
 	if w.overview != nil {
-		main = append(main, w.projectOverview())
+		main = append(main, w.projectOverview(names))
 	} else if w.inspection() && w.project == nil {
 		main = append(main, cls("section", "paper", el("h1", txt("No readable projects found"))))
 	} else if w.view == "scouting" && w.project == nil {

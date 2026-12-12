@@ -123,6 +123,8 @@ Open **Scene audio** or choose a scene under **Locked performances** in Readines
 
 Choose **All projects · Overview** in the sidebar to compare saved revisions. The counters filter projects by footage gaps, starter approvals, outdated direction, song and scene audio, open items and full shot coverage. **Song & scene audio** finds missing masters, incomplete or overlapping section plans and scenes without a current lock. Follow a count in a project row to see those shots or expand its open items. Full shot coverage means every selected clip has enough measured time. Use **Readiness** to check the actual files, song sections and locked performances before exporting. The overview reads projects individually, so a save during the scan may appear on the next refresh.
 
+Overview starts with the most recent save. Sort by title, number of footage gaps or open items. **Find in this list** filters titles in the current group. Type several words in any order, press Enter to focus the first result, or Escape to clear. Identical titles show project IDs. With six or more boards, **Find a project** in the sidebar searches all project links while you work. Both searches stay in the tab.
+
 ### Check a release before delivery
 
 In **Exports**, the newest files appear first. Choose **Verify ZIP** beside a release to check the picture, audio, caption and artwork files listed in its manifest. Use option **8** in **Storyboard Desk Tools.command** for an exported release ZIP stored elsewhere. Both checks read the archive in place. They confirm that its contents match its own manifest. They cannot confirm who made it or whether it is the latest edit. Check the version, picture and sound before delivery.

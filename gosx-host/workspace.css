@@ -572,6 +572,21 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 @media(max-width:880px){.gap-plan-layout{grid-template-columns:minmax(0,1fr);gap:18px}.gap-plan .cue-browser ul {max-height:18vh}}
 @media(max-width:520px){.gap-section{grid-template-columns:minmax(0,1fr) 6rem}.gap-plan.paper{padding:16px}.gap-options label{grid-template-columns:27px 4.9rem minmax(0,1fr)}}
 .overview-list {padding:0 20px}
+.find-project {display:flex;align-items:end;flex-wrap:wrap;gap:8px 16px}
+.find-project label {min-width:0}
+.find-project input,.find-project select {font-size:13px;padding:8px 10px;height:38px;min-width:0}
+.find-project span:empty {display:none}
+.project-id {display:block;color:var(--muted);font:11px/1.6 ui-monospace,monospace;letter-spacing:.02em}
+.sidebar .project-id {color:#c7d7c7}
+.overview-list .find-project {padding-block:14px;border-bottom:1px solid var(--line)}
+.overview-list .find-project label:first-child {flex:1 1 180px;max-width:370px}
+.overview-list .find-project span {padding-bottom:8px;margin-left:auto}
+.sidebar .find-project {display:grid;grid-template-columns:minmax(0,1fr);margin-bottom:-8px}
+.sidebar .find-project label,.sidebar .find-project span {color:#dae4d6}
+.sidebar .find-project input {width:100%;background:#304237;border-color:#68806c;color:white}
+.sidebar .find-project input::placeholder {color:#c9d5c5}
+.sidebar .find-project input:focus-visible,.sidebar nav .project-link:focus-visible {outline:2px solid #b7d68a;outline-offset:-2px}
+@media(max-width:760px){.sidebar .find-project{margin-bottom:10px}.overview-list .find-project span{margin-left:0}.overview-list .find-project label:first-child{max-width:none}}
 #references,#reference-match {scroll-margin-top:14px}
 #references>.paper:first-child .readiness-head {margin:0 0 18px}
 #references>.paper:first-child span {font-size:13px;color:var(--muted)}
