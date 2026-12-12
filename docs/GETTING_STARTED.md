@@ -47,6 +47,8 @@ For a clip, pause or scrub the source video, then choose **Set in** or **Set out
 
 Use **Preview impact** before a broad change. Review the affected shots and scenes, then return to the draft and save if you want those changes. Changes to sequence timing, actions, continuity or transitions can invalidate direction reviews in other shots. Readiness links to those outdated reviews. Saving checks the submitted revision again. If you edit after previewing, preview again to refresh the result.
 
+If a second window saves while you are editing a shot in the lab, **Review your draft** shows all differences with the saved brief, including fields that changed in the other window. Choose **Use saved** or **Keep draft** for each one. **Prepare reviewed draft** updates only the form. Check the result and choose **Save shot brief** to commit your changes. Another intervening save will prompt you to review again. This comparison is available while the same shot still exists.
+
 ### Read-only inspection
 
 Choose **Inspect** from **Storyboard Desk Tools.command** and select a workspace folder. Storyboard, Readiness, Episode map, Review sequence, Music & lyrics, Song sections, Media Library and Exports are available without starting background workers or taking the writer lock. Refresh to see newly saved revisions. All edits are disabled and the inspector cannot make paid requests. A warning identifies unreadable projects. Their files remain in place.

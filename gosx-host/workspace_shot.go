@@ -11,6 +11,7 @@ type ShotEditorProps struct {
 	Values       map[string]string
 	Base         string
 	Navigation   gosx.Node
+	Recovery     gosx.Node
 }
 
 func (w workspacePage) shotForm() gosx.Node {
@@ -34,7 +35,7 @@ func (w workspacePage) shotForm() gosx.Node {
 			base = shotBriefVersion(w.shot)
 		}
 	}
-	return ShotEditor(ShotEditorProps{Save: save, Insert: w.form("/insert"), Values: values, Base: base, Navigation: w.briefNavigation()})
+	return ShotEditor(ShotEditorProps{Save: save, Insert: w.form("/insert"), Values: values, Base: base, Navigation: w.briefNavigation(), Recovery: w.shotRecovery(values)})
 }
 
 // ShotEditor renders a shot brief using explicit values and action state. It
@@ -71,5 +72,5 @@ func ShotEditor(props ShotEditorProps) gosx.Node {
 	}
 	insert := props.Insert.controls()
 	insert = append(insert, el("button", attrs("name", "position", "value", "before"), txt("＋ Insert before")), el("button", attrs("name", "position", "value", "after"), txt("＋ Insert after")))
-	return cls("aside", "paper shot-editor", attrs("id", "shot-editor"), props.Navigation, el("form", children...), el("form", insert...))
+	return cls("aside", "paper shot-editor", attrs("id", "shot-editor"), props.Navigation, props.Recovery, el("form", children...), el("form", insert...))
 }

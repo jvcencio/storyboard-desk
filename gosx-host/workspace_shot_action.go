@@ -75,11 +75,15 @@ func (h *workspaceHandler) saveShot(ctx *action.Context, shared bool) error {
 			return failure
 		}
 	} else {
-		project, err = h.store.UpdateShot(command.ProjectID, command.ShotID, command.Revision, command.patch())
+		project, err = h.store.mutate(command.ProjectID, command.Revision, command.edit())
 	}
 	if err != nil {
 		return mutationFailure("/save", ctx.FormData, err)
 	}
 	h.actionSaved(ctx, project, "Shot brief saved")
 	return nil
+}
+
+func (command ShotEditCommand) edit() func(ProjectDocument) error {
+	return editShotValues(command.ShotID, command.patch(), true)
 }

@@ -319,6 +319,16 @@ func (s *ProjectStore) UpdateShot(id, shotID string, revision int, patch Project
 }
 
 func editShot(shotID string, patch ProjectDocument) func(ProjectDocument) error {
+	return editShotValues(shotID, patch, false)
+}
+
+// Browsers normalize line breaks on form submission. An unchanged field
+// must keep the exact saved text, including when applying a conflict choice.
+func sameFormText(a, b string) bool {
+	return strings.ReplaceAll(a, "\r\n", "\n") == strings.ReplaceAll(b, "\r\n", "\n")
+}
+
+func editShotValues(shotID string, patch ProjectDocument, fromForm bool) func(ProjectDocument) error {
 	return func(p ProjectDocument) error {
 		shots, err := documentShots(p)
 		if err != nil {
@@ -340,6 +350,8 @@ func editShot(shotID string, patch ProjectDocument) func(ProjectDocument) error 
 					}
 				} else if err := validateText(value); err != nil {
 					return err
+				} else if fromForm && sameFormText(shotText(shot, name), shotText(patch, name)) {
+					continue
 				}
 				shot[name] = value
 			}

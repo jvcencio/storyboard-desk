@@ -696,7 +696,9 @@ func (w workspacePage) render() gosx.Node {
 			main = append(main, impact.panel())
 		}
 	}
-	if w.message != "" {
+	if w.canReviewShot() {
+		main = append(main, cls("div", "error", attrs("id", "revision-alert", "role", "alert"), txt("The board changed before this brief could be saved. "), link("Review your draft", "#review-brief", "ready-link")))
+	} else if w.message != "" {
 		message := w.message
 		if w.submission.Submitted() {
 			message += ". Your submitted values remain below."

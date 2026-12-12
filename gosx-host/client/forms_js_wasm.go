@@ -17,6 +17,7 @@ type formState struct {
 func mountFormState(parent context.Context, doc js.Value) *formState {
 	forms := &formState{eventScope: newEventScope(parent), doc: doc}
 	each(doc, `form[data-rejected-draft="true"]`, forms.markDirty)
+	forms.mountShotRecovery()
 	for _, event := range []string{"input", "change"} {
 		forms.on(doc, event, func(e js.Value) { forms.markDirty(closest(e.Get("target"), "form[data-dirty]")) })
 	}
