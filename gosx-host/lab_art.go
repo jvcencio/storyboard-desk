@@ -23,10 +23,12 @@ const (
 
 type ink = color.RGBA
 
+func labInk(r, g, b byte) ink { return color.RGBA{R: r, G: g, B: b, A: 255} }
+
 func mixInk(a, b ink, t float64) ink {
 	t = min(1, max(0, t))
 	channel := func(a, b byte) byte { return byte(float64(a)*(1-t) + float64(b)*t + .5) }
-	return ink{channel(a.R, b.R), channel(a.G, b.G), channel(a.B, b.B), 255}
+	return labInk(channel(a.R, b.R), channel(a.G, b.G), channel(a.B, b.B))
 }
 
 func labArtwork(variant int) ([]byte, error) {
@@ -73,13 +75,13 @@ func labFrame(variant int, seconds float64) *image.RGBA {
 	// Sunset and dawn studies share the same valley and tree line.
 	type palette struct{ zenith, horizon, ridge, shadow, forest ink }
 	palettes := [...]palette{
-		{ink{51, 83, 111, 255}, ink{255, 170, 102, 255}, ink{192, 102, 69, 255}, ink{74, 69, 88, 255}, ink{18, 44, 55, 255}},
-		{ink{73, 107, 135, 255}, ink{255, 212, 156, 255}, ink{168, 129, 121, 255}, ink{79, 89, 111, 255}, ink{20, 41, 54, 255}},
-		{ink{46, 119, 131, 255}, ink{255, 226, 152, 255}, ink{137, 162, 140, 255}, ink{45, 104, 112, 255}, ink{13, 56, 65, 255}},
-		{ink{73, 57, 106, 255}, ink{255, 150, 113, 255}, ink{183, 85, 94, 255}, ink{92, 58, 90, 255}, ink{27, 33, 64, 255}},
+		{labInk(51, 83, 111), labInk(255, 170, 102), labInk(192, 102, 69), labInk(74, 69, 88), labInk(18, 44, 55)},
+		{labInk(73, 107, 135), labInk(255, 212, 156), labInk(168, 129, 121), labInk(79, 89, 111), labInk(20, 41, 54)},
+		{labInk(46, 119, 131), labInk(255, 226, 152), labInk(137, 162, 140), labInk(45, 104, 112), labInk(13, 56, 65)},
+		{labInk(73, 57, 106), labInk(255, 150, 113), labInk(183, 85, 94), labInk(92, 58, 90), labInk(27, 33, 64)},
 	}
 	p := palettes[variant%len(palettes)]
-	sun := ink{255, 247, 193, 255}
+	sun := labInk(255, 247, 193)
 	sx := []int{423, 294, 234, 165, 219, 365, 455, 375, 328}[variant%9] - int(2*seconds)
 	sy := []int{133, 93, 78, 117, 79}[variant%5] - int(10*seconds)
 	radius := []int{41, 25, 32, 50, 31}[variant%5]
