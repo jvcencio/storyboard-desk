@@ -217,7 +217,7 @@ func (w workspacePage) sectionCard(s ProjectDocument, idx sectionIndex) gosx.Nod
 		cards := []any{}
 		for _, e := range ranges {
 			source, aid := shotText(e, "source_shot"), shotText(e, "source_asset")
-			ss, a := idx.shots[source], idx.assets[[2]string{source, aid}]
+			ss, a := idx.shots[source], idx.assets([2]string{source, aid})
 			c := w
 			if ss != nil {
 				c.shot = ss

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func BenchmarkLibraryFilter(b *testing.B) {
+func takesWithPrompts(b *testing.B) (ProjectDocument, []ProjectDocument) {
 	s, id := workspaceBoardFixture(b)
 	p, err := s.Load(id)
 	if err != nil {
@@ -21,6 +21,36 @@ func BenchmarkLibraryFilter(b *testing.B) {
 		}
 		shot["assets"] = rawValue(takes)
 	}
+	return p, shots
+}
+
+func BenchmarkSongSources(b *testing.B) {
+	_, shots := takesWithPrompts(b)
+	for _, test := range []struct {
+		name string
+		n    int
+	}{{"NoRanges", 0}, {"TwelveShots", 12}, {"EveryShot", len(shots)}} {
+		var rows []ProjectDocument
+		for _, shot := range shots[:test.n] {
+			a := list(shot, "assets")[11]
+			rows = append(rows, ProjectDocument{"source_shot": shot["id"], "source_asset": a["id"], "in_seconds": rawValue(1), "out_seconds": rawValue(2)})
+		}
+		section := ProjectDocument{"end_seconds": rawValue(len(rows)), "coverage": rawValue(rows), "clips": rawValue(rows)}
+		b.Run(test.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				assets := indexSectionMedia(shots).assets
+				seconds, n := preferredSeconds(section, assets)
+				if m := measureAssembly(section, assets); m.gap != 0 || m.invalid != 0 || m.covered != seconds || int(seconds) != test.n || n != 0 {
+					b.Fatal("incorrect source lookup", m, n, seconds)
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkLibraryFilter(b *testing.B) {
+	p, shots := takesWithPrompts(b)
 	for _, tc := range []struct{ label, term string }{{"All", ""}, {"Search", "shot 199"}, {"Number", "#1990"}} {
 		label, term := tc.label, tc.term
 		b.Run(label, func(b *testing.B) {

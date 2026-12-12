@@ -327,7 +327,7 @@ func (w workspacePage) performanceProgress(playback map[string]scenePlayback) go
 
 // The readiness view summarizes stored ranges only. Export still verifies files
 // and source hashes, and the rough assembly remains independent of the selects.
-func preferredSeconds(section ProjectDocument, assets map[[2]string]ProjectDocument) (seconds float64, excluded int) {
+func preferredSeconds(section ProjectDocument, assets sectionLookup) (seconds float64, excluded int) {
 	seen := map[string]bool{}
 	for _, row := range list(section, "coverage") {
 		if hasFalse(row, "include_in_handoff") {

@@ -1,10 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strings"
 
+	jsonv2 "github.com/go-json-experiment/json"
+	"github.com/go-json-experiment/json/jsontext"
 	"m31labs.dev/gosx"
 )
 
@@ -35,30 +39,94 @@ func sectionReturnID(p ProjectDocument, action string, values url.Values) string
 	return ""
 }
 
+type sectionLookup func([2]string) ProjectDocument
+
 type sectionIndex struct {
 	shots  map[string]ProjectDocument
-	assets map[[2]string]ProjectDocument
+	assets sectionLookup
 }
 
-func indexSectionMedia(rows []ProjectDocument) sectionIndex {
-	index := sectionIndex{map[string]ProjectDocument{}, map[[2]string]ProjectDocument{}}
-	for _, s := range rows {
-		sid := shotText(s, "id")
-		index.shots[sid] = s
-		for _, a := range list(s, "assets") {
-			index.assets[[2]string{sid, shotText(a, "id")}] = a
-		}
+type sectionTake struct {
+	raw []byte
+	doc ProjectDocument
+}
+
+// Retain byte ranges in the immutable request snapshot, so the editor can
+// use every original field without copying prompt snapshots from other takes.
+func sectionTakes(shot ProjectDocument) map[string]sectionTake {
+	raw := shot["assets"]
+	if len(raw) == 0 {
+		return nil
 	}
-	return index
+	legacy := func() map[string]sectionTake {
+		takes := map[string]sectionTake{}
+		for _, a := range list(shot, "assets") {
+			takes[shotText(a, "id")] = sectionTake{doc: a}
+		}
+		return takes
+	}
+	// For small take lists a single pass is cheaper than scanning the
+	// IDs and then reading almost every item for the open section.
+	if len(raw) < 4<<10 {
+		return legacy()
+	}
+	dec := jsontext.NewDecoder(bytes.NewBuffer(raw))
+	if tok, e := dec.ReadToken(); e != nil || tok.Kind() != '[' {
+		return legacy()
+	}
+	byID := map[string]sectionTake{}
+	for dec.PeekKind() != ']' {
+		var header struct {
+			ID string `json:"id"`
+		}
+		from := dec.InputOffset()
+		if err := jsonv2.UnmarshalDecode(dec, &header); err != nil {
+			return legacy()
+		}
+		data := bytes.TrimLeft(raw[from:dec.InputOffset()], " ,\t\r\n")
+		byID[header.ID] = sectionTake{raw: data}
+	}
+	if _, e := dec.ReadToken(); e != nil || dec.PeekKind() != 0 {
+		return legacy()
+	}
+	return byID
+}
+
+// A song range may refer to a placed clip on a different shot, including
+// through several levels of placements. Resolve those shots on demand and
+// share their decoded takes across all section rows in this request.
+func indexSectionMedia(rows []ProjectDocument) sectionIndex {
+	shots := make(map[string]ProjectDocument, len(rows))
+	for _, s := range rows {
+		shots[shotText(s, "id")] = s
+	}
+	loaded := map[string]map[string]sectionTake{}
+	return sectionIndex{shots: shots, assets: func(key [2]string) ProjectDocument {
+		sid, aid := key[0], key[1]
+		takes, ok := loaded[sid]
+		if !ok {
+			takes = sectionTakes(shots[sid])
+			loaded[sid] = takes
+		}
+		take := takes[aid]
+		if len(take.raw) > 0 {
+			if json.Unmarshal(take.raw, &take.doc) != nil {
+				return nil
+			}
+			take.raw = nil
+			takes[aid] = take
+		}
+		return take.doc
+	}}
 }
 
 // Mirror the source chain used by export without opening any media files.
-func rangeSource(row ProjectDocument, assets map[[2]string]ProjectDocument) (ProjectDocument, string) {
+func rangeSource(row ProjectDocument, assets sectionLookup) (ProjectDocument, string) {
 	sid, aid := shotText(row, "source_shot"), shotText(row, "source_asset")
 	seen := map[[2]string]bool{}
 	for range maxShots {
 		key := [2]string{sid, aid}
-		asset := assets[key]
+		asset := assets(key)
 		if seen[key] {
 			return nil, "Circular source link"
 		}
@@ -91,7 +159,7 @@ type assemblyProgress struct {
 
 // Unavailable rows still occupy their intended slots. Later footage cannot
 // silently move earlier to fill a hole in the middle of a cut.
-func measureAssembly(section ProjectDocument, assets map[[2]string]ProjectDocument) assemblyProgress {
+func measureAssembly(section ProjectDocument, assets sectionLookup) assemblyProgress {
 	duration := max(0, number(section, "end_seconds")-number(section, "start_seconds"))
 	var p assemblyProgress
 	cursor := 0.0

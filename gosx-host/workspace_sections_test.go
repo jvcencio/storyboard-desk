@@ -111,7 +111,8 @@ func TestSectionsSelectedOnlyAndDraftRecovery(t *testing.T) {
 func TestAssemblyGapInMiddle(t *testing.T) {
 	good := ProjectDocument{"kind": rawValue("clip"), "duration_seconds": rawValue(6), "sha256": rawValue("v1")}
 	linked := ProjectDocument{"kind": rawValue("clip"), "source_ref": rawValue(map[string]string{"shot_id": "s", "asset_id": "one"})}
-	assets := map[[2]string]ProjectDocument{{"s", "one"}: good, {"s", "placement"}: linked}
+	takes := map[[2]string]ProjectDocument{{"s", "one"}: good, {"s", "placement"}: linked}
+	assets := func(key [2]string) ProjectDocument { return takes[key] }
 	entry := func(id string, n float64) ProjectDocument {
 		return ProjectDocument{"source_shot": rawValue("s"), "source_asset": rawValue(id), "source_sha256": rawValue("v1"), "out_seconds": rawValue(n)}
 	}

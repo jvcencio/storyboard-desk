@@ -243,7 +243,8 @@ func TestReadinessMusicAndClipDurations(t *testing.T) {
 	}
 	rows := []ProjectDocument{{"source_shot": rawValue("1"), "source_asset": rawValue("a"), "source_sha256": rawValue("v1"), "in_seconds": rawValue(2), "out_seconds": rawValue(6)}, {"source_shot": rawValue("1"), "source_asset": rawValue("missing")}, {"include_in_handoff": rawValue(false)}}
 	section := ProjectDocument{"coverage": rawValue(rows)}
-	assets := map[[2]string]ProjectDocument{{"1", "a"}: clip}
+	takes := map[[2]string]ProjectDocument{{"1", "a"}: clip}
+	assets := func(key [2]string) ProjectDocument { return takes[key] }
 	if seconds, excluded := preferredSeconds(section, assets); seconds != 4 || excluded != 1 {
 		t.Fatalf("wrong coverage: %v, %d", seconds, excluded)
 	}
