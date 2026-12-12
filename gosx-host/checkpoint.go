@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -115,6 +116,23 @@ func createCheckpoint(dir, dest string) (checkpoint, error) {
 }
 
 func saveCheckpoint(s *ProjectStore, inventory checkpointInventory, dest string) (checkpoint, error) {
+	return saveCheckpointContext(context.Background(), s, inventory, dest)
+}
+
+// Browser downloads must stop copying large media when a tab is closed.
+type checkpointWriter struct {
+	ctx context.Context
+	io.Writer
+}
+
+func (w checkpointWriter) Write(p []byte) (int, error) {
+	if e := w.ctx.Err(); e != nil {
+		return 0, e
+	}
+	return w.Writer.Write(p)
+}
+
+func saveCheckpointContext(ctx context.Context, s *ProjectStore, inventory checkpointInventory, dest string) (checkpoint, error) {
 	var result checkpoint
 	parent, e := checkpointOutputParent(dest)
 	if e != nil {
@@ -154,7 +172,7 @@ func saveCheckpoint(s *ProjectStore, inventory checkpointInventory, dest string)
 			os.Remove(dest)
 		}
 	}()
-	z := zip.NewWriter(file)
+	z := zip.NewWriter(checkpointWriter{ctx, file})
 	for i, src := range inventory.files {
 		if e = writeCheckpointMember(z, s, src, &result.Files[i]); e != nil {
 			return result, e
@@ -179,7 +197,7 @@ func saveCheckpoint(s *ProjectStore, inventory checkpointInventory, dest string)
 	if e = file.Close(); e != nil {
 		return result, e
 	}
-	verified, e := checkArchive(dest, "")
+	verified, e := checkArchiveContext(ctx, dest, "")
 	if e != nil {
 		return result, e
 	}
@@ -263,6 +281,10 @@ func verifyStream(r io.Reader, w io.Writer, expected checkpointFile) error {
 }
 
 func verifiedCheckpoint(z *zip.ReadCloser) (checkpoint, map[string]*zip.File, error) {
+	return verifyCheckpointContext(context.Background(), z)
+}
+
+func verifyCheckpointContext(ctx context.Context, z *zip.ReadCloser) (checkpoint, map[string]*zip.File, error) {
 	c, entries, e := parseCheckpoint(z)
 	if e != nil {
 		return c, nil, e
@@ -283,7 +305,7 @@ func verifiedCheckpoint(z *zip.ReadCloser) (checkpoint, map[string]*zip.File, er
 		if project && item.Size <= maxProjectBytes {
 			output = &doc
 		}
-		e = verifyStream(f, output, item)
+		e = verifyStream(f, checkpointWriter{ctx, output}, item)
 		f.Close()
 		if e != nil {
 			return c, nil, e
@@ -302,12 +324,16 @@ func verifiedCheckpoint(z *zip.ReadCloser) (checkpoint, map[string]*zip.File, er
 // Verify every byte before creating the destination. Read the files back
 // after extraction, with private permissions and exclusive creation.
 func checkArchive(archive, destination string) (checkpoint, error) {
+	return checkArchiveContext(context.Background(), archive, destination)
+}
+
+func checkArchiveContext(ctx context.Context, archive, destination string) (checkpoint, error) {
 	z, e := zip.OpenReader(archive)
 	if e != nil {
 		return checkpoint{}, e
 	}
 	defer z.Close()
-	c, entries, e := verifiedCheckpoint(z)
+	c, entries, e := verifyCheckpointContext(ctx, z)
 	if e != nil {
 		return c, e
 	}

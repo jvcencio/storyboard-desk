@@ -121,7 +121,9 @@ Choose **Readiness → Check source files → Verify contents** separately to ch
 
 Choose **7** in **Storyboard Desk Tools.command**. Select your workspace folder, then choose a project number in Terminal. The tool reads the saved board and copies its media to a private temporary folder. It verifies the copy, checks for changes during copying and shows the starting revision in the lab. If the board changes during the copy, try again after the save finishes. A warning about a missing or changed file in the original also appears in the lab. Open **Readiness** to check the affected sources.
 
-The trial includes `project.json` and the project's `media` folder. Allow enough space for both. Unsaved drafts, exports, provider queues, workspace records and other projects stay behind. Edits in either window remain separate. The lab does not sync edits to the original. Temporary files may expire. If you want to keep the experiment, note the temporary workspace path in Terminal, stop the lab, then create a checkpoint of that temporary folder.
+The trial includes `project.json` and the project's `media` folder. Allow enough space for both. Unsaved drafts, exports, provider queues, workspace records and other projects stay behind. Edits in either window remain separate. The lab does not sync edits to the original. Temporary files may expire.
+
+To keep an experiment, save the changes you want and open **Keep this project → Download project ZIP** in the lab banner. The ZIP contains that saved revision, its media and any exports created in the trial. Auditions and unsaved form edits stay in the browser. Allow space for the download and a temporary copy. The lab verifies the ZIP first. A filename ending in `-needs-review.zip` means the board already had source issues. Check it with Tools option **3**. Keep the ZIP private and reopen with **6** to start another independent trial.
 
 Choose **Review trial changes** in the lab banner to compare the opening revision with your saved edits. You can follow changed shots to their briefs and takes, check timing and approvals, and **Download report** to keep a text summary. This comparison uses the starting copy held in memory. Later saves in the original editor do not change it. The comparison ends when the lab closes.
 
@@ -133,7 +135,7 @@ Choose **10** in **Storyboard Desk Tools.command**. Search this project's media 
 
 The tool looks for misplaced, missing or damaged files with a recorded SHA-256 checksum. It prefers exact matches in the project copy, then checks the same project's media in the ZIP. Different filenames are fine. Conflicting records, unknown checksums or missing matches stay unresolved. The temporary folder keeps any damaged copies it sets aside in a separate `held` directory. Neither the workspace nor the ZIP is changed.
 
-Open **Review trial changes** to download individual recovered files and a text report. Each download checks the contents again. **Readiness → Verify contents** shows what still needs attention. To keep the recovered project, open Tools in a second Terminal, choose **11** and select the temporary workspace path printed by the lab. This saves the board and its media. The separate `held` folder stays in the temporary directory. The lab never merges changes back. Keep your original backups.
+Open **Review trial changes** to download individual recovered files and a text report. Each download checks the contents again. **Readiness → Verify contents** shows what still needs attention. Use **Keep this project** to download the recovered board and media. The separate `held` folder stays in the temporary directory. The lab never merges changes back. Keep your original backups.
 
 ### Checkpoints
 

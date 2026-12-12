@@ -23,6 +23,12 @@ folder. The lab never uses your default project directory. Provider calls
 and local image generation are disabled. If FFmpeg with libx264 is on your
 PATH, the example includes two short clips. You can also import your own.
 
+Save edits before leaving. Keep this project in the lab banner downloads
+a verified ZIP of the saved board, its media and any exports. Drafts
+and browser auditions stay in the tab. If the name ends in -needs-review,
+check the original source issues with Tools option 3. Use 6 to try the
+ZIP again. Keep it private. Allow space for two copies while downloading.
+
 Try Compact list on the board. Search for #030 or a word in a shot.
 Select Edit shot, then use Previous, Next or Show card in the shot brief.
 

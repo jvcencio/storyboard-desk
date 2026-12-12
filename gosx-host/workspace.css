@@ -196,6 +196,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .lab-notice {display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:#4e4025;background:#f5eacb;padding:8px 14px;margin-top:12px;border-left:3px solid #987131}
 .impact p {margin:5px 0}
 .lab-notice a {margin-left:auto}
+.keep-project {margin-left:auto}
+.keep-project summary {font-size:12px}
+.keep-project[open] {flex:1 1 100%;border-top:1px solid #decea9;padding-top:8px;margin-top:5px}
+.keep-project form {max-width:64rem}
+.keep-project p {margin:6px 0;overflow-wrap:anywhere}
+.keep-project button {font-size:12px;padding:7px 12px}
 .trial-panel {scroll-margin-top:12px;overflow-wrap:anywhere}
 .trial-panel h3 {margin-top:28px}
 .trial-brief {margin-block:14px;padding:12px;background:#f1f4e9;border-radius:6px;font-size:13px;overflow-wrap:anywhere}

@@ -22,12 +22,13 @@ import (
 var workspaceAssets embed.FS
 
 type workspaceHandler struct {
-	store    *ProjectStore
-	csrf     string
-	saveFile func(desktop.SaveFileOptions) (string, error)
-	saveMu   sync.Mutex
-	previews gridPreviews
-	onSave   func(int)
+	store         *ProjectStore
+	csrf          string
+	saveFile      func(desktop.SaveFileOptions) (string, error)
+	saveMu        sync.Mutex
+	labDownloadMu sync.Mutex
+	previews      gridPreviews
+	onSave        func(int)
 }
 type workspacePage struct {
 	shots                                               []ProjectDocument
@@ -285,6 +286,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 	if subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")), []byte(h.csrf)) != 1 {
 		http.Error(rw, "Invalid token", 403)
+		return
+	}
+	if r.URL.Path == "/keep-project" {
+		h.keepLabProject(rw, r)
 		return
 	}
 	if r.URL.Path == "/review-cues" || r.URL.Path == "/add-cues" {
@@ -756,6 +761,9 @@ func (w workspacePage) render() gosx.Node {
 			banner = append(banner, txt(note), link("Review trial changes", w.href("trial", "")+"#trial", "ready-link"))
 		} else {
 			banner = append(banner, txt(note))
+		}
+		if w.project != nil && w.overview == nil {
+			banner = append(banner, w.keepProjectForm())
 		}
 		main = append(main, cls("div", "lab-notice", banner...))
 	}
