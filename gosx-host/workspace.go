@@ -862,9 +862,21 @@ func (w workspacePage) render() gosx.Node {
 			if w.view == tab[0] {
 				class += " active"
 			}
-			tabs = append(tabs, link(tab[1], w.href(tab[0], shotText(w.shot, "id")), class))
+			href := w.href(tab[0], shotText(w.shot, "id"))
+			if w.view == tab[0] && (w.labMode() || w.inspection()) {
+				tabs = append(tabs, el("a", attrs("href", href, "class", class, "aria-current", "page"), txt(tab[1])))
+			} else {
+				tabs = append(tabs, link(tab[1], href, class))
+			}
 		}
-		main = append(main, cls("nav", "tabs", attrs("aria-label", "Workspace views"), fragment(tabs...)))
+		if w.labMode() || w.inspection() {
+			main = append(main, cls("div", "view-picker", attrs("data-view-picker", ""),
+				el("button", attrs("type", "button", "hidden", "", "aria-expanded", "false", "aria-controls", "workspace-views"), txt("All views")),
+				cls("span", "eyebrow", txt(fmt.Sprintf("%d project views", len(tabs)))),
+				cls("nav", "tabs", attrs("id", "workspace-views", "aria-label", "Workspace views"), fragment(tabs...))))
+		} else {
+			main = append(main, cls("nav", "tabs", attrs("aria-label", "Workspace views"), fragment(tabs...)))
+		}
 		switch w.view {
 		case "order":
 			main = append(main, w.orderView())

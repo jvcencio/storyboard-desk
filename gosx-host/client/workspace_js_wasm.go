@@ -24,6 +24,9 @@ func (ui *workspaceClient) mount() {
 	if finder := query(ui.doc, "[data-project-finder]"); finder.Truthy() {
 		ui.disposers = append(ui.disposers, mountProjectFinder(ctx, finder))
 	}
+	if picker := query(ui.doc, "[data-view-picker]"); picker.Truthy() {
+		ui.disposers = append(ui.disposers, mountViewPicker(ctx, picker))
+	}
 	if find := query(ui.doc, "#storyboard [data-find-tools]"); find.Truthy() {
 		ui.disposers = append(ui.disposers, mountBoardFinder(ctx, closest(find, "#storyboard")))
 	}
