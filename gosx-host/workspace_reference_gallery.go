@@ -254,5 +254,5 @@ func (w workspacePage) compareReference(f referenceQuery, rows []savedReference)
 	a := comparisonStill{ref.doc, ref.title, mediaURL(id, shotText(ref.doc, "path"))}
 	asset := selectedAsset(active.shot, "keyframe")
 	b := comparisonStill{asset, active.title, w.takeLink(active.sid, shotText(asset, "id"))}
-	return el("div", attrs("id", "reference-match"), form, w.stillPair("Reference and starter", a, b, closeLink))
+	return el("div", attrs("id", "reference-match"), form, w.stillPair("Reference and starter", a, b, closeLink, gosx.Fragment()))
 }

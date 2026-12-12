@@ -65,4 +65,28 @@ func TestWorkspaceGoClientTakeUndo(t *testing.T) {
 	if e != nil || documentRevision(got) != documentRevision(p)+2 || !reflect.DeepEqual(p["shots"], got["shots"]) || !reflect.DeepEqual(media, storeHashes(t, filepath.Join(s.path, id, "media"))) {
 		t.Fatal("undo changed shots or media", e)
 	}
+	// Compare a filtered alternative on shot 010 while 030 remains the
+	// browse destination. The selected take is outside the result set.
+	run(chromedp.EmulateViewport(1410, 930))
+	click(".library-count a[href*='layout=sheet']")
+	click(".sheet-take .compare-selected")
+	check(`document.querySelector(".pair-decision").textContent.includes("010 · First light") && document.querySelector(".pair-choice:last-child .fine").textContent.includes("clears starter approval")`)
+	run(chromedp.Click("[data-still-mode=split]", chromedp.ByQuery),
+		chromedp.Poll("Array.from(document.querySelectorAll('.still-frame img')).every(i=>i.naturalWidth>0)", nil),
+		chromedp.Evaluate("document.querySelector('#compare-takes').scrollIntoView({block:'center'})", nil))
+	snap("choose-pair")
+	run(chromedp.EmulateViewport(390, 844), chromedp.Evaluate("document.querySelector('.pair-decision').scrollIntoView({block:'end'})", nil))
+	snap("choose-pair-mobile")
+	click(".pair-choice:last-child button[name=approve]")
+	check(`new URL(location.href).searchParams.get("q")==="#010 take 2" && new URL(location.href).searchParams.get("shot")==="` + shotText(shots[2], "id") + `" && document.querySelectorAll(".sheet-take").length===1 && document.querySelector(".pair-choice:last-child strong").textContent.includes("Selected") && document.querySelector(".take-undo").textContent.includes("Take 2 · Approved")`)
+	got, e = s.Load(id)
+	changed := list(got, "shots")
+	if e != nil || shotText(changed[0], "selected_keyframe") != take || !imageApproved(got, changed[0]) || !reflect.DeepEqual(changed[1:], shots[1:]) {
+		t.Fatal("wrong take or shot changed", e)
+	}
+	click(".take-undo button")
+	got, e = s.Load(id)
+	if e != nil || documentRevision(got) != documentRevision(p)+4 || !reflect.DeepEqual(p["shots"], got["shots"]) || !reflect.DeepEqual(media, storeHashes(t, filepath.Join(s.path, id, "media"))) {
+		t.Fatal("pair undo changed shots or media", e)
+	}
 }

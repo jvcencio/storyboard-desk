@@ -166,6 +166,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .open-take strong {margin-top:10px;font-size:13px}
 .sheet-tags {font-size:12px;color:#46633d;font-weight:600}
 .sheet-take .button {margin:10px;font-size:12px;padding:7px}
+.sheet-take .compare-selected {margin:10px 12px 0;font-size:12px}
+.pair-decision {margin-top:15px;border-top:1px solid var(--line);padding-top:14px;overflow-wrap:anywhere}
+.pair-decision h3 {font-size:14px;margin:0 0 10px}
+.pair-choices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pair-choice {display:grid;align-content:start;gap:6px;font-size:13px}
+.pair-choice form {display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:34px;margin:0}
+.pair-choice button {font-size:13px;margin:0;padding:8px 12px}
+@media(max-width:600px){.pair-choice button {width:100%;padding:8px 5px;font-size:12px}}
 .take-card:target {outline:3px solid var(--accent);outline-offset:3px;scroll-margin-top:12px}
 @media(max-width:600px){.contact-sheet{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}}
 @media(max-width:760px){.pair-controls input{order:3;flex-basis:100%}}

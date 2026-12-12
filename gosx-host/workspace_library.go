@@ -349,7 +349,7 @@ func (w workspacePage) libraryCompare() gosx.Node {
 			cls("div", "pair-controls", el("button", attrs("type", "button", "data-pair-play", "", "disabled", "disabled"), txt("Play together")), el("button", attrs("type", "button", "data-pair-reset", "", "disabled", "disabled"), txt("Restart")), el("input", attrs("type", "range", "min", "0", "value", "0", "max", "1", "step", ".01", "aria-label", "Compare clip positions", "data-pair-time", "", "disabled", "disabled")), el("output", attrs("data-pair-clock", "", "aria-live", "off"))),
 			cls("p", "fine", attrs("data-pair-status", "", "role", "status"), txt("Loading both clips…")))
 	}
-	return cls("section", "paper", children...)
+	return cls("section", "paper", append(children, w.pairChoice(a, b))...)
 }
 
 type comparisonStill struct {
@@ -361,10 +361,10 @@ func (w workspacePage) compareStills(a, b libraryTake, remove gosx.Node) gosx.No
 	still := func(t libraryTake) comparisonStill {
 		return comparisonStill{t.asset, t.label(), w.takeLink(shotText(t.shot, "id"), shotText(t.asset, "id"))}
 	}
-	return w.stillPair("Compare takes", still(a), still(b), remove)
+	return w.stillPair("Compare takes", still(a), still(b), remove, w.pairChoice(a, b))
 }
 
-func (w workspacePage) stillPair(heading string, a, b comparisonStill, remove gosx.Node) gosx.Node {
+func (w workspacePage) stillPair(heading string, a, b comparisonStill, remove, choice gosx.Node) gosx.Node {
 	mode := func(key, label string) gosx.Node {
 		return el("button", attrs("type", "button", "data-still-mode", key, "aria-pressed", strconv.FormatBool(key == "side")), txt(label))
 	}
@@ -385,7 +385,7 @@ func (w workspacePage) stillPair(heading string, a, b comparisonStill, remove go
 		cls("div", "still-viewport", attrs("tabindex", "0", "role", "region", "aria-label", "Take images. Scroll to pan when zoomed."),
 			cls("div", "still-frame", figure("A", a), figure("B", b))),
 		cls("div", "still-divider", el("span", txt("A")), el("input", attrs("type", "range", "min", "0", "max", "100", "step", "1", "value", "50", "aria-label", "Percentage showing take A", "data-still-slider", "true")), el("span", txt("B"))),
-		el("p", attrs("class", "fine", "role", "status", "data-still-status", "true"), txt("Loading the original stills…")))
+		el("p", attrs("class", "fine", "role", "status", "data-still-status", "true"), txt("Loading the original stills…")), choice)
 }
 
 func (w workspacePage) libraryPagePicker(pages int) gosx.Node {
@@ -534,7 +534,7 @@ func (w workspacePage) thumbnail(t libraryTake) gosx.Node {
 	if kind == "clip" && rangeEnd(t.asset) > 0 {
 		tags = append(tags, fmt.Sprintf("%.2f s", max(0, rangeEnd(t.asset)-number(t.asset, "in_seconds"))))
 	}
-	return cls("article", "sheet-take", el("a", attrs("href", href, "class", "open-take"), preview, el("strong", txt(w.takeHeading(t.label()))), cls("span", "fine", txt(shotText(t.asset, "original_name"))), cls("span", "sheet-tags", txt(strings.Join(tags, " · ")))), w.compareTakeLink(t.asset))
+	return cls("article", "sheet-take", el("a", attrs("href", href, "class", "open-take"), preview, el("strong", txt(w.takeHeading(t.label()))), cls("span", "fine", txt(shotText(t.asset, "original_name"))), cls("span", "sheet-tags", txt(strings.Join(tags, " · ")))), w.compareSelection(t), w.compareTakeLink(t.asset))
 }
 
 func (w workspacePage) takeHeading(label string) string {

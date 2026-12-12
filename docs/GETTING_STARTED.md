@@ -115,6 +115,8 @@ When comparing two stills, choose **Split view** and drag across the image or us
 
 Choose **Contact sheet** for up to 36 thumbnails per page without loading the video players. Open a thumbnail to jump to that take's detailed controls. Use **Type** to limit results to clips, keyframes or sketches.
 
+In the lab or inspector, choose **Compare with selected** on an alternate thumbnail to see it alongside the current take, even if a filter hides that selection. Clear any existing pin first. For two takes of the same type on one shot, the lab shows the effect on approval or clip coverage. Use **Select B** to change the selection or **Select & approve B** to approve the new starter too. Check the shot number above the buttons. The import destination stays where you left it.
+
 Storyboard and Contact sheet can resize large stills in memory for browsing. The first visit may take a moment. The app keeps up to 24 MiB of recent encoded previews in memory and creates no files in the workspace. Some images, including those beyond the resize limits, use the original directly. Detailed cards, comparison and sequence review always use the original image.
 
 Expand **Where this take is used** to follow saved links to other shots, clips that list a starter, or song section ranges. On placed clips, **Open original clip** returns to the source. Review any warnings in **Take bin** before binning a selected or referenced take.
