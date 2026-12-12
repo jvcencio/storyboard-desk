@@ -67,6 +67,88 @@ func TestWorkspaceGoClientSavedSongs(t *testing.T) {
 	}
 }
 
+func TestWorkspaceGoClientAuditionDraft(t *testing.T) {
+	s := testStore(t)
+	s.lab = true
+	p, e := seedLab(s, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	id := shotText(p, "id")
+	before := storeHashes(t, s.path)
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: s, csrf: "lab"})
+	snap := labScreens(t, ctx, false)
+	run := func(a ...chromedp.Action) {
+		t.Helper()
+		if err := chromedp.Run(ctx, a...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	js := func(expr string) chromedp.Action { return chromedp.Evaluate(expr, nil) }
+	poll := func(expr string) chromedp.Action {
+		return chromedp.Poll(expr, nil, chromedp.WithPollingTimeout(5*time.Second))
+	}
+	click := func(sel string) chromedp.Action { return chromedp.Click(sel, chromedp.ByQuery) }
+	top := js(`q('[data-song-draft]').scrollIntoView()`)
+	dir := t.TempDir()
+	run(chromedp.EmulateViewport(1410, 930), chromedp.Navigate(origin+pageURL(id, "audition", "", "")+"#audition"), browserReady(),
+		js(`window.q=s=>document.querySelector(s);window.draft=()=>q('[data-draft-form] [name=template]').value`),
+		click("[data-example-pair]"), poll(`!q("[data-timings]").disabled`), click("[data-song-draft] summary"), click("[data-plan-shots]"),
+		poll(`JSON.parse(draft()).shots.length===4 && !draft().includes("Chorus") && !draft().includes("First light") && !draft().includes("Crossing at Dawn")`),
+		browser.SetDownloadBehavior(browser.SetDownloadBehaviorBehaviorAllow).WithDownloadPath(dir), click("[data-draft-download]"))
+	var raw []byte
+	for deadline := time.Now().Add(4 * time.Second); time.Now().Before(deadline); {
+		raw, e = os.ReadFile(filepath.Join(dir, "song-timing-template.json"))
+		if e == nil && len(raw) > 0 {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	empty, err := decodeDocument(string(raw))
+	if e != nil || err != nil || shotText(empty, "template_kind") != "storyboard-project-v1" || len(list(empty, "shots")) != 4 || strings.Contains(string(raw), "Chorus") {
+		t.Fatal("invalid download", err, e)
+	}
+	run(click("[data-with-labels]"), poll(`q('[data-plan-result]').hidden && !draft() && !q('[data-draft-download]').hasAttribute('href')`),
+		js(`q('[data-timings]').value="0 | Opening\n1 | The road\n3.125 | Chorus\n9 | Return\n15 | Closing chord";q('[data-timings]').dispatchEvent(new Event('input'))`),
+		click("[data-plan-shots]"), poll(`JSON.parse(draft()).shots[0].duration===3.125 && draft().includes("Chorus")`), top)
+	snap("audition-draft")
+	run(chromedp.EmulateViewport(390, 844), top)
+	snap("audition-draft-mobile")
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("preview or download changed storage")
+	}
+	run(click("[data-draft-form] button"), poll(`q('[data-song-draft]').open && draft().includes('Chorus')`))
+	var created ProjectDocument
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+		projects, err := s.List()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, project := range projects {
+			if shotText(project, "id") != id {
+				created = project
+			}
+		}
+		if created != nil {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	shots := list(created, "shots")
+	if len(shots) != 4 || documentRevision(created) != 1 || !boolean(created, "music_video") || object(created, "soundtrack") != nil || shotText(shots[1], "title") != "Chorus" || number(shots[0], "duration") != 3.125 || !strings.Contains(shotText(shots[0], "sound"), "The road") || shotText(shots[0], "id") == shotText(list(p, "shots")[0], "id") {
+		t.Fatal("could not create an independent timed board")
+	}
+	after := storeHashes(t, s.path)
+	if len(after) != len(before)+1 {
+		t.Fatalf("expected exactly one new file. Before %d, after %d", len(before), len(after))
+	}
+	for path, sum := range before {
+		if after[path] != sum {
+			t.Fatalf("changed %s", path)
+		}
+	}
+}
+
 func TestWorkspaceGoClientAuditionMotion(t *testing.T) {
 	s := testStore(t)
 	s.lab = true

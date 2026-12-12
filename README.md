@@ -10,7 +10,7 @@ GoSX and Go own the application, including browser interaction compiled from Go 
 
 On Mac, double-click **Start Storyboard Lab.command**. Each launch creates a fresh temporary workspace with an example storyboard and opens a local browser on a new port. The lab ignores the normal data folder and blocks provider calls and local drawing. It prints the temporary path in Terminal. Quit with Control-C. The OS can remove temporary files, so keep production work elsewhere.
 
-Try [Song auditions](docs/GETTING_STARTED.md#song-auditions-in-storyboard-lab) to compare two local recordings or Suno downloads on the same storyboard. You can adjust the intro, check lyric timings against cuts and download a cue sheet. This lab-only view keeps the audio in the browser and leaves the saved song alone.
+Try [Song auditions](docs/GETTING_STARTED.md#song-auditions-in-storyboard-lab) to compare two local recordings or Suno downloads on the same storyboard. You can adjust the intro, check lyric timings against cuts and download or reopen a cue sheet. Preview a new timed shot list, then create a separate lab board or download a reusable template. This lab-only view keeps the audio in the browser and leaves the saved song alone.
 
 The lab launcher builds its own executable under `build/lab` if missing. To rebuild after changing source, run
 

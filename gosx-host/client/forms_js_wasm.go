@@ -47,8 +47,8 @@ func (forms *formState) markDirty(form js.Value) {
 
 func (forms *formState) submit(e js.Value) {
 	form := e.Get("target")
-	if form.Call("hasAttribute", "data-download-form").Bool() {
-		return // Downloads are owned by the capability adapter and keep drafts.
+	if form.Call("hasAttribute", "data-download-form").Bool() || form.Call("hasAttribute", "data-draft-form").Bool() {
+		return // Downloads and new-tab drafts leave this page open.
 	}
 	for _, other := range forms.dirty {
 		if !other.Equal(form) && !js.Global().Call("confirm", "Other forms have unsaved changes. Continue and discard those edits?").Bool() {

@@ -15,6 +15,12 @@
 
 **Optional Suno timing request.** Expand **Get timings from Suno** to copy a generic request. In a separate assistant with the [official Suno connector](https://help.suno.com/en/articles/14551361), identify the exact song version. Paste the returned timings into the lab and check them by ear. Availability and formatting can vary. The lab never signs in, sends project material to Suno or generates music. [Suno account and credit details](https://help.suno.com/en/articles/14486145) and [download availability](https://help.suno.com/en/articles/13876865) apply separately. **Music & lyrics** still expects a PCM WAV for a saved master.
 
+### Make a separate storyboard from a song
+
+Choose a take with timings and open **Plan a new storyboard from this take**. Pick a minimum shot length and format. Turn on **Include cue labels** only if you want text from the cues in the shot titles and sound notes. **Preview shot list** groups nearby cues and splits spans longer than ten seconds. The new board follows the entire song from zero. The audition offset belongs to the board you were comparing.
+
+**Create new lab board** opens an independent project in a new tab. Your audition stays open. **Download template** saves a reusable JSON file for **A new story → Start from a template**. Both options leave out audio, other media and approvals. Attach the matching PCM WAV in **Music & lyrics** when you are ready. The temporary board can expire when the lab closes, so download the template if you want to keep the starting shot list.
+
 ## Readiness and takes
 
 On **Storyboard**, choose a scene or the whole episode and click **Filter**. **Find a shot** narrows the visible cards by title, scene or purpose. Enter `#030` for an exact shot number. Press Enter to focus the first matching brief link, then Enter to open it. Escape clears the search. Try **Compact list** on a long board. Clear the search before reordering. Searching leaves any draft in the editor.

@@ -146,7 +146,7 @@ func (f FormView) field(label, name, value, kind string) gosx.Node {
 		if kind == "number" {
 			step := "0.01"
 			// Measured media and saved cuts routinely fall between hundredths.
-			if f.Action == "/clip-range" || f.Action == "/place" || name == "in_seconds" || name == "out_seconds" {
+			if f.Action == "/clip-range" || f.Action == "/place" || name == "in_seconds" || name == "out_seconds" || name == "duration" || name == "start_seconds" || name == "end_seconds" || name == "part_seconds" {
 				step = "any"
 			}
 			a = append(a, "step", step, "min", "0")

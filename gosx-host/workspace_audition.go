@@ -59,7 +59,7 @@ func (w workspacePage) auditionView() gosx.Node {
 	}
 	return cls("section", "paper audition", attrs("id", "audition", "data-audition", ""),
 		cls("span", "eyebrow", txt(fmt.Sprintf("Lab · %d shots · %s of picture", len(w.shots), sectionSeconds(elapsed)))), heading,
-		el("p", txt("Compare two Suno downloads or local tracks against the same shots. Files and cues stay in this tab. Leaving clears the audition. Your saved song stays unchanged.")),
+		el("p", txt("Compare two Suno downloads or local tracks against the same shots. Your saved song stays unchanged. Download timings or create a new board before leaving this tab.")),
 		cls("div", "audition-layout",
 			cls("div", "audition-screen",
 				cls("div", "audition-art", el("img", attrs("data-song-art", "", "hidden", "", "alt", "")), el("span", attrs("data-song-gap", ""), txt("Picture pending")), video, el("strong", attrs("data-current-cue", ""))),
@@ -91,7 +91,27 @@ func (w workspacePage) auditionView() gosx.Node {
 				el("details", el("summary", txt("Get timings from Suno")), el("p", txt("In a separate chat with the official Suno connector, identify the exact recording and ask for available timings. Check them by ear before using them. You can also type your own markers.")),
 					copyArea("suno-timing-request", "View and copy timing request", sunoTimingRequest))),
 			cls("div", "audition-results", cls("div", "audition-actions", el("h3", txt("Cue to shot")), el("a", attrs("class", "button", "data-cue-sheet", "", "download", "cue-sheet.csv", "hidden", ""), txt("Download CSV ↓"))),
-				el("div", attrs("data-cue-list", "", "aria-label", "Jump to cue"), txt("Enter cue times to see where they land.")))))
+				el("div", attrs("data-cue-list", "", "aria-label", "Jump to cue"), txt("Enter cue times to see where they land.")))),
+		w.auditionDraft())
+}
+
+func (w workspacePage) auditionDraft() gosx.Node {
+	return cls("details", "audition-draft", attrs("data-song-draft", ""),
+		el("summary", txt("Plan a new storyboard from this take")),
+		el("p", txt("Start at the beginning of the recording, independent of the picture offset. Nearby cues share a shot. Gaps longer than 10 seconds split into even shots.")),
+		cls("div", "audition-actions",
+			el("label", txt("Minimum shot length"), el("select", attrs("data-shot-min", ""), el("option", attrs("value", "1000"), txt("1 second")), el("option", attrs("value", "3000", "selected", ""), txt("3 seconds")), el("option", attrs("value", "5000"), txt("5 seconds")))),
+			FormView{}.selectField("Format", "draft_aspect", shotText(w.project, "aspect"), []string{"16:9", "9:16", "1:1"}),
+			el("label", attrs("class", "draft-labels"), el("input", attrs("type", "checkbox", "data-with-labels", "")), txt("Include cue labels in titles and sound notes")),
+			el("button", attrs("type", "button", "data-plan-shots", ""), txt("Preview shot list"))),
+		el("p", attrs("data-plan-notice", "", "role", "status")),
+		el("div", attrs("data-plan-result", "", "hidden", ""),
+			cls("div", "draft-shots", attrs("tabindex", "0", "aria-label", "Proposed shot list", "data-plan-rows", "")),
+			el("p", txt("A new board contains these shot briefs only. No audio, media or existing project details are copied. Attach the matching PCM WAV in Music & lyrics when ready.")),
+			el("form", attrs("action", "/create", "method", "post", "target", "_blank", "rel", "noopener", "class", "audition-actions", "data-draft-form", ""),
+				hidden("csrf", w.csrf), hidden("view", "board"), hidden("template", ""),
+				el("a", attrs("data-draft-download", "", "download", "song-timing-template.json", "class", "button"), txt("Download template ↓")),
+				el("button", attrs("type", "submit", "disabled", ""), txt("Create new lab board ↗")))))
 }
 
 func (w workspacePage) exampleAudition() gosx.Node {

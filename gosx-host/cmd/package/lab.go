@@ -55,6 +55,9 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    Get timings from Suno offers a generic request to copy into
    a separate assistant with the official Suno connector. No sign-in
    or external service is required for local listening.
+7. In Plan a new storyboard from this take, preview the shot list.
+   Download a template to keep it, or create a new lab board in a
+   separate tab. Audio stays out of the template. Cue text is optional.
 
 Storyboard Desk Tools.command
 
