@@ -32,6 +32,25 @@ func TestCutsAndOffsets(t *testing.T) {
 		t.Fatal("rounding")
 	}
 }
+func TestMarkPreservesDraft(t *testing.T) {
+	raw := "\ufeff[00:01.50]Verse\n\n3 | Chorus"
+	for at, want := range map[int64]string{
+		0:    "\ufeff0.000 | Marker\n[00:01.50]Verse\n\n3 | Chorus",
+		1600: "\ufeff[00:01.50]Verse\n\n1.600 | Marker\n3 | Chorus",
+		3600: raw + "\n3.600 | Marker",
+	} {
+		got, e := Mark(raw, at, 4000)
+		if e != nil || got != want {
+			t.Fatal(got, e)
+		}
+	}
+	for _, draft := range []string{raw, "no timestamp"} {
+		if got, e := Mark(draft, 1500, 4000); e == nil || got != draft {
+			t.Fatal(got, e)
+		}
+	}
+}
+
 func TestRejectUnreliableTimings(t *testing.T) {
 	for _, bad := range []string{"3 | ", "4.3211|Hi", "-0.1|A", "1:60|A", "1e3|B", "NaN|X", "Inf|X", "0|A\n0|A", "7|A\n6|B", "[00:01][00:02]X", "16.0 | End", "[offset:100]", "99:999999999999999999|A", strings.Repeat("a", 128*1024+1)} {
 		if c, e := Parse(bad, 16000); e == nil || c != nil {

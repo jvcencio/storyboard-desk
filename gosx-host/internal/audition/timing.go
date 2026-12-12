@@ -99,6 +99,44 @@ func Parse(raw string, duration int64) ([]Cue, error) {
 	return cues, nil
 }
 
+// Mark inserts the current playhead into a valid sheet without rewriting
+// existing labels, blank lines or timestamp formats.
+func Mark(raw string, at, duration int64) (string, error) {
+	cues, e := Parse(raw, duration)
+	if e != nil {
+		return raw, e
+	}
+	if at < 0 || at >= duration {
+		return raw, fmt.Errorf("Move inside the song to mark a cue.")
+	}
+	pos := sort.Search(len(cues), func(i int) bool { return cues[i].At >= at })
+	if pos < len(cues) && cues[pos].At == at {
+		return raw, fmt.Errorf("A cue already starts here.")
+	}
+	body := strings.TrimPrefix(raw, "\ufeff")
+	offset := len(raw) - len(body)
+	start := offset
+	line := Seconds(at) + " | Marker"
+	for row := range strings.SplitAfterSeq(body, "\n") {
+		if strings.TrimSpace(row) != "" {
+			if pos == 0 {
+				line += "\n"
+				break
+			}
+			pos--
+		}
+		offset += len(row)
+	}
+	if offset == len(raw) && offset > start && !strings.HasSuffix(raw, "\n") {
+		line = "\n" + line
+	}
+	result := raw[:offset] + line + raw[offset:]
+	if _, err := Parse(result, duration); err != nil {
+		return raw, err
+	}
+	return result, nil
+}
+
 func CSV(track string, offset int64, cues []Cue, shots []Shot) string {
 	var b strings.Builder
 	w := csv.NewWriter(&b)

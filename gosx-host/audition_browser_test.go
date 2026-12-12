@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/browser"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
 )
@@ -75,6 +76,19 @@ func TestWorkspaceGoClientSongAuditions(t *testing.T) {
 		js(`change("[data-offset]","0.250"); change("[data-timings]","0 | Intro\n3.250 | Chorus\n[00:06.000]Bridge","input")`),
 		until(`q("[data-cue-ms='3250'] span")?.textContent.includes("020 · The pass +0.000 s")`), click("[data-cue-ms='3250']"),
 		until(`q("[data-song-shot]").selectedIndex===1 && current().currentTime===3.25 && q("[data-current-cue]").textContent==="Chorus"`), top)
+	run(browser.SetDownloadBehavior(browser.SetDownloadBehaviorBehaviorAllow).WithDownloadPath(dir), click("[data-cue-sheet]"))
+	var csv []byte
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+		csv, e = os.ReadFile(filepath.Join(dir, "cue-sheet-A.csv"))
+		if e == nil && len(csv) > 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !strings.Contains(string(csv), "Valley.wav,0.250,3.250,Chorus,3.000,20,The pass,0.000,In picture") {
+		t.Fatalf("download mismatch %s %v", csv, e)
+	}
+	run(top)
 	snap("audition")
 	run(chromedp.EmulateViewport(390, 844), top)
 	snap("audition-mobile")
@@ -90,7 +104,16 @@ func TestWorkspaceGoClientSongAuditions(t *testing.T) {
 		js(`change("[data-timings]","0 | Intro\n6.5 | <img src=broken>","input"); change("[data-song-shot]","5")`),
 		until(`q("[data-song-status]").textContent.includes("does not cover") && !q("[data-cue-list] img") && q("[data-cue-ms='0'] span").textContent==="Before picture"`),
 		click("[data-track=A] [data-listen]"), until(`current()===window.takeA && q("[data-offset]").valueAsNumber===.25 && q("[data-cue-ms='3250']") && !q("[data-cue-sheet]").hidden && q("[data-cue-sheet]").href!==window.sheet`),
-		js(`change("[data-song-shot]","4")`), until(`current().currentTime===12.25 && q("[data-song-art]").hidden && !q("[data-song-gap]").hidden`),
+		js(`current().currentTime=4.875`), until(`!current().seeking`), click("[data-mark-cue]"),
+		until(`q("[data-timings]").value.includes("4.875 | Marker") && q("[data-cue-ms='4875']")`),
+		click("[data-mark-cue]"), until(`q("[data-cue-error]").textContent.includes("already")`),
+		click("[data-cue-ms='6000']"), click(".audition-match summary"),
+		js(`change("[data-match-cut] select","3")`), click("[data-match-here]"),
+		until(`q("[data-match-status]").textContent.includes("earlier shot") && q("[data-offset]").valueAsNumber===.25`),
+		js(`change("[data-match-cut] select","1")`), click("[data-match-here]"),
+		until(`q("[data-offset]").valueAsNumber===3 && current().currentTime===6 && q("[data-cue-ms='6000'] span").textContent.includes("020 · The pass +0.000 s")`), top)
+	snap("audition-match")
+	run(js(`change("[data-song-shot]","4")`), until(`current().currentTime===15 && q("[data-song-art]").hidden && !q("[data-song-gap]").hidden`),
 		click("[data-track=B] [data-clear-track]"), file("B", bad),
 		until(`q("[data-track=B] [data-fit]").textContent.includes("Can’t play") && current()===window.takeA`),
 		click("[data-track=A] [data-clear-track]"), until(`!current() && q("[data-timings]").disabled && !q("[data-cue-sheet]").hasAttribute("href") && !q("[data-current-cue]").textContent`))

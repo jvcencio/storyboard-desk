@@ -70,6 +70,7 @@ func mountAudition(parent context.Context, root js.Value) func() {
 	if len(d.shots) == 0 {
 		return d.Dispose
 	}
+	d.bindMarkers()
 	d.on(d.picker, "change", func(js.Value) {
 		if i := d.picker.Get("selectedIndex").Int(); i >= 0 {
 			d.jump(d.shots[i].Start)
@@ -150,6 +151,55 @@ func mountAudition(parent context.Context, root js.Value) func() {
 			t.reset()
 		}
 	}
+}
+
+func (d *songDesk) bindMarkers() {
+	target := d.picker.Call("cloneNode", true)
+	target.Call("removeAttribute", "data-song-shot")
+	query(d.root, "[data-match-cut]").Call("appendChild", target)
+	status := query(d.root, "[data-match-status]")
+	d.on(target, "change", func(js.Value) { setText(status, "") })
+	d.on(query(d.root, "[data-match-here]"), "click", func(js.Value) {
+		t := d.active
+		i := target.Get("selectedIndex").Int()
+		if t == nil || i < 0 {
+			return
+		}
+		t.player.Call("pause")
+		at := audition.Millis(t.player.Get("currentTime").Float())
+		start := d.shots[i].Start
+		if at >= t.duration {
+			setText(status, "Move inside the song first.")
+			return
+		}
+		if at < start {
+			setText(status, "That shot comes "+audition.Seconds(start-at)+" s later than this moment. Choose an earlier shot or a later moment.")
+			return
+		}
+		d.applyOffset(at-start, start)
+		setText(status, fmt.Sprintf("Take %s · shot %03d starts at %s s in the song.", t.name, (i+1)*10, audition.Seconds(at)))
+	})
+	d.on(query(d.root, "[data-mark-cue]"), "click", func(js.Value) {
+		t := d.active
+		if t == nil {
+			return
+		}
+		at := audition.Millis(t.player.Get("currentTime").Float())
+		raw, e := audition.Mark(t.raw, at, t.duration)
+		notice := query(d.root, "[data-cue-error]")
+		if e != nil {
+			setText(notice, e.Error())
+			return
+		}
+		t.raw = raw
+		d.timings.Set("value", raw)
+		d.renderCues()
+		b := query(d.root, fmt.Sprintf("[data-cue-ms='%d']", at))
+		if b.Truthy() {
+			list := query(d.root, "[data-cue-list]")
+			list.Set("scrollTop", b.Get("offsetTop").Int()-list.Get("offsetTop").Int())
+		}
+	})
 }
 
 func (d *songDesk) bindTrack(t *songTake) {
@@ -237,7 +287,8 @@ func (d *songDesk) activate(t *songTake) {
 		other.button.Call("setAttribute", "aria-pressed", strconv.FormatBool(other == t))
 		other.slot.Get("classList").Call("toggle", "in-use", other == t)
 	}
-	for _, el := range []js.Value{d.offset, d.timings, query(d.root, "[data-start-here]")} {
+	setText(query(d.root, "[data-match-status]"), "")
+	for _, el := range []js.Value{d.offset, d.timings, query(d.root, "[data-start-here]"), query(d.root, "[data-mark-cue]"), query(d.root, "[data-match-here]")} {
 		el.Set("disabled", t == nil)
 	}
 	label := query(d.root, "[data-listening]")
@@ -261,11 +312,15 @@ func (d *songDesk) activate(t *songTake) {
 }
 
 func (d *songDesk) setOffset(ms int64) {
+	d.applyOffset(ms, 0)
+}
+func (d *songDesk) applyOffset(ms, position int64) {
+	setText(query(d.root, "[data-match-status]"), "")
 	t := d.active
 	t.offset = ms
 	d.offset.Set("value", audition.Seconds(ms))
 	t.measure(d.shots[len(d.shots)-1].End)
-	d.jump(0)
+	d.jump(position)
 	d.renderCues()
 }
 func (d *songDesk) jump(picture int64) {
@@ -333,7 +388,10 @@ func (d *songDesk) caption() {
 			label = t.cues[i-1].Label
 		}
 	}
-	setText(query(d.root, "[data-current-cue]"), label)
+	caption := query(d.root, "[data-current-cue]")
+	if caption.Get("textContent").String() != label {
+		setText(caption, label)
+	}
 }
 
 func (d *songDesk) renderCues() {
