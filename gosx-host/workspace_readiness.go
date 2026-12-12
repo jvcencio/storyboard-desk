@@ -233,12 +233,18 @@ func (w workspacePage) readiness() gosx.Node {
 		table = append(table, cls("div", "readiness-shot",
 			el("div", shotLinks...),
 			link(r.starter, destination("keyframe"), "ready-link"), link(r.clip, destination("clip"), clipClass), el("span", txt(sectionSeconds(number(r.shot, "duration"))))))
+		if w.options != nil {
+			table = append(table, w.footageLinks(r))
+		}
 		count++
 	}
 	if count == 0 {
 		table = append(table, el("p", txt("No shots match this filter.")))
 	}
 	listHeader := []any{el("h2", txt("Shot list")), link("Show all shots", all+"#readiness", "ready-link")}
+	if (w.inspection() || w.labMode()) && (w.options != nil || (count > 0 && selected-short-unknown < total)) {
+		listHeader = append(listHeader, w.footageHeading(base+"&show="+url.QueryEscape(w.readinessFilter)))
+	}
 	sheet := gosx.Fragment()
 	if count > 0 {
 		q := url.Values{"project": {id}, "show": {w.readinessFilter}, "scene": {w.scene}, "revision": {fmt.Sprint(documentRevision(w.project))}}

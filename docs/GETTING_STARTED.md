@@ -85,6 +85,8 @@ To keep the new board with its audio, use **Keep this project → Download proje
 
 ## Readiness and takes
 
+In the lab or inspector, **Readiness → Shot list → Find footage for gaps** looks at the shots in the current filter. It checks for a longer trim of a short selection or up to three original takes on the same shot with enough measured time. It prioritizes clips marked Candidate and skips binned, avoided and placed takes. Open a suggestion to review the range or compare it against the current selection. The quick file check covers availability and saved size. Use **Verify contents** for checksum verification. You can try **Fit to shot** in the lab.
+
 In the lab, choose **Move shot…** in the brief to move a shot any distance. Pick **Before** or **After** and the destination shot. **Preview move** shows the new order, timing, changes to reviews and audio locks, and song markers that would fall on a different shot. **Apply move** checks the revision again and returns to the moved shot in the full sequence. When filtering by scene, **Move…** replaces the arrows so you can see the surrounding shots before committing.
 
 **Adjust next cut…** in the lab’s shot brief or Episode map moves the boundary with the next shot in the full sequence, even across a scene filter. Set a time in seconds from the start of the sequence or choose an available cue or section on the current song. Each shot stays between 1 and 60 seconds. The pair keeps its total duration and later shots keep their start times. Look for clip shortages, displaced markers and changes to approvals or scene locks.

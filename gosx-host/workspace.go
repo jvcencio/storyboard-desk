@@ -66,6 +66,7 @@ type workspacePage struct {
 	moveTarget, moveSide                                string
 	cutAt, cutRevision                                  string
 	files                                               *fileReport
+	options                                             *footageReport
 	submission                                          action.View
 	nativeSave                                          bool
 	shared                                              bool
@@ -832,9 +833,11 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 	if w.view == "readiness" && w.project != nil && r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Site") != "cross-site" {
 		if mode := query.Get("check"); mode == "files" || mode == "hashes" {
 			w.files = w.checkFiles(r.Context(), mode == "hashes")
-			if r.Context().Err() != nil {
-				return
-			}
+		} else if mode == "options" && (w.inspection() || w.labMode()) {
+			w.options = w.findFootage(r.Context())
+		}
+		if r.Context().Err() != nil {
+			return
 		}
 	}
 	if index.overview != nil {
