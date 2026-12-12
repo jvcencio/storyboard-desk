@@ -210,6 +210,8 @@ func (w workspacePage) compareTakeLink(a ProjectDocument) gosx.Node {
 	case f.pin != "":
 		label = "Compare with pinned take"
 		f.pair = key
+		href := f.href(shotText(w.project, "id"), w.library.origin, w.scene, w.promptProvider)
+		return link(label, strings.TrimSuffix(href, "#takes")+"#compare-takes", "button secondary")
 	default:
 		f.pin = key
 		f.pair = ""
@@ -238,14 +240,17 @@ func (w workspacePage) libraryCompare() gosx.Node {
 	remove := w.browseLink("Clear comparison", clear)
 	a, ok := w.pinnedTake(f.pin)
 	if !ok {
-		return cls("div", "library-count", txt("Pinned take unavailable."), remove)
+		return cls("div", "library-count", attrs("id", "compare-takes"), txt("Pinned take unavailable."), remove)
 	}
 	if f.pair == "" {
 		return cls("div", "library-count", txt("Pinned · "+a.label()), remove)
 	}
 	b, ok := w.pinnedTake(f.pair)
 	if !ok || a.key() == b.key() {
-		return cls("div", "library-count", txt("Choose a different take."), remove)
+		return cls("div", "library-count", attrs("id", "compare-takes"), txt("Choose a different take."), remove)
+	}
+	if shotText(a.asset, "kind") != "clip" && shotText(b.asset, "kind") != "clip" {
+		return w.compareStills(a, b, remove)
 	}
 	linked := shotText(a.asset, "kind") == "clip" && shotText(b.asset, "kind") == "clip"
 	card := func(t libraryTake) gosx.Node {
@@ -255,13 +260,37 @@ func (w workspacePage) libraryCompare() gosx.Node {
 		}
 		return cls("figure", "take-card", attrs("data-start", fmt.Sprint(number(t.asset, "in_seconds")), "data-end", fmt.Sprint(rangeEnd(t.asset))), preview.assetPreview(t.asset), el("figcaption", txt(t.label()+" · "+shotText(t.asset, "original_name"))))
 	}
-	children := []any{cls("div", "library-count", el("h2", txt("Compare takes")), remove), cls("div", "media-grid", card(a), card(b))}
+	children := []any{attrs("id", "compare-takes"), cls("div", "library-count", el("h2", txt("Compare takes")), remove), cls("div", "media-grid", card(a), card(b))}
 	if linked {
 		children = append(children, attrs("data-take-pair", "true"),
 			cls("div", "pair-controls", el("button", attrs("type", "button", "data-pair-play", "", "disabled", "disabled"), txt("Play together")), el("button", attrs("type", "button", "data-pair-reset", "", "disabled", "disabled"), txt("Restart")), el("input", attrs("type", "range", "min", "0", "value", "0", "max", "1", "step", ".01", "aria-label", "Compare clip positions", "data-pair-time", "", "disabled", "disabled")), el("output", attrs("data-pair-clock", "", "aria-live", "off"))),
 			cls("p", "fine", attrs("data-pair-status", "", "role", "status"), txt("Loading both clips…")))
 	}
 	return cls("section", "paper", children...)
+}
+
+func (w workspacePage) compareStills(a, b libraryTake, remove gosx.Node) gosx.Node {
+	mode := func(key, label string) gosx.Node {
+		return el("button", attrs("type", "button", "data-still-mode", key, "aria-pressed", strconv.FormatBool(key == "side")), txt(label))
+	}
+	caption := func(letter string, t libraryTake) gosx.Node {
+		return el("div", el("strong", txt(letter+" · ")), link(t.label(), w.takeLink(shotText(t.shot, "id"), shotText(t.asset, "id")), "ready-link"),
+			cls("div", "fine", txt(shotText(t.asset, "original_name")), el("span", attrs("data-still-size", letter))))
+	}
+	figure := func(letter string, t libraryTake) gosx.Node {
+		return cls("figure", "take-card", attrs("aria-label", letter+" · "+t.label()), w.assetPreview(t.asset))
+	}
+	return cls("section", "paper still-compare", attrs("data-still-pair", "side", "id", "compare-takes"),
+		cls("div", "library-count", el("h2", txt("Compare takes")), remove),
+		cls("div", "pair-controls",
+			mode("side", "Side by side"), mode("split", "Split view"), mode("a", "A only"), mode("b", "B only"),
+			el("label", txt("Zoom"), el("select", attrs("data-still-zoom", "true"),
+				el("option", attrs("value", "1"), txt("Fit")), el("option", attrs("value", "2"), txt("2×")), el("option", attrs("value", "4"), txt("4×"))))),
+		cls("div", "still-labels", caption("A", a), caption("B", b)),
+		cls("div", "still-viewport", attrs("tabindex", "0", "role", "region", "aria-label", "Take images. Scroll to pan when zoomed."),
+			cls("div", "still-frame", figure("A", a), figure("B", b))),
+		cls("div", "still-divider", el("span", txt("A")), el("input", attrs("type", "range", "min", "0", "max", "100", "step", "1", "value", "50", "aria-label", "Percentage showing take A", "data-still-slider", "true")), el("span", txt("B"))),
+		el("p", attrs("class", "fine", "role", "status", "data-still-status", "true"), txt("Loading the original stills…")))
 }
 
 func (w workspacePage) mediaLibrary() gosx.Node {

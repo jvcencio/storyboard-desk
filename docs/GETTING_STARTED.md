@@ -16,6 +16,8 @@ In audio-first projects the scene list identifies missing or outdated locks. Ope
 
 In **Media Library**, choose a shot, a scope and a status. Search by filename, shot, scene, take number, review notes or angle. Press **Apply filters**. The destination named above the file picker is where an upload will go. The library shows up to 12 takes per page. **Pin for comparison** keeps a take while you browse other shots. Choose **Compare with pinned take** to see the pair without changing either selection. Two playable clips share a muted transport and scrubber aligned to the saved in points. Playback ends at the shorter range. **Clear comparison** removes the pair from the view.
 
+When comparing two stills, choose **Split view** and drag across the image or use the slider. Use **A only** and **B only** to switch between frames. Zoom to 2× or 4× and scroll to pan. The images keep their original proportions. The titles above the images open their source cards.
+
 Choose **Contact sheet** for up to 36 thumbnails per page without loading the video players. Open a thumbnail to jump to that take's detailed controls. Use **Type** to limit results to clips, keyframes or sketches.
 
 Storyboard and Contact sheet can resize large stills in memory for browsing. The first visit may take a moment. The app keeps up to 24 MiB of recent encoded previews in memory and creates no files in the workspace. Some images, including those beyond the resize limits, use the original directly. Detailed cards, comparison and sequence review always use the original image.

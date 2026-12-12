@@ -88,6 +88,29 @@ func TestWorkspaceGoClientLab(t *testing.T) {
 	run(chromedp.Click(".take-card:first-child>a.button", chromedp.ByQuery), chromedp.WaitVisible("a[href*='pair=']", chromedp.ByQuery), browserReady(), chromedp.Click(".take-card:nth-child(2)>a.button", chromedp.ByQuery), chromedp.WaitVisible("figure.take-card", chromedp.ByQuery), browserReady())
 	snap("comparison")
 	shots := list(p, "shots")
+	studies := list(shots[0], "assets")
+	stills := url.Values{"pin": {sid + ":" + shotText(studies[0], "id")}, "pair": {sid + ":" + shotText(studies[1], "id")}}.Encode()
+	run(nav("library", "&"+stills+"#takes"), browserReady(), chromedp.WaitVisible("[data-still-mode=split]", chromedp.ByQuery),
+		chromedp.Click("[data-still-mode=split]", chromedp.ByQuery),
+		chromedp.Poll("Array.from(document.querySelectorAll('.still-frame img')).every(i=>i.naturalWidth>0)", nil),
+		chromedp.Evaluate("(()=>{let s=document.querySelector('[data-still-slider]');s.value='42';s.dispatchEvent(new Event('input'));document.querySelector('.still-compare').scrollIntoView({block:'center'})})()", nil))
+	var split bool
+	run(chromedp.Evaluate("getComputedStyle(document.querySelector('.still-frame figure')).clipPath.includes('58%') && document.querySelector('[data-still-slider]').getAttribute('aria-valuetext')==='42% take A'", &split))
+	if !split {
+		t.Fatal("comparison divider did not move")
+	}
+	snap("split-view")
+	run(chromedp.Click(".still-frame", chromedp.ByQuery),
+		chromedp.Poll("document.querySelector('[data-still-slider]').valueAsNumber===50", nil))
+	zoom := func(v string) chromedp.Action {
+		return chromedp.Evaluate("(()=>{let z=document.querySelector('[data-still-zoom]');z.value='"+v+"';z.dispatchEvent(new Event('change'))})()", nil)
+	}
+	run(zoom("2"), chromedp.Poll("(()=>{let v=document.querySelector('.still-viewport');return v.scrollWidth>=v.clientWidth*1.99 && v.scrollLeft>0})()", nil),
+		chromedp.Click("[data-still-mode=a]", chromedp.ByQuery), chromedp.Poll("getComputedStyle(document.querySelector('.still-frame figure:last-child')).visibility==='hidden'", nil),
+		chromedp.Click("[data-still-mode=b]", chromedp.ByQuery), chromedp.Poll("getComputedStyle(document.querySelector('.still-frame figure:first-child')).visibility==='hidden'", nil),
+		zoom("1"), chromedp.Click("[data-still-mode=split]", chromedp.ByQuery), chromedp.EmulateViewport(390, 844), chromedp.ScrollIntoView(".still-compare", chromedp.ByQuery))
+	snap("split-mobile")
+	run(chromedp.EmulateViewport(1400, 960))
 	key := func(s ProjectDocument) string { return shotText(s, "id") + ":" + shotText(s, "selected_clip") }
 	if selectedAsset(shots[0], "clip") != nil && selectedAsset(shots[1], "clip") != nil {
 		run(nav("library", "#takes"), browserReady(), chromedp.Click(".take-usage summary", chromedp.ByQuery), chromedp.WaitVisible(".take-usage[open] .ready-link", chromedp.ByQuery))
