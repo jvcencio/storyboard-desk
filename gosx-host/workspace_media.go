@@ -59,8 +59,12 @@ func (h *workspaceHandler) media(rw http.ResponseWriter, r *http.Request) {
 		http.NotFound(rw, r)
 		return
 	}
-	if r.URL.Query().Get("preview") == "grid" && shareablePreview(parts[1]) {
-		p := h.previews.get(r.Context(), r.URL.Path, f, info)
+	h.serveMediaFile(rw, r, parts[1], r.URL.Path, f, info)
+}
+
+func (h *workspaceHandler) serveMediaFile(rw http.ResponseWriter, r *http.Request, rel, cacheKey string, f *os.File, info os.FileInfo) {
+	if r.URL.Query().Get("preview") == "grid" && shareablePreview(rel) {
+		p := h.previews.get(r.Context(), cacheKey, f, info)
 		if r.Context().Err() != nil {
 			return
 		}
@@ -70,9 +74,9 @@ func (h *workspaceHandler) media(rw http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	rw.Header().Set("Content-Type", mime.TypeByExtension(filepath.Ext(parts[1])))
-	if strings.HasPrefix(parts[1], "exports/") {
-		rw.Header().Set("Content-Disposition", `attachment; filename="`+filepath.Base(parts[1])+`"`)
+	rw.Header().Set("Content-Type", mime.TypeByExtension(filepath.Ext(rel)))
+	if strings.HasPrefix(rel, "exports/") {
+		rw.Header().Set("Content-Disposition", `attachment; filename="`+filepath.Base(rel)+`"`)
 	}
 	http.ServeContent(rw, r, info.Name(), info.ModTime(), f)
 }

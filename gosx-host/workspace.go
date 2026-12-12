@@ -67,7 +67,7 @@ type workspacePage struct {
 	planningError, planningToken                        string
 	scouts                                              []ProjectDocument
 	scoutUsage                                          map[string][]scoutUse
-	scoutSearch                                         string
+	scout                                               scoutQuery
 	comparison                                          *cutComparison
 }
 
@@ -247,19 +247,8 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		h.render(rw, r, 200, action.View{})
 		return
 	}
-	if r.Method == "GET" && r.URL.Path == "/scouted-media" {
-		_, f, e := h.store.openScout(r.URL.Query().Get("id"))
-		if e != nil {
-			http.NotFound(rw, r)
-			return
-		}
-		defer f.Close()
-		st, e := f.Stat()
-		if e != nil {
-			http.NotFound(rw, r)
-			return
-		}
-		http.ServeContent(rw, r, st.Name(), st.ModTime(), f)
+	if (r.Method == "GET" || r.Method == "HEAD") && r.URL.Path == "/scouted-media" {
+		h.scoutMedia(rw, r)
 		return
 	}
 	if r.Method == "GET" && r.URL.Path == "/download/plan" {
@@ -550,6 +539,9 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		if view == "library" && values.Get("library_query") != "" {
 			q = libraryReturnQuery(id, values)
 		}
+		if view == "scouting" && r.URL.Path == "/scout-promote" {
+			q = scoutReturnQuery(id, values)
+		}
 		if view == "sections" {
 			q.Set("section", values.Get("section"))
 			q.Set("scene", values.Get("scene_filter"))
@@ -597,6 +589,9 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	if view == "library" && values.Get("library_query") != "" {
 		target = "/?" + libraryReturnQuery(id, values).Encode() + "#takes"
 	}
+	if view == "scouting" && r.URL.Path == "/scout-promote" {
+		target = "/?" + scoutReturnQuery(id, values).Encode() + "#scouting"
+	}
 	if view == "sections" {
 		if section := sectionReturnID(updated, r.URL.Path, values); section != "" {
 			target = sectionURL(id, sid, values.Get("scene_filter"), section)
@@ -642,6 +637,9 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 		scoutUsage = map[string][]scoutUse{}
 	}
 	index := workspaceIndex{id: id, usage: scoutUsage}
+	if scoutUsage != nil {
+		index.cancelled = r.Context().Err
+	}
 	if query.Get("view") == "overview" {
 		if !(h.store.inspect || h.store.lab) || r.Method != http.MethodGet || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 			http.NotFound(rw, r)
@@ -669,7 +667,9 @@ func (h *workspaceHandler) render(rw http.ResponseWriter, r *http.Request, statu
 		http.NotFound(rw, r)
 		return
 	}
-	w.scoutSearch = query.Get("q")
+	if w.view == "scouting" {
+		w.scout = readScoutQuery(query)
+	}
 	w.readinessFilter = query.Get("show")
 	w.showActivity = query.Get("open") == "activity"
 	w.sectionID = query.Get("section")
@@ -794,7 +794,7 @@ func (w workspacePage) render() gosx.Node {
 	saveStatus := "Saved locally"
 	if w.inspection() {
 		saveStatus = "Read only"
-		side = append(side, cls("p", "local-status", txt("Read-only inspection")))
+		side = append(side, link("Scouting library", w.href("scouting", shotText(w.shot, "id")), "project-link"), cls("p", "local-status", txt("Read-only inspection")))
 	} else {
 		status := "● Saved on your computer"
 		if w.labMode() {
@@ -849,10 +849,10 @@ func (w workspacePage) render() gosx.Node {
 	}
 	if w.overview != nil {
 		main = append(main, w.projectOverview(names))
-	} else if w.inspection() && w.project == nil {
-		main = append(main, cls("section", "paper", el("h1", txt("No readable projects found"))))
 	} else if w.view == "scouting" && w.project == nil {
 		main = append(main, w.scoutShelf())
+	} else if w.inspection() && w.project == nil {
+		main = append(main, cls("section", "paper", el("h1", txt("No readable projects found"))))
 	} else if w.project == nil {
 		main = append(main, cls("section", "paper welcome", cls("p", "eyebrow", txt("FROM AN IDEA TO A SEQUENCE")), el("h1", txt("A place for your next story.")), el("p", txt("Plan the shots, collect takes and shape the sequence."))), w.songKickoff())
 	} else {
