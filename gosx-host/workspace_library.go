@@ -362,7 +362,7 @@ func (w workspacePage) thumbnail(t libraryTake) gosx.Node {
 	path := previewPath(kind, shotText(t.asset, "path"), shotText(t.asset, "poster_path"))
 	preview := cls("span", "thumb-empty", txt("Open "+kind))
 	if path != "" {
-		preview = el("img", attrs("src", mediaURL(shotText(w.project, "id"), path), "alt", "", "loading", "lazy"))
+		preview = el("img", attrs("src", mediaURL(shotText(w.project, "id"), path)+"?preview=grid", "alt", "", "loading", "lazy", "decoding", "async"))
 	}
 	var tags []string
 	if shotText(t.asset, "binned_at") != "" {

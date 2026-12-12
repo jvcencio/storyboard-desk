@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/subtle"
 	"fmt"
 	"mime"
@@ -57,6 +58,17 @@ func (h *workspaceHandler) media(rw http.ResponseWriter, r *http.Request) {
 	if err != nil || !info.Mode().IsRegular() {
 		http.NotFound(rw, r)
 		return
+	}
+	if r.URL.Query().Get("preview") == "grid" && shareablePreview(parts[1]) {
+		p := h.previews.get(r.Context(), r.URL.Path, f, info)
+		if r.Context().Err() != nil {
+			return
+		}
+		if len(p.data) > 0 {
+			rw.Header().Set("Content-Type", p.mime)
+			http.ServeContent(rw, r, info.Name(), info.ModTime(), bytes.NewReader(p.data))
+			return
+		}
 	}
 	rw.Header().Set("Content-Type", mime.TypeByExtension(filepath.Ext(parts[1])))
 	if strings.HasPrefix(parts[1], "exports/") {
@@ -229,7 +241,11 @@ func (w workspacePage) cardArt(s ProjectDocument, projectID, href, title string)
 	if path == "" {
 		return link("▶", href, "card-art")
 	}
-	return el("a", attrs("href", href, "class", "card-art"), el("img", attrs("src", mediaURL(projectID, path), "alt", title, "loading", "lazy")))
+	src := mediaURL(projectID, path)
+	if !w.shared {
+		src += "?preview=grid"
+	}
+	return el("a", attrs("href", href, "class", "card-art"), el("img", attrs("src", src, "alt", title, "loading", "lazy", "decoding", "async")))
 }
 func (w workspacePage) shotSelector(name, selected string) gosx.Node {
 	options := []any{attrs("name", name)}

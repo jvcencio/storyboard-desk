@@ -18,6 +18,8 @@ In **Media Library**, choose a shot, a scope and a status. Search by filename, s
 
 Choose **Contact sheet** for up to 36 thumbnails per page without loading the video players. Open a thumbnail to jump to that take's detailed controls. Use **Type** to limit results to clips, keyframes or sketches.
 
+Storyboard and Contact sheet can resize large stills in memory for browsing. The first visit may take a moment. The app keeps up to 24 MiB of recent encoded previews in memory and creates no files in the workspace. Some images, including those beyond the resize limits, use the original directly. Detailed cards, comparison and sequence review always use the original image.
+
 Expand **Where this take is used** to follow saved links to other shots, clips that list a starter, or song section ranges. On placed clips, **Open original clip** returns to the source. Review any warnings in **Take bin** before binning a selected or referenced take.
 
 Use **Preview impact** before a broad change. Review the affected shots and scenes, then return to the draft and save if you want those changes. Changes to sequence timing, actions, continuity or transitions can invalidate direction reviews in other shots. Readiness links to those outdated reviews. Saving checks the submitted revision again. If you edit after previewing, preview again to refresh the result.

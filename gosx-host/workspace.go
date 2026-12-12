@@ -26,6 +26,7 @@ type workspaceHandler struct {
 	csrf     string
 	saveFile func(desktop.SaveFileOptions) (string, error)
 	saveMu   sync.Mutex
+	previews gridPreviews
 	onSave   func(int)
 }
 type workspacePage struct {

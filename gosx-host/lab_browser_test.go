@@ -255,3 +255,52 @@ func TestWorkspaceGoClientSongSectionsLab(t *testing.T) {
 		t.Fatal("inspection changed a saved file")
 	}
 }
+
+func TestWorkspaceGoClientGridPreview(t *testing.T) {
+	s := testStore(t)
+	p := createTestProject(t, s)
+	id, sid := shotText(p, "id"), shotText(list(p, "shots")[0], "id")
+	data := gridSample(t, 3840, 2160, false)
+	p, e := s.ImportMedia(id, sid, "keyframe", "grid.jpg", int64(len(data)), bytes.NewReader(data), documentRevision(p), "", "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	aid := shotText(list(list(p, "shots")[0], "assets")[0], "id")
+	if _, e = s.Choose(id, sid, "keyframe", aid, false, documentRevision(p)); e != nil {
+		t.Fatal(e)
+	}
+	before := storeHashes(t, s.path)
+	reader, e := openInspection(s.path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer reader.Close()
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: reader})
+	run := func(actions ...chromedp.Action) {
+		t.Helper()
+		if e := chromedp.Run(ctx, actions...); e != nil {
+			t.Fatal(e)
+		}
+	}
+	check := func(selector string, width int) {
+		t.Helper()
+		var actual int
+		run(chromedp.WaitVisible(selector, chromedp.ByQuery), browserReady(),
+			chromedp.Poll("document.querySelector('"+selector+"').naturalWidth>0", nil),
+			chromedp.Evaluate("document.querySelector('"+selector+"').naturalWidth", &actual))
+		if actual != width {
+			t.Fatalf("%s width %d, want %d", selector, actual, width)
+		}
+	}
+	run(chromedp.EmulateViewport(1400, 960), chromedp.Navigate(origin+pageURL(id, "board", sid, "")))
+	check(".card-art img", 768)
+	run(chromedp.Navigate(origin + pageURL(id, "library", sid, "") + "&layout=sheet#takes"))
+	check(".open-take img", 768)
+	run(chromedp.Click(".open-take", chromedp.ByQuery))
+	check(".take-card:target img", 3840)
+	run(chromedp.Navigate(origin + pageURL(id, "review", sid, "")))
+	check("[data-review-image]", 3840)
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("browsing left grid files on disk")
+	}
+}
