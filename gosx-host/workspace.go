@@ -162,6 +162,10 @@ func (h *workspaceHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "Provider requests and local drawing are disabled in the lab. Return to the example project to keep working.", http.StatusForbidden)
 		return
 	}
+	if r.Method == http.MethodGet && r.URL.Path == "/file-events" {
+		h.fileEvents(rw, r)
+		return
+	}
 	if r.Method == "GET" && r.URL.Path == "/planning-events" {
 		h.planningEvents(rw, r)
 		return

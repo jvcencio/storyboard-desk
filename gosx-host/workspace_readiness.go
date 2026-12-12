@@ -215,6 +215,13 @@ func (w workspacePage) readiness() gosx.Node {
 		}
 		name := fmt.Sprintf("%03d · %s", r.number, shotText(r.shot, "title"))
 		shotLinks := []any{link(name, pageURL(id, "board", sid, w.scene)+"#shot-editor", "ready-link"), cls("div", "fine", txt(shotText(r.shot, "scene")))}
+		if w.inspection() || w.labMode() {
+			warning := ""
+			if w.files != nil {
+				warning = w.files.selected[sid]
+			}
+			shotLinks = append(shotLinks, cls("div", "fine needs-work", attrs("data-source-warning", sid), txt(warning)))
+		}
 		if r.stale {
 			if w.inspection() {
 				shotLinks = append(shotLinks, cls("p", "fine needs-work", txt("Direction review outdated")))

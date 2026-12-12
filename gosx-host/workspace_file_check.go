@@ -7,32 +7,44 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"m31labs.dev/gosx"
 )
 
-// Only explicit checks touch media. Keep one file open at a time and release
+// Only explicit checks touch media. Check one source at a time and release
 // the project store lock before reading its contents.
 type fileReport struct {
+	interrupted               string
 	hashes                    bool
 	checked, matched, unknown int
 	problems                  []fileProblem
+	selected                  map[string]string
 }
-type fileProblem struct{ name, path, reason, href string }
+type fileProblem struct{ Name, Path, Reason, Href string }
 
 type mediaReader struct {
 	ctx  context.Context
 	file *os.File
+	read func(int)
 }
 
 func (r mediaReader) Read(p []byte) (int, error) {
 	if err := r.ctx.Err(); err != nil {
 		return 0, err
 	}
-	return r.file.Read(p)
+	n, e := r.file.Read(p)
+	if r.read != nil {
+		r.read(n)
+	}
+	return n, e
 }
 
 func (s *ProjectStore) checkSource(ctx context.Context, pid string, a ProjectDocument, buf []byte) string {
+	return s.checkSourceProgress(ctx, pid, a, buf, nil)
+}
+
+func (s *ProjectStore) checkSourceProgress(ctx context.Context, pid string, a ProjectDocument, buf []byte, progress func(int64, int64)) string {
 	key := sourceKey(a)
 	if !key.valid() {
 		return "Invalid source path"
@@ -59,30 +71,62 @@ func (s *ProjectStore) checkSource(ctx context.Context, pid string, a ProjectDoc
 		return "No saved checksum"
 	}
 	h := sha256.New()
-	n, err := io.CopyBuffer(h, mediaReader{ctx, f}, buf)
+	reader := mediaReader{ctx: ctx, file: f}
+	if progress != nil {
+		var done int64
+		reader.read = func(n int) { done += int64(n); progress(done, info.Size()) }
+	}
+	n, err := io.CopyBuffer(h, reader, buf)
 	if err != nil || n != info.Size() {
 		return "Could not read the entire file"
 	}
-	after, err := f.Stat()
-	if err != nil || !after.ModTime().Equal(info.ModTime()) || after.Size() != info.Size() {
+	// An atomic replacement can leave the original open descriptor unchanged.
+	// Check the path again after hashing as well as the inode we read.
+	current, err := s.OpenMedia(pid, key.path)
+	if err != nil {
+		return "File changed during verification"
+	}
+	after, err := current.Stat()
+	current.Close()
+	if err != nil || !sameRegularFile(info, after) {
 		return "File changed during verification"
 	}
 	return key.checkHash(fmt.Sprintf("%x", h.Sum(nil)))
 }
 
 func (w workspacePage) checkFiles(ctx context.Context, hashes bool) *fileReport {
+	return w.scanFiles(ctx, hashes, nil)
+}
+
+func (w workspacePage) scanFiles(ctx context.Context, hashes bool, progress func(int, int, float64, string)) *fileReport {
 	report := &fileReport{hashes: hashes}
 	pid := shotText(w.project, "id")
 	var buf []byte
 	if hashes {
 		buf = make([]byte, 256<<10)
 	}
-	for r := range sourceRecords(w.project, w.shots) {
+	if ctx.Err() != nil {
+		return &fileReport{interrupted: "Check canceled."}
+	}
+	bad := map[sourceID]string{}
+	records := sourceRecords(w.project, w.shots)
+	total := 0
+	if progress != nil {
+		all := slices.Collect(records)
+		total = len(all)
+		records = slices.Values(all)
+	}
+	for r := range records {
 		if ctx.Err() != nil {
-			break
+			return &fileReport{interrupted: "Check canceled."}
 		}
+		var bytesRead func(int64, int64)
+		if progress != nil {
+			progress(report.checked, total, 0, r.label)
+			bytesRead = func(done, size int64) { progress(report.checked, total, float64(done)/float64(size), r.label) }
+		}
+		reason := w.store.checkSourceProgress(ctx, pid, r.asset, buf, bytesRead)
 		report.checked++
-		reason := w.store.checkSource(ctx, pid, r.asset, buf)
 		if reason == "" {
 			report.matched++
 			continue
@@ -94,45 +138,126 @@ func (w workspacePage) checkFiles(ctx context.Context, hashes bool) *fileReport 
 		if r.shot != "" {
 			href = w.takeLink(r.shot, shotText(r.asset, "id"))
 		}
-		report.problems = append(report.problems, fileProblem{r.label, shotText(r.asset, "path"), reason, href})
+		key := sourceKey(r.asset)
+		bad[key] = reason
+		path := key.path
+		if !key.valid() {
+			path = ""
+		}
+		report.problems = append(report.problems, fileProblem{r.label, path, reason, href})
+	}
+	if ctx.Err() != nil {
+		return &fileReport{interrupted: "Check canceled."}
+	}
+	if len(bad) > 0 {
+		report.selected = selectedWarnings(w.shots, bad)
+	}
+	current, err := w.store.Load(pid)
+	if err != nil || documentRevision(current) != documentRevision(w.project) {
+		return &fileReport{interrupted: "The saved board changed or became unavailable during this check. Refresh and try again."}
 	}
 	return report
 }
 
-func (w workspacePage) fileChecks(base string) gosx.Node {
-	summary := "Check source files"
-	children := []any{attrs("class", "file-checks", "id", "file-checks")}
-	report := w.files
-	if report != nil {
-		summary = fmt.Sprintf("Source files · %d checked · %s", report.checked, countLabel(len(report.problems)-report.unknown, "issue"))
-		if report.hashes {
-			summary += fmt.Sprintf(" · %d verified · %d without checksums", report.matched, report.unknown)
+// A single checked file can be selected by several shots. Keep approval and
+// duration as saved, and display these findings separately beside each use.
+func selectedWarnings(shots []ProjectDocument, bad map[sourceID]string) map[string]string {
+	results := map[string]string{}
+	for _, shot := range shots {
+		sid := shotText(shot, "id")
+		still, clip := shotText(shot, "selected_keyframe"), shotText(shot, "selected_clip")
+		if still == "" && clip == "" {
+			continue
 		}
+		for _, take := range list(shot, "assets") {
+			id := shotText(take, "id")
+			if id == "" || id != still && id != clip || shotText(take, "binned_at") != "" {
+				continue
+			}
+			reason := bad[sourceKey(take)]
+			if reason == "" {
+				continue
+			}
+			kind := "Starter"
+			if id == clip {
+				kind = "Clip"
+			}
+			if results[sid] != "" {
+				results[sid] += " · "
+			}
+			results[sid] += kind + " · " + reason
+		}
+	}
+	return results
+}
+
+type sourceResults struct {
+	Summary, Message, Help string
+	Issues                 []fileProblem
+	Selected               map[string]string
+}
+
+func (w workspacePage) sourceResults() sourceResults {
+	report := w.files
+	result := sourceResults{Summary: "Check source files"}
+	if report == nil {
+		return result
+	}
+	if report.interrupted != "" {
+		result.Message = report.interrupted
+		return result
+	}
+	result.Summary = fmt.Sprintf("Source files · %d checked · %s", report.checked, countLabel(len(report.problems)-report.unknown, "issue"))
+	result.Message = fmt.Sprintf("Revision %d · %s passed the quick check.", documentRevision(w.project), countLabel(report.matched, "file"))
+	if report.hashes {
+		result.Summary += fmt.Sprintf(" · %d verified · %d without checksums", report.matched, report.unknown)
+		result.Message = fmt.Sprintf("Revision %d · %s matched the saved SHA-256 checksums.", documentRevision(w.project), countLabel(report.matched, "file"))
+	}
+	if report.checked == 0 {
+		result.Message = "No source files are attached."
+	}
+	if report.checked > report.matched+report.unknown && (w.inspection() || w.labMode()) {
+		result.Help = "For missing or damaged media with a saved checksum, choose 10 in Storyboard Desk Tools. It looks for exact matches in the same project or a checkpoint and opens a separate recovery trial."
+	}
+	result.Issues = report.problems
+	result.Selected = report.selected
+	if n := len(report.selected); n > 0 {
+		result.Message += " Selected media affected on " + countLabel(n, "shot") + "."
+	}
+	return result
+}
+
+func (w workspacePage) fileChecks(base string) gosx.Node {
+	result := w.sourceResults()
+	children := []any{attrs("class", "file-checks", "id", "file-checks")}
+	if w.files != nil {
 		children = append(children, attrs("open", "open"))
 	}
-	children = append(children, el("summary", txt(summary)),
-		cls("p", "fine", txt("Checks every shot take, including binned takes, plus visual references, scene audio, saved soundtracks and release files. The quick check looks for missing, unreadable or resized files. Verify contents reads each file with a saved checksum and can take several minutes.")),
-		cls("div", "file-actions", link("Quick check", base+"&check=files#file-checks", "button secondary"), link("Verify contents", base+"&check=hashes#file-checks", "button secondary")))
-	if report != nil {
-		message := fmt.Sprintf("Revision %d · %s passed the quick check.", documentRevision(w.project), countLabel(report.matched, "file"))
-		if report.hashes {
-			message = fmt.Sprintf("Revision %d · %s matched the saved SHA-256 checksums.", documentRevision(w.project), countLabel(report.matched, "file"))
-		}
-		if report.checked == 0 {
-			message = "No source files are attached."
-		}
-		children = append(children, el("p", txt(message)))
-		if report.checked > report.matched+report.unknown && (w.inspection() || w.labMode()) {
-			children = append(children, cls("p", "fine", txt("For missing or damaged media with a saved checksum, choose 10 in Storyboard Desk Tools. It looks for exact matches in the same project or a checkpoint and opens a separate recovery trial.")))
-		}
-		for _, issue := range report.problems {
-			var title gosx.Node = el("span", txt(issue.name))
-			if issue.href != "" {
-				title = link(issue.name, issue.href, "ready-link")
-			}
-			children = append(children, cls("div", "file-problem", el("div", title, cls("div", "fine", txt(issue.path))), el("strong", txt(issue.reason))))
-		}
-		children = append(children, link("Dismiss report", base+"#file-checks", "ready-link"))
+	if w.labMode() || w.inspection() {
+		children = append(children, attrs("data-check-events", fmt.Sprintf("/file-events?project=%s&revision=%d", shotText(w.project, "id"), documentRevision(w.project))))
 	}
+	children = append(children, el("summary", txt(result.Summary)),
+		cls("p", "fine", txt("Checks every shot take, including binned takes, plus visual references, scene audio, saved soundtracks and release files. The quick check looks for missing, unreadable or resized files. Verify contents reads each file with a saved checksum and can take several minutes.")),
+		cls("div", "file-actions", link("Quick check", base+"&check=files#file-checks", "button secondary"), link("Verify contents", base+"&check=hashes#file-checks", "button secondary")),
+		cls("div", "check-progress", attrs("hidden", ""), el("progress", attrs("aria-label", "Checking source files", "max", "1")), el("button", attrs("type", "button"), txt("Cancel"))),
+		el("div", attrs("role", "status", "class", "check-status")))
+	if w.files != nil {
+		children = append(children, el("p", attrs("data-file-result", ""), txt(result.Message)))
+		if result.Help != "" {
+			children = append(children, cls("p", "fine", attrs("data-file-result", ""), txt(result.Help)))
+		}
+		for _, issue := range result.Issues {
+			var title gosx.Node = el("span", txt(issue.Name))
+			if issue.Href != "" {
+				title = link(issue.Name, issue.Href, "ready-link")
+			}
+			children = append(children, cls("div", "file-problem", attrs("data-file-result", ""), el("div", title, cls("div", "fine", txt(issue.Path))), el("strong", txt(issue.Reason))))
+		}
+	}
+	a := attrs("href", base+"#file-checks", "class", "ready-link", "data-dismiss-check", "")
+	if w.files == nil {
+		a = append(a, attrs("hidden", "")...)
+	}
+	children = append(children, el("a", a, txt("Dismiss report")))
 	return el("details", children...)
 }

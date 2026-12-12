@@ -132,7 +132,7 @@ func TestRecordingVersions(t *testing.T) {
 	if e = os.WriteFile(old, []byte("damaged test file"), 0600); e != nil {
 		t.Fatal(e)
 	}
-	if report := w.checkFiles(context.Background(), false); len(report.problems) != 1 || !strings.Contains(report.problems[0].name, "Earlier soundtrack 1 · Dawn first.wav") || report.problems[0].reason != "Size changed" {
+	if report := w.checkFiles(context.Background(), false); len(report.problems) != 1 || !strings.Contains(report.problems[0].Name, "Earlier soundtrack 1 · Dawn first.wav") || report.problems[0].Reason != "Size changed" {
 		t.Fatal(report)
 	}
 }

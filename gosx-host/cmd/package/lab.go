@@ -28,6 +28,8 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
 
 1. Open Readiness. Click a shot count to filter, a title to open a brief,
    or a status to inspect a take. Check source files is optional.
+   You can cancel the scan. If a selected file has an issue, check
+   the warning on its shot. Download findings CSV saves the list.
    If you see open items, expand the list for requests and cut findings.
 2. In Media Library, try Whole project, Apply filters and Contact sheet.
    Open a take, pin it and compare a second one. Two videos share playback.

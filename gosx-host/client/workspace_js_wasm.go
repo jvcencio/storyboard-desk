@@ -46,6 +46,9 @@ func (ui *workspaceClient) mount() {
 	each(ui.doc, "[data-cloud-form]", func(form js.Value) {
 		ui.disposers = append(ui.disposers, mountCloudControls(ctx, form).Dispose)
 	})
+	each(ui.doc, "[data-check-events]", func(root js.Value) {
+		ui.disposers = append(ui.disposers, mountFileCheck(ctx, root))
+	})
 	each(ui.doc, "[data-review]", func(root js.Value) {
 		ui.disposers = append(ui.disposers, mountReview(ctx, root).Dispose)
 	})

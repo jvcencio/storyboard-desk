@@ -66,7 +66,7 @@ func TestReadinessSourceFiles(t *testing.T) {
 	}
 	before := storeHashes(t, s.path)
 	require("&check=files", "6 checked", "2 issues", "Size changed", "Missing file", "4 files passed")
-	require("&check=hashes", "6 checked", "3 issues", "3 verified", "Contents changed", "Size changed", "Missing file", "First light", "focus=")
+	require("&check=hashes", "6 checked", "3 issues", "3 verified", "Starter · Contents changed", "Size changed", "Missing file", "First light", "focus=", "Selected media affected on 1 shot.")
 	if strings.Contains(labPage(t, h, base, 200), "Missing file") {
 		t.Fatal("browsing triggered checks")
 	}

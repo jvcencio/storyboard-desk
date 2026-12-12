@@ -50,7 +50,7 @@ func inspectionRequest(r *http.Request) bool {
 	switch r.URL.Path {
 	case "/":
 		return r.URL.Query().Get("view") == "overview" || inspectionView(r.URL.Query().Get("view"))
-	case "/workspace.css", "/download/readiness":
+	case "/workspace.css", "/download/readiness", "/file-events":
 		return true
 	}
 	return strings.HasPrefix(r.URL.Path, "/client/assets/") || strings.HasPrefix(r.URL.Path, "/media/")

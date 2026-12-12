@@ -129,7 +129,7 @@ func TestInspectReleaseIntegrity(t *testing.T) {
 	if e = os.WriteFile(filepath.Join(root, shotText(damaged, "path")), []byte("fixture"), 0600); e != nil {
 		t.Fatal(e)
 	}
-	if report := w.checkFiles(context.Background(), true); len(report.problems) != 1 || !strings.Contains(report.problems[0].name, "River cut 2 · Sound master · River score.wav") {
+	if report := w.checkFiles(context.Background(), true); len(report.problems) != 1 || !strings.Contains(report.problems[0].Name, "River cut 2 · Sound master · River score.wav") {
 		t.Fatal(report)
 	}
 	if !strings.Contains(view(rel), "Verified River cut 2") {
