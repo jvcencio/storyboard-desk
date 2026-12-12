@@ -110,6 +110,12 @@ func TestStandaloneLabAndInspection(t *testing.T) {
 	}
 	browse("Storyboard Lab", "Crossing at Dawn")
 	browse("Read-only inspection", shotText(p, "title"), "-inspect", "-data-dir", root)
+	browse("Storyboard Lab", "Independent copy from revision", "-lab-project", id, "-data-dir", root)
+	for _, args := range [][]string{{"-lab-project", id}, {"-lab-project", "../invalid", "-data-dir", root}, {"-lab-project", id, "-data-dir", root, "-lab"}, {"-lab-project", id, "-data-dir", root, "-checkpoint", filepath.Join(tmp, "invalid.zip")}} {
+		if _, err := run(args...); err == nil {
+			t.Fatal("accepted invalid project copy command")
+		}
+	}
 	if _, e = run("-data-dir", root, "-no-open"); e == nil {
 		t.Fatal("lab build allowed an arbitrary data folder")
 	}

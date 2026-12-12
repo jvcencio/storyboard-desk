@@ -33,11 +33,19 @@ func labAction(route string) bool {
 	return true
 }
 
-func startLab(open bool, archive string) error {
+func clearLabEnvironment() {
 	for _, name := range []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "FAL_KEY", "STORYBOARD_FFMPEG", "STORYBOARD_FFPROBE", "STORYBOARD_MEDIA_BACKEND"} {
 		os.Unsetenv(name)
 	}
-	dir, err := os.MkdirTemp("", "storyboard-lab-")
+}
+
+func startLab(open bool, archive string) error {
+	clearLabEnvironment()
+	base, err := checkpointParent(filepath.Join(os.TempDir(), "storyboard-lab"))
+	if err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp(base, "storyboard-lab-")
 	if err != nil {
 		return err
 	}
@@ -45,6 +53,10 @@ func startLab(open bool, archive string) error {
 	if err != nil {
 		return err
 	}
+	return serveLab(s, open)
+}
+
+func serveLab(s *ProjectStore, open bool) error {
 	defer s.Close()
 	fmt.Printf("Temporary lab folder · %s\n", s.path)
 	return serveWorkspace(s, 0, open, false, false, "Storyboard Lab")
@@ -61,13 +73,17 @@ func prepareLab(parent, archive string) (*ProjectStore, error) {
 	} else if e := os.Mkdir(dir, 0700); e != nil {
 		return nil, e
 	}
+	return openLabStore(dir, archive == "")
+}
+
+func openLabStore(dir string, sample bool) (*ProjectStore, error) {
 	s, err := OpenProjectStore(dir, false)
 	if err != nil {
 		return nil, err
 	}
 	s.lab = true
 	s.settings = &AppSettings{DataDir: dir}
-	if archive == "" {
+	if sample {
 		if _, err = seedLab(s, true); err != nil {
 			s.Close()
 			return nil, err

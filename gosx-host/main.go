@@ -60,6 +60,7 @@ func run() error {
 	lab := flag.Bool("lab", false, "open a fresh temporary example workspace with provider calls disabled")
 	inspect := flag.Bool("inspect", false, "browse an explicit -data-dir without locks, workers or edits")
 	labCheckpoint := flag.String("lab-checkpoint", "", "try edits in a temporary copy of a verified checkpoint")
+	labProject := flag.String("lab-project", "", "copy one saved project by ID or :pick from -data-dir for temporary editing")
 	raw := flag.String("url", "http://127.0.0.1:4492/", "Go workspace URL for -check")
 	check := flag.Bool("check", false, "check the running Go workspace without opening a window")
 	board := flag.Bool("board-preview", false, "write a read-only GoSX storyboard preview")
@@ -100,6 +101,17 @@ func run() error {
 		}
 		defer store.Close()
 		return serveWorkspace(store, 0, !*noOpen, false, false, "Read-only inspection")
+	}
+	if explicit["lab-project"] {
+		for name := range explicit {
+			if name != "lab-project" && name != "data-dir" && name != "no-open" {
+				return fmt.Errorf("use -lab-project with -data-dir and optionally -no-open")
+			}
+		}
+		if *dataDir == "" || flag.NArg() != 0 || (*labProject != ":pick" && !projectIDPattern.MatchString(*labProject)) {
+			return fmt.Errorf("choose a project ID or :pick and an existing -data-dir")
+		}
+		return startProjectLab(!*noOpen, *dataDir, *labProject)
 	}
 	backupMode := explicit["checkpoint"] || explicit["verify-checkpoint"] || explicit["restore-checkpoint"] || explicit["compare-checkpoints"]
 	if *lab || explicit["lab-checkpoint"] || labBuild == "1" && !backupMode {

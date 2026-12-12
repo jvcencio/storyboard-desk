@@ -646,7 +646,11 @@ func (w workspacePage) render() gosx.Node {
 	}
 	main := []any{cls("header", "topbar", txt("WORKBENCH / "+shotText(w.project, "title")), cls("span", "fine", attrs("id", "download-status", "role", "status")), cls("span", "status", attrs("id", "save-status"), txt(saveStatus)))}
 	if w.labMode() {
-		main = append(main, cls("div", "lab-notice", el("strong", txt("Storyboard Lab")), txt("Temporary workspace · provider requests disabled")))
+		note := "Temporary workspace · provider requests disabled"
+		if w.store.labNote != "" && w.store.labSourceID == shotText(w.project, "id") {
+			note += " · " + w.store.labNote
+		}
+		main = append(main, cls("div", "lab-notice", el("strong", txt("Storyboard Lab")), txt(note)))
 	}
 	if len(w.projectIssues) > 0 {
 		issues := []any{el("summary", txt(fmt.Sprintf("Unavailable projects (%d)", len(w.projectIssues)))), el("p", txt("These items could not be opened. Check the original folder or restore a verified copy to a separate location."))}

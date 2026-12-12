@@ -57,7 +57,7 @@ func (c *gridPreviews) get(ctx context.Context, key string, f *os.File, info os.
 			}
 			copy(c.entries[i:], c.entries[i+1:])
 			last := len(c.entries) - 1
-			if os.SameFile(entry.info, info) && entry.info.Size() == info.Size() && entry.info.ModTime().Equal(info.ModTime()) {
+			if sameRegularFile(entry.info, info) {
 				c.entries[last] = entry
 				c.mu.Unlock()
 				return entry.imagePreview

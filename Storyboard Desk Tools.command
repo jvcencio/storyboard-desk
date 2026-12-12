@@ -21,6 +21,7 @@ printf '%s\n' 'Storyboard Desk Tools' \
   '4    Compare two checkpoints' \
   '5    Restore into a new folder' \
   '6    Try edits on a temporary copy of a checkpoint' \
+  '7    Try edits on a copy of one saved project while the editor stays open' \
   'Return to exit'
 printf '> '
 IFS= read -r choice
@@ -54,6 +55,11 @@ case "$choice" in
     source=$(choose_archive) || exit 0
     exec "$app" -lab-checkpoint "$source"
     ;;
+  7)
+    printf '%s\n' 'Choose your workspace, then choose a project by number here. Only its saved board and media are copied.'
+    workspace=$(choose_workspace) || exit 0
+    exec "$app" -lab-project :pick -data-dir "$workspace"
+    ;;
   "") exit 0 ;;
-  *) printf '%s\n' 'Choose a number from 1 to 6.' >&2; exit 1 ;;
+  *) printf '%s\n' 'Choose a number from 1 to 7.' >&2; exit 1 ;;
 esac

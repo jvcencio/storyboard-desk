@@ -25,6 +25,10 @@ func (h *checkpointHealth) inspectProject(id string, data []byte, files map[stri
 		h.warn(fmt.Sprintf("Project %s · unreadable project document", id))
 		return
 	}
+	h.inspectSnapshot(id, p, files)
+}
+
+func (h *checkpointHealth) inspectSnapshot(id string, p projectSnapshot, files map[string]checkpointFile) {
 	h.projects++
 	for record := range sourceRecords(p.document, p.shots) {
 		key := sourceKey(record.asset)

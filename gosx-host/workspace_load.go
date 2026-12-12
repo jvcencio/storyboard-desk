@@ -12,8 +12,8 @@ type sidebarEntry struct {
 	summary ProjectDocument
 }
 
-func (e sidebarEntry) matches(info os.FileInfo) bool {
-	return info.Mode().IsRegular() && os.SameFile(e.file, info) && e.file.Size() == info.Size() && e.file.ModTime().Equal(info.ModTime()) && e.file.Mode() == info.Mode()
+func sameRegularFile(previous, current os.FileInfo) bool {
+	return current.Mode().IsRegular() && os.SameFile(previous, current) && previous.Size() == current.Size() && previous.ModTime().Equal(current.ModTime()) && previous.Mode() == current.Mode()
 }
 
 type workspaceIndex struct {

@@ -63,13 +63,32 @@ func checkpointSpace(parent string, required uint64) error {
 // Walk first so unsupported files, low disk space and oversized inventories
 // are detected before writing a potentially large archive.
 func inventoryWorkspace(s *ProjectStore) (checkpointInventory, error) {
+	result, e := inventoryTree(s.root, false)
+	if e != nil {
+		return result, e
+	}
+	return result, s.check()
+}
+
+// A project trial reads just the selected board and its media. In particular
+// it never brings over worker queues, exports, ledgers or workspace settings.
+func inventoryTree(root *os.Root, projectOnly bool) (checkpointInventory, error) {
 	var result checkpointInventory
-	e := fs.WalkDir(s.root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
+	e := fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if name == "." || name == storageLockName || name == "cloud/worker.lock" {
 			return nil
+		}
+		if projectOnly && name != "project.json" && name != "media" && !strings.HasPrefix(name, "media/") {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if projectOnly && name == "media" && !d.IsDir() {
+			return fmt.Errorf("media must be a real directory")
 		}
 		if name == "runtime" && d.IsDir() {
 			return fs.SkipDir
@@ -101,7 +120,7 @@ func inventoryWorkspace(s *ProjectStore) (checkpointInventory, error) {
 	if len(result.files) == 0 {
 		return result, fmt.Errorf("workspace has no saved files")
 	}
-	return result, s.check()
+	return result, nil
 }
 
 func (inv checkpointInventory) manifest() (checkpoint, error) {
@@ -121,12 +140,16 @@ func (inv checkpointInventory) unchanged(s *ProjectStore) error {
 	if e != nil {
 		return e
 	}
+	return inv.compare(now)
+}
+
+func (inv checkpointInventory) compare(now checkpointInventory) error {
 	if !slices.Equal(inv.folders, now.folders) || len(inv.files) != len(now.files) {
 		return fmt.Errorf("workspace contents changed during checkpoint")
 	}
 	for i, src := range inv.files {
 		dst := now.files[i]
-		if src.name != dst.name || !os.SameFile(src.info, dst.info) || src.info.Size() != dst.info.Size() || !src.info.ModTime().Equal(dst.info.ModTime()) {
+		if src.name != dst.name || !sameRegularFile(src.info, dst.info) {
 			return fmt.Errorf("file changed during checkpoint: %q", src.name)
 		}
 	}

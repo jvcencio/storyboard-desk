@@ -52,6 +52,8 @@ type ProjectStore struct {
 	sidebar     map[string]sidebarEntry
 	closed      bool
 	lab         bool
+	labNote     string
+	labSourceID string
 	inspect     bool
 }
 
@@ -404,7 +406,7 @@ func (s *ProjectStore) scanProjects(browse *workspaceIndex) ([]ProjectDocument, 
 			return nil, e
 		}
 		if browse != nil && browse.usage == nil && entry.Name() != browse.id {
-			if cached, ok := s.sidebar[entry.Name()]; ok && cached.matches(info) {
+			if cached, ok := s.sidebar[entry.Name()]; ok && sameRegularFile(cached.file, info) {
 				browse.next[entry.Name()] = cached
 				projects = append(projects, cached.summary)
 				continue

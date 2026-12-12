@@ -27,6 +27,7 @@ PATH, the example includes two short clips. You can also import your own.
    or a status to inspect a take. Check source files is optional.
 2. In Media Library, try Whole project, Apply filters and Contact sheet.
    Open a take, pin it and compare a second one. Two videos share playback.
+   For two stills, try Split view and drag across the image.
 3. Change the look in Brief & appearance and use Preview impact to see
    which shots would need attention. Preview leaves the draft unsaved.
 4. In Readiness, try filtering by scene and downloading the shot list.
@@ -40,8 +41,14 @@ versions. Refresh to see a newer save. For songs, choose a section name
 in Readiness to see preferred footage, gaps and the rough assembly.
 Previewing a saved range leaves the timing and original files alone.
 
-For a writable copy of your own work, first close the original editor. Use
-2 to save a full checkpoint ZIP outside the data folder. Use 6 to open a
+Choose 7 to try an edit on one saved project. Leave the editor open,
+choose the workspace folder and enter a project number in Terminal.
+Only the saved board and its media folder are copied. If a save interrupts
+the copy, try again when the save finishes. The trial never syncs back.
+Exports, settings, account records and pending jobs stay in the original.
+
+For a full workspace backup, first close the original editor. Use 2
+to save a checkpoint ZIP outside the data folder. Use 6 to open a
 temporary copy of that ZIP in the lab. The lab leaves the original and
 the ZIP untouched. Each launch starts again. Temporary files can expire.
 If you want to keep a lab edit, note the temporary folder in Terminal,

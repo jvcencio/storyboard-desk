@@ -25,10 +25,13 @@ The sample images work offline. Local FFmpeg with libx264 adds two short clips. 
 
 On Mac, **Storyboard Desk Tools.command** opens a menu for read-only inspection, offline checkpoints, verification, comparison and restore. The folder picker expects the folder containing all projects. To try the new views on a saved project without making changes, choose **Inspect**. It can run beside a normal editor. A checkpoint requires the editor to be closed.
 
-The same operations are available from the lab binary or the normal command-line build. Supply the source and destination explicitly.
+For an editable trial of one saved project, choose **7** and enter the project number in Terminal. The original editor can stay open. The trial copies the saved board and its media folder. Later changes stay separate. For a full backup including exports and workspace records, use a checkpoint.
+
+The same operations are available from the lab binary or the normal command-line build. Supply the source and destination explicitly. Replace `:pick` with a project ID to skip the interactive list.
 
 ```sh
 ./build/lab/storyboard-lab -inspect -data-dir /path/to/workspace
+./build/lab/storyboard-lab -lab-project :pick -data-dir /path/to/workspace
 ./build/lab/storyboard-lab -checkpoint /backups/today.zip -data-dir /path/to/workspace
 ./build/lab/storyboard-lab -verify-checkpoint /backups/today.zip
 ./build/lab/storyboard-lab -lab-checkpoint /backups/today.zip

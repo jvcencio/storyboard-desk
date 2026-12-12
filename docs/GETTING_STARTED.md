@@ -30,6 +30,12 @@ Use **Preview impact** before a broad change. Review the affected shots and scen
 
 Choose **Inspect** from **Storyboard Desk Tools.command** and select a workspace folder. Storyboard, Readiness, Episode map, Review sequence, Song sections and Media Library are available without starting background workers or taking the writer lock. Refresh to see newly saved revisions. All edits are disabled and the inspector cannot make paid requests. A warning identifies unreadable projects. Their files remain in place.
 
+### Try a saved project while the editor stays open
+
+Choose **7** in **Storyboard Desk Tools.command**. Select your workspace folder, then choose a project number in Terminal. The tool reads the saved board and copies its media to a private temporary folder. It verifies the copy, checks for changes during copying and shows the starting revision in the lab. If the board changes during the copy, try again after the save finishes. A warning about a missing or changed file in the original also appears in the lab. Open **Readiness** to check the affected sources.
+
+The trial includes `project.json` and the project's `media` folder. Allow enough space for both. Unsaved drafts, exports, provider queues, workspace records and other projects stay behind. Edits in either window remain separate. The lab does not sync edits to the original. Temporary files may expire. If you want to keep the experiment, note the temporary workspace path in Terminal, stop the lab, then create a checkpoint of that temporary folder.
+
 ### Checkpoints
 
 To try the updated editor on your own material, choose **Try edits on a temporary copy of a checkpoint**. The lab verifies the ZIP and extracts it into a fresh private folder. Each launch starts again from the archive. The lab blocks provider calls and leaves the ZIP and original data folder unchanged. Allow enough free space for the extracted files. Keep any work you want by making a new checkpoint of the temporary folder after closing the lab.
