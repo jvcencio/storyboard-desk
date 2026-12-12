@@ -6,6 +6,37 @@ import (
 	"testing"
 )
 
+func BenchmarkLibraryFilter(b *testing.B) {
+	s, id := workspaceBoardFixture(b)
+	p, err := s.Load(id)
+	if err != nil {
+		b.Fatal(err)
+	}
+	shots := list(p, "shots")
+	prompt := rawValue(ProjectDocument{"prompt": rawValue(strings.Repeat("light on the water ", 100))})
+	for _, shot := range shots {
+		takes := list(shot, "assets")
+		for _, a := range takes {
+			a["prompt_snapshot"] = prompt
+		}
+		shot["assets"] = rawValue(takes)
+	}
+	for _, tc := range []struct{ label, term string }{{"All", ""}, {"Search", "shot 199"}, {"Number", "#1990"}} {
+		label, term := tc.label, tc.term
+		b.Run(label, func(b *testing.B) {
+			w := workspacePage{project: p, shots: shots, shot: shots[0], library: readLibraryQuery(nil)}
+			w.library.scope, w.library.search = "Whole project", term
+			b.ReportAllocs()
+			for b.Loop() {
+				rows, page, _ := w.libraryRows()
+				if len(rows) < 12 || page != 1 || len(rows[0].asset["prompt_snapshot"]) == 0 {
+					b.Fatal("wrong library page")
+				}
+			}
+		})
+	}
+}
+
 func BenchmarkImageLibrary(b *testing.B) {
 	s, pid := workspaceBoardFixture(b)
 	p, err := s.Load(pid)

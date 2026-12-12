@@ -298,7 +298,7 @@ func (w workspacePage) takeCard(a ProjectDocument, uses []takeUse) gosx.Node {
 	w = w.scoped("source_asset", shotText(a, "id")).scoped("source_shot", shotText(w.shot, "id"))
 	kind, aid := shotText(a, "kind"), shotText(a, "id")
 	binned := shotText(a, "binned_at") != ""
-	label := fmt.Sprintf("%s · take %g · %s", kind, number(a, "take"), shotText(w.shot, "title"))
+	label := w.takeHeading(fmt.Sprintf("%s · take %g · %s", kind, number(a, "take"), shotText(w.shot, "title")))
 	if binned {
 		label += " · binned"
 	}

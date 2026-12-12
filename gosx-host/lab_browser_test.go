@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net/url"
 	"os"
@@ -38,6 +39,84 @@ func labScreens(t *testing.T, ctx context.Context, inspect bool) func(string) {
 		if overflow || inspect && editing {
 			t.Errorf("%s overflow=%t inspection=%t edits=%t", name, overflow, inspect, editing)
 		}
+	}
+}
+
+func TestWorkspaceGoClientLibraryPages(t *testing.T) {
+	s := testStore(t)
+	s.lab = true
+	p, err := seedLab(s, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := shotText(p, "id")
+	shots := list(p, "shots")
+	studies := list(shots[0], "assets")
+	for i, shot := range shots {
+		var takes []ProjectDocument
+		for j := 0; j < 20; j++ {
+			take := ProjectDocument{}
+			for k, v := range studies[(i+j)%len(studies)] {
+				take[k] = v
+			}
+			take["id"], take["take"] = rawValue(fmt.Sprintf("%012x", 1+i*20+j)), rawValue(j+1)
+			take["original_name"] = rawValue(fmt.Sprintf("Study %02d.png", j+1))
+			takes = append(takes, take)
+		}
+		shot["assets"], shot["selected_keyframe"] = rawValue(takes), takes[0]["id"]
+	}
+	p["shots"] = rawValue(shots)
+	dir, err := projectDirectory(s.root, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = writeProjectDocument(dir, p)
+	dir.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := storeHashes(t, s.path)
+	reader, err := openInspection(s.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: reader, csrf: "test"})
+	snap := labScreens(t, ctx, true)
+	run := func(actions ...chromedp.Action) {
+		t.Helper()
+		if err := chromedp.Run(ctx, actions...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nav := func(selector, want string) {
+		t.Helper()
+		res, e := chromedp.RunResponse(ctx, chromedp.Click(selector, chromedp.ByQuery))
+		if e != nil || res == nil || res.Status != 200 {
+			t.Fatalf("%s %v %v", selector, res, e)
+		}
+		run(browserReady(), browserText("nav.library-count strong", want))
+	}
+	sid := shotText(shots[0], "id")
+	query := url.Values{"scope": {"Whole project"}, "layout": {"sheet"}, "type": {"keyframe"}, "q": {"Study"}, "pin": {sid + ":000000000001"}}
+	top := chromedp.Evaluate(`document.querySelector("#takes").scrollIntoView()`, nil)
+	run(chromedp.EmulateViewport(1410, 930), chromedp.Navigate(origin+pageURL(id, "library", sid, "Ridge")+"&"+query.Encode()+"#takes"), browserReady(), browserText("nav.library-count strong", "1–36 of 120 takes"), chromedp.SetValue(".library-page input[name=page]", "3", chromedp.ByQuery))
+	nav(".library-page button", "73–108 of 120 takes")
+	var ok bool
+	run(chromedp.Evaluate(`(()=>{const q=new URL(location.href).searchParams;return q.get('pin')?.endsWith(':000000000001') && q.get('scene')==='Ridge' && q.get('type')==='keyframe' && q.get('q')==='Study' && document.querySelector(".open-take strong").textContent.startsWith("#040")})()`, &ok), top)
+	if !ok {
+		t.Fatal("lost page, scope or pin")
+	}
+	snap("library-pages")
+	run(chromedp.EmulateViewport(390, 844), top)
+	snap("library-pages-mobile")
+	run(chromedp.SetValue(".library-filters [name=scope]", "This shot", chromedp.ByQuery), chromedp.SetValue(".library-filters [name=q]", "#060 take 20", chromedp.ByQuery))
+	nav(".library-filters button", "No matching takes")
+	nav("nav.library-count a[href*='scope=Whole']", "1 take")
+	nav("a.open-take", "1 take")
+	run(browserText(".take-card h3", "#060 · keyframe · take 20 · The far shore"))
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("browsing changed project files")
 	}
 }
 

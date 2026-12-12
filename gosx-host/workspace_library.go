@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	jsonv2 "github.com/go-json-experiment/json"
 	"m31labs.dev/gosx"
 )
 
@@ -15,7 +16,7 @@ const contactSheetSize = 36
 type libraryQuery struct {
 	origin, scope, search, state, pin, pair string
 	layout, focus, kind                     string
-	page                                    int
+	page, shotNumber                        int
 }
 
 var libraryScopes = []string{"This shot", "This scene", "Whole project"}
@@ -130,69 +131,151 @@ func (t libraryTake) label() string {
 	return fmt.Sprintf("%s · %s %g", shotText(t.shot, "title"), shotText(t.asset, "kind"), number(t.asset, "take"))
 }
 
-func (w workspacePage) libraryMatches(t libraryTake, needle string) bool {
-	s, a := t.shot, t.asset
-	if shotText(a, "binned_at") != "" && w.library.state != "Binned" && w.library.state != "All takes" {
+// Filter the lightweight fields across all shots, then materialize only
+// assets belonging to the requested page. Preserve full documents on cards
+// so edit controls, source references and rejected drafts use the same data.
+type libraryReview struct {
+	Status string `json:"status"`
+	Setup  string `json:"setup"`
+	Phase  string `json:"phase"`
+	Note   string `json:"note"`
+}
+type libraryEntry struct {
+	ID       string        `json:"id"`
+	Kind     string        `json:"kind"`
+	Take     float64       `json:"take"`
+	Binned   string        `json:"binned_at"`
+	Original string        `json:"original_name"`
+	Review   libraryReview `json:"editorial_review"`
+	Source   *struct{}     `json:"source_ref"`
+}
+
+func libraryEntries(raw []byte, buf []libraryEntry) []libraryEntry {
+	if len(raw) == 0 {
+		return buf[:0]
+	}
+	buf = buf[:0]
+	if jsonv2.Unmarshal(raw, &buf) == nil {
+		return buf
+	}
+	// Older documents may use duplicate keys or non-string fields. Read
+	// those shots with the same permissive decoder as the detail cards.
+	buf = buf[:0]
+	for _, a := range list(ProjectDocument{"assets": raw}, "assets") {
+		review := object(a, "editorial_review")
+		t := libraryEntry{ID: shotText(a, "id"), Kind: shotText(a, "kind"), Take: number(a, "take"), Binned: shotText(a, "binned_at"), Original: shotText(a, "original_name"),
+			Review: libraryReview{shotText(review, "status"), shotText(review, "setup"), shotText(review, "phase"), shotText(review, "note")}}
+		if object(a, "source_ref") != nil {
+			t.Source = &struct{}{}
+		}
+		buf = append(buf, t)
+	}
+	return buf
+}
+
+func (w workspacePage) libraryMatches(s ProjectDocument, a *libraryEntry, needle string) bool {
+	kind := a.Kind
+	if a.Binned != "" && w.library.state != "Binned" && w.library.state != "All takes" {
 		return false
 	}
-	kind := shotText(a, "kind")
 	if w.library.kind != "" && w.library.kind != libraryKinds[0] && w.library.kind != kind {
 		return false
 	}
-	selected := shotText(s, "selected_"+kind) == shotText(a, "id")
-	review := object(a, "editorial_review")
-	status := shotText(review, "status")
-	if needle != "" {
-		fields := []string{t.label(), shotText(s, "scene"), shotText(a, "original_name"), shotText(a, "id"), shotText(review, "setup"), shotText(review, "phase"), shotText(review, "note"), fmt.Sprintf("take %g", number(a, "take"))}
-		if !strings.Contains(strings.ToLower(strings.Join(fields, " ")), needle) {
+	status := a.Review.Status
+	switch w.library.state {
+	case "Selected":
+		if shotText(s, "selected_"+kind) != a.ID {
+			return false
+		}
+	case "Binned":
+		if a.Binned == "" {
+			return false
+		}
+	case "Candidates":
+		if status != "candidate" {
+			return false
+		}
+	case "Avoid":
+		if status != "avoid" {
+			return false
+		}
+	case "Pending review":
+		if kind != "clip" || a.Source != nil || (status != "" && status != "pending") {
+			return false
+		}
+	case "Approved", "Needs approval":
+		if kind != "keyframe" || shotText(s, "selected_keyframe") != a.ID || imageApproved(w.project, s) != (w.library.state == "Approved") {
 			return false
 		}
 	}
-	switch w.library.state {
-	case "Selected":
-		return selected
-	case "Binned":
-		return shotText(a, "binned_at") != ""
-	case "Candidates":
-		return status == "candidate"
-	case "Avoid":
-		return status == "avoid"
-	case "Pending review":
-		return kind == "clip" && object(a, "source_ref") == nil && (status == "" || status == "pending")
-	case "Approved", "Needs approval":
-		return kind == "keyframe" && selected && imageApproved(w.project, s) == (w.library.state == "Approved")
+	if needle == "" {
+		return true
 	}
-	return true
+	take := strconv.FormatFloat(a.Take, 'g', -1, 64)
+	fields := []string{shotText(s, "title"), "·", kind, take, shotText(s, "scene"), a.Original, a.ID, a.Review.Setup, a.Review.Phase, a.Review.Note, "take", take}
+	return strings.Contains(strings.ToLower(strings.Join(fields, " ")), needle)
 }
 
-func (w workspacePage) libraryRows() ([]libraryTake, int) {
-	rows := []libraryTake{}
-	needle := strings.ToLower(w.library.search)
+// Only treat a leading # followed by a number as a shot lookup.
+// Ordinary hashtags remain searchable in filenames and notes.
+func librarySearch(search string) (int, string) {
+	needle := strings.ToLower(strings.TrimSpace(search))
+	if tail, ok := strings.CutPrefix(needle, "#"); ok {
+		token, rest, _ := strings.Cut(tail, " ")
+		if n, err := strconv.Atoi(token); err == nil && token[0] >= '0' && token[0] <= '9' {
+			return n, strings.TrimSpace(rest)
+		}
+	}
+	return -1, needle
+}
+
+func (w workspacePage) libraryRows() ([]libraryTake, int, int) {
+	type position struct{ shot, asset int }
+	var matches []position
+	exact, needle := librarySearch(w.library.search)
 	focus := -1
 	rejected := w.rejectedTake()
-	for _, s := range w.shots {
-		outside := w.library.scope == "This shot" && shotText(s, "id") != w.library.origin || w.library.scope == "This scene" && shotText(s, "scene") != shotText(w.shot, "scene")
-		if outside && !strings.HasPrefix(rejected, shotText(s, "id")+":") {
+	var entries []libraryEntry
+	for n, s := range w.shots {
+		sid := shotText(s, "id")
+		outside := w.library.scope == "This shot" && sid != w.library.origin || w.library.scope == "This scene" && shotText(s, "scene") != shotText(w.shot, "scene")
+		outside = outside || exact >= 0 && (n+1)*10 != exact
+		if outside && !strings.HasPrefix(rejected, sid+":") {
 			continue
 		}
-		assets := list(s, "assets")
-		for i := len(assets) - 1; i >= 0; i-- {
-			t := libraryTake{s, assets[i]}
-			draft := rejected != "" && rejected == t.key()
-			if !draft && (outside || !w.libraryMatches(t, needle)) {
+		entries = libraryEntries(s["assets"], entries)
+		for i := len(entries) - 1; i >= 0; i-- {
+			t := &entries[i]
+			draft := rejected != "" && rejected == sid+":"+t.ID
+			if !draft && (outside || !w.libraryMatches(s, t, needle)) {
 				continue
 			}
-			if draft || rejected == "" && w.library.focus != "" && w.library.focus == t.key() {
-				focus = len(rows)
+			if draft || rejected == "" && w.library.focus != "" && w.library.focus == sid+":"+t.ID {
+				focus = len(matches)
 			}
-			rows = append(rows, t)
+			matches = append(matches, position{n, i})
 		}
 	}
-	page := min(max(1, w.library.page), 1+max(0, len(rows)-1)/w.library.limit())
+	total, limit := len(matches), w.library.limit()
+	page := min(max(1, w.library.page), 1+max(0, total-1)/limit)
 	if focus >= 0 {
-		page = 1 + focus/w.library.limit()
+		page = 1 + focus/limit
 	}
-	return rows, page
+	start := (page - 1) * limit
+	var assets []ProjectDocument
+	prior := -1
+	rows := make([]libraryTake, 0, min(limit, total))
+	for _, pos := range matches[start:min(total, start+limit)] {
+		shot := w.shots[pos.shot]
+		if prior != pos.shot {
+			assets = list(shot, "assets")
+			prior = pos.shot
+		}
+		if pos.asset < len(assets) {
+			rows = append(rows, libraryTake{shot, assets[pos.asset]})
+		}
+	}
+	return rows, page, total
 }
 
 func (w workspacePage) browseLink(label string, f libraryQuery) gosx.Node {
@@ -293,18 +376,33 @@ func (w workspacePage) compareStills(a, b libraryTake, remove gosx.Node) gosx.No
 		el("p", attrs("class", "fine", "role", "status", "data-still-status", "true"), txt("Loading the original stills…")))
 }
 
+func (w workspacePage) libraryPagePicker(pages int) gosx.Node {
+	f := w.library
+	nodes := []any{attrs("method", "get", "action", "/#takes", "class", "library-page"),
+		hidden("project", shotText(w.project, "id")), hidden("view", "library"), hidden("shot", f.origin),
+		hidden("scene", w.scene), hidden("provider", w.promptProvider)}
+	params := f.params()
+	for _, key := range []string{"scope", "state", "q", "pin", "pair", "layout", "type"} {
+		if value := params.Get(key); value != "" {
+			nodes = append(nodes, hidden(key, value))
+		}
+	}
+	nodes = append(nodes, el("label", txt("Page"), el("input", attrs("name", "page", "type", "number", "min", "1", "max", strconv.Itoa(pages), "value", strconv.Itoa(f.page), "required", "required")), txt(fmt.Sprintf("of %d", pages))), button("Go"))
+	return el("form", nodes...)
+}
+
 func (w workspacePage) mediaLibrary() gosx.Node {
 	w.library.origin = shotText(w.shot, "id")
 	if w.rejectedTake() != "" {
 		w.library.layout = ""
 	}
-	rows, page := w.libraryRows()
+	rows, page, total := w.libraryRows()
 	w.library.page = page
 	w.library.focus = ""
 	f := w.library
 	options := []any{attrs("method", "get", "action", "/#takes", "class", "library-filters"), hidden("project", shotText(w.project, "id")), hidden("view", "library"), hidden("pin", f.pin),
-		hidden("layout", f.layout), w.shotSelector("shot", f.origin), w.selectField("", "Show", "scope", f.scope, libraryScopes), w.selectField("", "Type", "type", f.kind, libraryKinds), w.selectField("", "Status", "state", f.state, libraryStates),
-		el("label", txt("Search"), el("input", attrs("type", "search", "name", "q", "value", f.search, "placeholder", "File, shot, take or note"))),
+		hidden("layout", f.layout), hidden("pair", f.pair), hidden("scene", w.scene), w.shotSelector("shot", f.origin), w.selectField("", "Show", "scope", f.scope, libraryScopes), w.selectField("", "Type", "type", f.kind, libraryKinds), w.selectField("", "Status", "state", f.state, libraryStates),
+		el("label", txt("Search"), el("input", attrs("type", "search", "name", "q", "value", f.search, "placeholder", "File, #030, take or note"))),
 	}
 	if !w.inspection() {
 		options = append(options, w.selectField("", "Prompt destination", "provider", w.promptProvider, []string{"grok", "flow", "gemini", "other"}))
@@ -320,12 +418,12 @@ func (w workspacePage) mediaLibrary() gosx.Node {
 		panels = append(panels, w.libraryCompare())
 	}
 	start := (page - 1) * f.limit()
-	end := min(len(rows), start+f.limit())
+	end := min(total, start+f.limit())
 	count := "No matching takes"
-	if len(rows) == 1 {
+	if total == 1 {
 		count = "1 take"
-	} else if len(rows) > 0 {
-		count = fmt.Sprintf("%d–%d of %d takes", start+1, end, len(rows))
+	} else if total > 0 {
+		count = fmt.Sprintf("%d–%d of %d takes", start+1, end, total)
 	}
 	nav := []any{attrs("class", "library-count", "aria-label", "Take pages"), el("strong", txt(count))}
 	toggle := f
@@ -339,9 +437,14 @@ func (w workspacePage) mediaLibrary() gosx.Node {
 	}
 	toggle.page = 1 + start/toggle.limit()
 	nav = append(nav, w.browseLink(switchName, toggle))
+	if total == 0 && f.search != "" && f.scope != "Whole project" {
+		wide := f
+		wide.scope = "Whole project"
+		nav = append(nav, w.browseLink("Search whole project", wide))
+	}
 	if f.search != "" || f.state != libraryStates[0] || f.scope != libraryScopes[0] || f.kind != libraryKinds[0] {
 		reset := readLibraryQuery(nil)
-		reset.pin, reset.layout = f.pin, f.layout
+		reset.pin, reset.pair, reset.layout = f.pin, f.pair, f.layout
 		nav = append(nav, w.browseLink("Reset filters", reset))
 	}
 	if page > 1 {
@@ -349,7 +452,10 @@ func (w workspacePage) mediaLibrary() gosx.Node {
 		prev.page--
 		nav = append(nav, w.browseLink("Previous", prev))
 	}
-	if end < len(rows) {
+	if total > 2*f.limit() {
+		nav = append(nav, w.libraryPagePicker(1+(total-1)/f.limit()))
+	}
+	if end < total {
 		next := f
 		next.page++
 		nav = append(nav, w.browseLink("Next", next))
@@ -358,11 +464,16 @@ func (w workspacePage) mediaLibrary() gosx.Node {
 	cards := []any{}
 	var uses map[string][]takeUse
 	if f.layout != "sheet" {
-		uses = w.linkedUses(rows[start:end])
+		uses = w.linkedUses(rows)
 	}
-	for _, t := range rows[start:end] {
+	numbers := make(map[string]int, len(w.shots))
+	for i, shot := range w.shots {
+		numbers[shotText(shot, "id")] = (i + 1) * 10
+	}
+	for _, t := range rows {
 		c := w
 		c.shot = t.shot
+		c.library.shotNumber = numbers[shotText(t.shot, "id")]
 		if f.layout == "sheet" {
 			cards = append(cards, c.thumbnail(t))
 		} else {
@@ -370,7 +481,7 @@ func (w workspacePage) mediaLibrary() gosx.Node {
 		}
 	}
 	panels = append(panels, cls("div", grid, fragment(cards...)))
-	if len(rows) > f.limit() {
+	if total > f.limit() {
 		panels = append(panels, el("nav", nav...))
 	}
 	if !w.inspection() {
@@ -408,5 +519,12 @@ func (w workspacePage) thumbnail(t libraryTake) gosx.Node {
 	if kind == "clip" && rangeEnd(t.asset) > 0 {
 		tags = append(tags, fmt.Sprintf("%.2f s", max(0, rangeEnd(t.asset)-number(t.asset, "in_seconds"))))
 	}
-	return cls("article", "sheet-take", el("a", attrs("href", href, "class", "open-take"), preview, el("strong", txt(t.label())), cls("span", "fine", txt(shotText(t.asset, "original_name"))), cls("span", "sheet-tags", txt(strings.Join(tags, " · ")))), w.compareTakeLink(t.asset))
+	return cls("article", "sheet-take", el("a", attrs("href", href, "class", "open-take"), preview, el("strong", txt(w.takeHeading(t.label()))), cls("span", "fine", txt(shotText(t.asset, "original_name"))), cls("span", "sheet-tags", txt(strings.Join(tags, " · ")))), w.compareTakeLink(t.asset))
+}
+
+func (w workspacePage) takeHeading(label string) string {
+	if w.library.shotNumber > 0 {
+		return fmt.Sprintf("#%03d · %s", w.library.shotNumber, label)
+	}
+	return label
 }
