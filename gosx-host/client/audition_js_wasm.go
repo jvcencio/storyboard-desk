@@ -64,6 +64,7 @@ type songDesk struct {
 	picture                                      int64
 	csvURL                                       string
 	resetImport                                  func()
+	motion                                       *songMotion
 }
 
 func mountAudition(parent context.Context, root js.Value) func() {
@@ -76,6 +77,7 @@ func mountAudition(parent context.Context, root js.Value) func() {
 	}
 	d.bindMarkers()
 	d.bindCueFile()
+	d.bindMotion()
 	d.on(d.picker, "change", func(js.Value) {
 		if i := d.picker.Get("selectedIndex").Int(); i >= 0 {
 			d.jump(d.shots[i].Start)
@@ -156,6 +158,9 @@ func mountAudition(parent context.Context, root js.Value) func() {
 	})
 	return func() {
 		d.Dispose()
+		if d.motion != nil {
+			d.motion.clear()
+		}
 		if frame >= 0 {
 			frames.CancelFrame(frame)
 		}
@@ -414,6 +419,9 @@ func (d *songDesk) sync() {
 	}
 }
 func (d *songDesk) paint(ms int64) {
+	if d.motion != nil {
+		defer d.syncMotion()
+	}
 	if d.picture == ms && d.cut != -2 {
 		return
 	}

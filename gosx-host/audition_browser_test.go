@@ -67,6 +67,61 @@ func TestWorkspaceGoClientSavedSongs(t *testing.T) {
 	}
 }
 
+func TestWorkspaceGoClientAuditionMotion(t *testing.T) {
+	s := testStore(t)
+	s.lab = true
+	s.settings = &AppSettings{DataDir: s.path}
+	p, e := seedLab(s, true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	shots := list(p, "shots")
+	id := shotText(p, "id")
+	first, second := selectedAsset(shots[0], "clip"), selectedAsset(shots[1], "clip")
+	if first == nil || second == nil {
+		if os.Getenv("STORYBOARD_REQUIRE_FFMPEG") == "1" {
+			t.Fatal("motion preview needs both clips")
+		}
+		t.Skip("needs FFmpeg")
+	}
+	if _, e = s.TrimClip(id, shotText(shots[0], "id"), shotText(first, "id"), documentRevision(p), .375, 1.625, 2); e != nil {
+		t.Fatal(e)
+	}
+	before := storeHashes(t, s.path)
+	ctx, origin := editorBrowser(t, &workspaceHandler{store: s, csrf: "lab"})
+	snap := labScreens(t, ctx, false)
+	run := func(a ...chromedp.Action) {
+		t.Helper()
+		if err := chromedp.Run(ctx, a...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	js := func(expr string) chromedp.Action { return chromedp.Evaluate(expr, nil) }
+	poll := func(expr string) chromedp.Action {
+		return chromedp.Poll(expr, nil, chromedp.WithPollingTimeout(5*time.Second))
+	}
+	click := func(sel string) chromedp.Action { return chromedp.Click(sel, chromedp.ByQuery) }
+	run(chromedp.EmulateViewport(1410, 930), chromedp.Navigate(origin+pageURL(id, "audition", "", "")+"#audition"), browserReady(),
+		js(`window.q=s=>document.querySelector(s);window.audio=()=>q('#audition audio:not([hidden])');window.clip=q('[data-song-video]')`),
+		click("[data-example-pair]"), poll(`audio()?.duration===18 && !clip.src && !q('[data-track=B] [data-listen]').disabled`),
+		click("[data-motion-toggle]"), poll(`clip.muted && !clip.hidden && clip.paused && Math.abs(clip.currentTime-.375)<.01`),
+		js(`window.first=clip.src; audio().play()`),
+		poll(`audio().currentTime>.3 && !clip.paused && Math.abs(clip.currentTime-audio().currentTime-.375)<.15`),
+		poll(`audio().currentTime>1.25 && clip.hidden && clip.paused && q('[data-motion-status]').textContent.includes('ended before cut')`),
+		js(`audio().currentTime=2.9`),
+		poll(`audio().currentTime>3.2 && !clip.hidden && !clip.paused && clip.src!==window.first && Math.abs(clip.currentTime-audio().currentTime+3)<.18`),
+		js(`audio().pause();audio().currentTime=3.5`), poll(`clip.paused && Math.abs(clip.currentTime-.5)<.01`),
+		click("[data-track=B] [data-listen]"), poll(`audio().duration===19.5 && clip.paused && !clip.hidden && audio().currentTime===3.5`),
+		js(`q('#audition').scrollIntoView()`))
+	snap("audition-motion")
+	run(js(`audio().currentTime=6.5`), poll(`clip.hidden && !clip.src && q("[data-motion-status]").textContent==="No timed clip"`),
+		js(`audio().currentTime=.1`), poll(`!clip.hidden && clip.src===window.first`),
+		click("[data-motion-toggle]"), poll(`clip.hidden && clip.paused && !clip.src && !q("[data-song-art]").hidden`))
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("motion preview changed the board")
+	}
+}
+
 func TestWorkspaceGoClientSongAuditions(t *testing.T) {
 	s := testStore(t)
 	s.lab = true

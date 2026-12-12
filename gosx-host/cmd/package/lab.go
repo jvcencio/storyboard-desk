@@ -34,11 +34,15 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    For two stills, try Split view and drag across the image.
 3. Change the look in Brief & appearance and use Preview impact to see
    which shots would need attention. Preview leaves the draft unsaved.
+   If a second window saves while editing a brief, Review your draft
+   lets you choose each changed field. Save the result when ready.
 4. In Readiness, try filtering by scene and downloading the shot list.
    Review from here jumps to a shot. Use the slider to check cut points.
 5. Open Song auditions and Try two example tracks. Select B and choose
    the Chorus cue. Expand Match a song moment to a cut, select shot 030
    and click Match cut. Switch to A. Both choruses now start on shot 030.
+   With measured footage, turn on Play selected clips. The song continues
+   across gaps. Clips play muted within their trims.
    The lab synthesizes these examples locally. Clear both slots when done.
 6. In Song auditions, try a pair of local WAV or MP3 files. Jump to a
    shot and switch takes. Set a separate picture start on each take.
@@ -46,8 +50,9 @@ Select Edit shot, then use Previous, Next or Show card in the shot brief.
    try a current or earlier WAV with its own cue and section starts.
    Paste cues like "3.250 | Chorus", one per line, or choose Mark cue.
    Pick a cue and use Match a song moment to a cut to line up a shot.
-   Download CSV before leaving. The lab keeps no audition files
-   or cues. Get timings from Suno offers a generic request to copy into
+   Download CSV before leaving. Open the same recording later and use
+   Open a cue sheet or timing file to restore the offset and markers.
+   Get timings from Suno offers a generic request to copy into
    a separate assistant with the official Suno connector. No sign-in
    or external service is required for local listening.
 
@@ -55,7 +60,9 @@ Storyboard Desk Tools.command
 
 Choose 1 to inspect an existing workspace while leaving the editor open.
 Choose the data folder containing the projects. Inspection only reads saved
-versions. Refresh to see a newer save. For songs, choose a section name
+versions. Open All projects · Overview to compare saved boards and
+follow links to footage gaps or pending work. Refresh to see a newer save.
+For songs, choose a section name
 in Readiness to see preferred footage, gaps and the rough assembly.
 Previewing a saved range leaves the timing and original files alone.
 Exports lists saved downloads, latest first. Verify ZIP checks a release

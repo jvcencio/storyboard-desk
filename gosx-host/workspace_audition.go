@@ -24,6 +24,7 @@ func auditionSlot(name string) gosx.Node {
 
 func (w workspacePage) auditionView() gosx.Node {
 	elapsed := 0.0
+	motion := 0
 	opts := []any{attrs("data-song-shot", "")}
 	for i, s := range w.shots {
 		start := elapsed
@@ -33,20 +34,37 @@ func (w workspacePage) auditionView() gosx.Node {
 			src = mediaURL(shotText(w.project, "id"), p) + "?preview=grid"
 		}
 		title := shotText(s, "title")
-		opts = append(opts, el("option", attrs("value", strconv.Itoa(i), "data-start", audition.Seconds(audition.Millis(start)), "data-end", audition.Seconds(audition.Millis(elapsed)), "data-title", title, "data-preview", src, "data-purpose", shotText(s, "purpose")), txt(fmt.Sprintf("%03d · %s · %s", (i+1)*10, title, sectionSeconds(start)))))
+		a := attrs("value", strconv.Itoa(i), "data-start", audition.Seconds(audition.Millis(start)), "data-end", audition.Seconds(audition.Millis(elapsed)), "data-title", title, "data-preview", src, "data-purpose", shotText(s, "purpose"))
+		if shotText(s, "selected_clip") != "" {
+			clip := selectedAsset(s, "clip")
+			in, end, length := number(clip, "in_seconds"), rangeEnd(clip), number(clip, "duration_seconds")
+			path := shotText(clip, "path")
+			if shotText(clip, "kind") == "clip" && path != "" && in >= 0 && end > in && (length <= 0 || end <= length+.001) {
+				a = append(a, attrs("data-motion", mediaURL(shotText(w.project, "id"), path), "data-in", audition.Seconds(audition.Millis(in)), "data-out", audition.Seconds(audition.Millis(end)))...)
+				motion++
+			}
+		}
+		opts = append(opts, el("option", a, txt(fmt.Sprintf("%03d · %s · %s", (i+1)*10, title, sectionSeconds(start)))))
 	}
 	heading := el("h2", txt("Song auditions"))
 	if len(w.shots) == 0 || elapsed <= 0 {
 		return cls("section", "paper", heading, el("p", txt("Add timed shots to the board to compare songs.")))
+	}
+	video, controls := gosx.Fragment(), gosx.Fragment()
+	hint := "Picture follows the board’s target durations, including empty shots. This preview uses stills and clip posters."
+	if motion > 0 {
+		video = el("video", attrs("data-song-video", "", "muted", "", "playsinline", "", "preload", "metadata", "hidden", "", "aria-label", "Selected clip"))
+		controls = cls("div", "audition-motion", el("label", el("input", attrs("type", "checkbox", "data-motion-toggle", "", "autocomplete", "off")), txt("Play selected clips · "+countLabel(motion, "shot"))), cls("span", "fine", attrs("data-motion-status", "", "role", "status"), txt("Stills only")))
+		hint = "The song sets the pace. Clips play muted within their trims. Stills cover any remaining time."
 	}
 	return cls("section", "paper audition", attrs("id", "audition", "data-audition", ""),
 		cls("span", "eyebrow", txt(fmt.Sprintf("Lab · %d shots · %s of picture", len(w.shots), sectionSeconds(elapsed)))), heading,
 		el("p", txt("Compare two Suno downloads or local tracks against the same shots. Files and cues stay in this tab. Leaving clears the audition. Your saved song stays unchanged.")),
 		cls("div", "audition-layout",
 			cls("div", "audition-screen",
-				cls("div", "audition-art", el("img", attrs("data-song-art", "", "hidden", "", "alt", "")), el("span", attrs("data-song-gap", ""), txt("Picture pending")), el("strong", attrs("data-current-cue", ""))),
+				cls("div", "audition-art", el("img", attrs("data-song-art", "", "hidden", "", "alt", "")), el("span", attrs("data-song-gap", ""), txt("Picture pending")), video, el("strong", attrs("data-current-cue", ""))),
 				cls("div", "audition-caption", el("strong", attrs("data-song-title", "")), el("span", attrs("data-song-clock", "")), el("span", attrs("data-song-line", ""))),
-				el("label", txt("Jump to shot"), el("select", opts...))),
+				el("label", txt("Jump to shot"), el("select", opts...)), controls),
 			cls("div", "audition-source",
 				w.exampleAudition(), w.recordingPicker(),
 				cls("div", "audition-pair", auditionSlot("A"), auditionSlot("B")),
@@ -59,7 +77,7 @@ func (w workspacePage) auditionView() gosx.Node {
 					el("label", attrs("data-match-cut", ""), txt("Start this shot at the playhead")),
 					el("button", attrs("type", "button", "data-match-here", "", "disabled", ""), txt("Match cut")),
 					el("span", attrs("data-match-status", "", "role", "status"))),
-				cls("p", "fine", txt("Picture follows the board’s target durations, including empty shots. This preview uses stills and clip posters.")))),
+				cls("p", "fine", txt(hint)))),
 		cls("div", "audition-cues",
 			cls("div", "audition-entry", cls("div", "audition-actions", el("h3", txt("Lyric & section cues")),
 				el("button", attrs("type", "button", "data-mark-cue", "", "disabled", ""), txt("Mark cue"))),
