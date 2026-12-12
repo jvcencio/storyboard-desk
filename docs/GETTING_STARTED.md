@@ -79,6 +79,8 @@ Choose **Review trial changes** in the lab banner to compare the opening revisio
 
 ### Checkpoints
 
+Choose **9** in **Storyboard Desk Tools.command** to compare a checkpoint with your saved workspace while the editor stays open. Pick the ZIP, then the data folder. Terminal lists changes since that checkpoint, including changed shots, approvals, timing, files and folders. The comparison reads all files and can take time on a large workspace. It skips runtime files and locks. If a save interrupts the scan, try again after saving finishes. Unsaved drafts are outside the comparison. No files are restored.
+
 To try the updated editor on your own material, choose **Try edits on a temporary copy of a checkpoint**. The lab verifies the ZIP and extracts it into a fresh private folder. Each launch starts again from the archive. The lab blocks provider calls and leaves the ZIP and original data folder unchanged. Allow enough free space for the extracted files. Keep any work you want by making a new checkpoint of the temporary folder after closing the lab.
 
 Close the workspace before choosing **Create a checkpoint**. Choose a new ZIP outside the data directory. Leave enough space for a full copy of the files. Use **Verify** to check the ZIP later. **Compare** verifies both ZIPs and shows changes in project settings, shot order, duration, take selection and starter approvals, followed by a list of changed files. Choose the older ZIP first. A project with unreadable JSON still appears in the file list. **Restore** requires a new folder outside an existing workspace. If restoration is interrupted, keep the original ZIP and use another new folder. Inspect the restored copy before choosing it as a working location.

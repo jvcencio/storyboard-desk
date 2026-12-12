@@ -83,9 +83,16 @@ func run() error {
 	verifyBackup := flag.String("verify-checkpoint", "", "check all files in a checkpoint ZIP")
 	restoreBackup := flag.String("restore-checkpoint", "", "verify and extract to a new -data-dir")
 	compareBackup := flag.String("compare-checkpoints", "", "compare two verified checkpoint ZIPs")
+	compareLive := flag.String("compare-workspace", "", "compare a checkpoint ZIP with saved files in an explicit -data-dir")
 	flag.Parse()
 	explicit := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	if explicit["compare-workspace"] {
+		if *compareLive == "" || *dataDir == "" || !explicit["data-dir"] || flag.NFlag() != 2 || flag.NArg() != 0 {
+			return fmt.Errorf("use -compare-workspace with a checkpoint ZIP and -data-dir with an existing workspace")
+		}
+		return reportWorkspace(os.Stdout, *compareLive, *dataDir)
+	}
 	if explicit["verify-release"] {
 		if *verifyRelease == "" || flag.NFlag() != 1 || flag.NArg() != 0 {
 			return fmt.Errorf("use -verify-release with the path to one SBD release ZIP")

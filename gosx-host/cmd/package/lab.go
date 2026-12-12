@@ -73,6 +73,11 @@ against its own manifest. Use 8 to check a release stored elsewhere.
 This reads the ZIP without extracting it. Check the version before delivery.
 Use 3 for a workspace checkpoint instead.
 
+Choose 9 to compare a verified checkpoint with current saved files while
+the editor stays open. This reads the full ZIP and workspace. Changes
+are relative to the ZIP. If the workspace changes during the scan, wait
+for saving to finish and try again. No files are restored.
+
 Choose 7 to try an edit on one saved project. Leave the editor open,
 choose the workspace folder and enter a project number in Terminal.
 Only the saved board and its media folder are copied. If a save interrupts

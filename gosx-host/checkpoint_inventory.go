@@ -78,7 +78,13 @@ func inventoryTree(root *os.Root, projectOnly bool) (checkpointInventory, error)
 		if err != nil {
 			return err
 		}
-		if name == "." || name == storageLockName || name == "cloud/worker.lock" {
+		if name == "." {
+			return nil
+		}
+		if name == storageLockName || name == "cloud/worker.lock" {
+			if d.IsDir() || d.Type()&os.ModeSymlink != 0 {
+				return fmt.Errorf("invalid workspace lock %q", name)
+			}
 			return nil
 		}
 		if projectOnly && name != "project.json" && name != "media" && !strings.HasPrefix(name, "media/") {
@@ -157,25 +163,30 @@ func (inv checkpointInventory) compare(now checkpointInventory) error {
 }
 
 func writeCheckpointMember(z *zip.Writer, s *ProjectStore, src workspaceFile, item *checkpointFile) error {
+	out, e := z.CreateHeader(&zip.FileHeader{Name: "data/" + src.name, Method: zip.Store})
+	if e != nil {
+		return e
+	}
+	return digestWorkspaceFile(s, src, item, out)
+}
+
+func digestWorkspaceFile(s *ProjectStore, src workspaceFile, item *checkpointFile, out io.Writer) error {
 	file, e := s.root.Open(filepath.FromSlash(src.name))
 	if e != nil {
 		return e
 	}
 	defer file.Close()
 	info, e := file.Stat()
-	if e != nil || !os.SameFile(src.info, info) || !info.Mode().IsRegular() || info.Size() != item.Size {
+	if e != nil || !sameRegularFile(src.info, info) || info.Size() != item.Size {
 		return fmt.Errorf("file changed during checkpoint: %q", src.name)
 	}
-	out, e := z.CreateHeader(&zip.FileHeader{Name: "data/" + src.name, Method: zip.Store})
-	if e != nil {
-		return e
-	}
 	h := sha256.New()
-	n, e := io.Copy(io.MultiWriter(out, h), file)
+	n, e := io.CopyN(io.MultiWriter(out, h), file, item.Size)
 	if e != nil {
 		return e
 	}
-	if n != item.Size {
+	info, e = file.Stat()
+	if n != item.Size || e != nil || !sameRegularFile(src.info, info) {
 		return fmt.Errorf("file changed during checkpoint: %q", src.name)
 	}
 	item.Hash = hex.EncodeToString(h.Sum(nil))

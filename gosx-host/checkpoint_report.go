@@ -12,23 +12,39 @@ import (
 	"strings"
 )
 
+type comparisonSource struct {
+	manifest checkpoint
+	label    string
+	open     func(string) (io.ReadCloser, error)
+}
+
+func archiveSource(z *zip.ReadCloser, label string) (comparisonSource, error) {
+	c, entries, err := verifiedCheckpoint(z)
+	return comparisonSource{c, label, func(name string) (io.ReadCloser, error) { return entries[name].Open() }}, err
+}
+
 // Open both archives once, verify all bytes, then read only changed project
 // documents for the editorial summary. No extraction or file edits are needed.
 func reportCheckpoints(out io.Writer, first, second string) error {
-	var archives [2]checkpoint
-	var entries [2]map[string]*zip.File
-	projects := map[string][2]checkpointFile{}
+	var sources [2]comparisonSource
 	for i, filename := range []string{first, second} {
 		z, err := zip.OpenReader(filename)
 		if err != nil {
 			return err
 		}
 		defer z.Close()
-		archives[i], entries[i], err = verifiedCheckpoint(z)
+		sources[i], err = archiveSource(z, fmt.Sprintf("Checkpoint %d", i+1))
 		if err != nil {
 			return err
 		}
-		for _, item := range archives[i].Files {
+	}
+	return reportComparison(out, "Verified both checkpoints", sources)
+}
+
+func reportComparison(out io.Writer, heading string, sources [2]comparisonSource) error {
+	projects := map[string][2]checkpointFile{}
+	for i, src := range sources {
+		for _, item := range src.manifest.Files {
 			id, ok := strings.CutSuffix(item.Name, "/project.json")
 			if !ok || !projectIDPattern.MatchString(id) {
 				continue
@@ -45,11 +61,11 @@ func reportCheckpoints(out io.Writer, first, second string) error {
 		}
 	}
 	sort.Strings(ids)
-	fmt.Fprintf(out, "Verified both checkpoints · %s\n", countLabel(len(ids), "changed project document"))
-	for i, c := range archives {
-		if c.health.issues > 0 {
-			fmt.Fprintf(out, "Checkpoint %d · ", i+1)
-			c.health.print(out)
+	fmt.Fprintf(out, "%s · %s\n", heading, countLabel(len(ids), "changed project document"))
+	for _, src := range sources {
+		if src.manifest.health.issues > 0 {
+			fmt.Fprintf(out, "%s · ", src.label)
+			src.manifest.health.print(out)
 		}
 	}
 	for _, id := range ids {
@@ -61,7 +77,7 @@ func reportCheckpoints(out io.Writer, first, second string) error {
 			if item.Size > maxProjectBytes {
 				break
 			}
-			f, e := entries[i][item.Name].Open()
+			f, e := sources[i].open(item.Name)
 			if e != nil {
 				return e
 			}
@@ -69,7 +85,7 @@ func reportCheckpoints(out io.Writer, first, second string) error {
 			e = verifyStream(f, &buf, item)
 			f.Close()
 			if e != nil {
-				return e
+				return fmt.Errorf("%s · could not verify %q during comparison", sources[i].label, item.Name)
 			}
 			snapshots[i], e = decodeProjectSnapshot(buf.Bytes(), id)
 			if e != nil {
@@ -88,10 +104,28 @@ func reportCheckpoints(out io.Writer, first, second string) error {
 			reportBoardChanges(out, a, b)
 		}
 	}
-	delta := compareCheckpoints(archives[0], archives[1])
+	delta := compareCheckpoints(sources[0].manifest, sources[1].manifest)
 	fmt.Fprintf(out, "\n%s\n", countLabel(len(delta), "file change"))
 	for _, change := range delta {
 		fmt.Fprintln(out, strings.TrimSuffix(strings.TrimPrefix(strconv.Quote(change), "\""), "\""))
+	}
+	folders := map[string]bool{}
+	for _, folder := range sources[0].manifest.Folders {
+		folders[folder] = true
+	}
+	var changes []string
+	for _, folder := range sources[1].manifest.Folders {
+		if !folders[folder] {
+			changes = append(changes, "Added folder "+strconv.Quote(folder))
+		}
+		delete(folders, folder)
+	}
+	for folder := range folders {
+		changes = append(changes, "Removed folder "+strconv.Quote(folder))
+	}
+	if len(changes) > 0 {
+		sort.Strings(changes)
+		fmt.Fprintf(out, "\n%s\n%s\n", countLabel(len(changes), "folder change"), strings.Join(changes, "\n"))
 	}
 	return nil
 }

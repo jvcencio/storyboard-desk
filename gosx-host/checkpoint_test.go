@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -121,6 +122,97 @@ func TestCheckpointRoundTripAndCompare(t *testing.T) {
 	summary.Reset()
 	if e = reportCheckpoints(&summary, archive, broken); e == nil || summary.Len() != 0 {
 		t.Fatal("showed an unverified report")
+	}
+}
+
+func TestCheckpointLiveComparison(t *testing.T) {
+	s := testStore(t)
+	s.lab = true
+	p, e := seedLab(s, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	id := shotText(p, "id")
+	shot := list(p, "shots")[0]
+	path := id + "/" + shotText(list(shot, "assets")[0], "path")
+	s.Close()
+	archive := filepath.Join(t.TempDir(), "before.zip")
+	if _, e = createCheckpoint(s.path, archive); e != nil {
+		t.Fatal(e)
+	}
+	writer, e := OpenProjectStore(s.path, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer writer.Close()
+	var out bytes.Buffer
+	if e = reportWorkspace(&out, archive, s.path); e != nil || !strings.Contains(out.String(), "0 file changes") {
+		t.Fatalf("clean workspace: %v %s", e, out.String())
+	}
+	p, e = writer.UpdateShot(id, shotText(shot, "id"), documentRevision(p), ProjectDocument{"duration": rawValue(5), "composition": rawValue("Wind on the river")})
+	if e != nil {
+		t.Fatal(e)
+	}
+	file := filepath.Join(s.path, filepath.FromSlash(path))
+	data, e := os.ReadFile(file)
+	if e != nil {
+		t.Fatal(e)
+	}
+	data[1] ^= 1
+	if e = os.WriteFile(file, data, 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Mkdir(filepath.Join(s.path, id, "empty folder"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	before := storeHashes(t, s.path)
+	out.Reset()
+	if e = reportWorkspace(&out, archive, s.path); e != nil {
+		t.Fatal(e)
+	}
+	for _, want := range []string{"1 changed project document", "3.00 → 5.00 s", "starter approval lost", "2 file changes", "Changed " + path, "1 folder change", "Added folder", "Saved workspace", "1 issue"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q: %s", want, out.String())
+		}
+	}
+	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
+		t.Fatal("report changed saved files")
+	}
+	z, e := zip.OpenReader(archive)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer z.Close()
+	previous, e := archiveSource(z, "Checkpoint")
+	if e != nil {
+		t.Fatal(e)
+	}
+	reader, e := openInspection(s.path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer reader.Close()
+	inv, e := inventoryTree(reader.root, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	// Simulate another save after all hashes are read and before the report
+	// is published. A stale partial summary would be misleading.
+	original := previous.open
+	saved := false
+	previous.open = func(name string) (io.ReadCloser, error) {
+		if _, err := writer.UpdateProject(id, documentRevision(p), ProjectDocument{"title": rawValue("Another save")}); err != nil {
+			t.Fatal(err)
+		}
+		saved = true
+		return original(name)
+	}
+	out.Reset()
+	if e = compareInventory(&out, previous, reader, inv); e == nil || !saved || out.Len() != 0 || !strings.Contains(e.Error(), "changed during comparison") {
+		t.Fatalf("concurrent save: %v %t %s", e, saved, out.String())
+	}
+	if reader.owner != nil || reader.cloud != nil || reader.planner != nil {
+		t.Fatal("opened writer or providers")
 	}
 }
 

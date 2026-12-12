@@ -152,6 +152,12 @@ func TestStandaloneLabAndInspection(t *testing.T) {
 	if out, e := run("-compare-checkpoints", archive, archive); e != nil || !strings.Contains(out, "0 file changes") {
 		t.Fatalf("compare: %v %s", e, out)
 	}
+	if out, e := run("-compare-workspace", archive, "-data-dir", root); e != nil || !strings.Contains(out, "0 file changes") {
+		t.Fatalf("inspect comparison: %v %s", e, out)
+	}
+	if _, e := run("-compare-workspace", archive); e == nil {
+		t.Fatal("compared a default workspace")
+	}
 	browse("Storyboard Lab", shotText(p, "title"), "-lab-checkpoint", archive)
 	dest := filepath.Join(tmp, "restored")
 	if out, e := run("-restore-checkpoint", archive, "-data-dir", dest); e != nil {

@@ -23,6 +23,7 @@ printf '%s\n' 'Storyboard Desk Tools' \
   '6    Try edits on a temporary copy of a checkpoint' \
   '7    Try edits on a copy of one saved project while the editor stays open' \
   '8    Verify an exported release ZIP' \
+  '9    Compare a checkpoint with the current saved workspace' \
   'Return to exit'
 printf '> '
 IFS= read -r choice
@@ -65,6 +66,12 @@ case "$choice" in
     source=$(/usr/bin/osascript -e 'POSIX path of (choose file of type {"zip"} with prompt "Choose an exported Storyboard Desk release ZIP")') || exit 0
     exec "$app" -verify-release "$source"
     ;;
+  9)
+    printf '%s\n' 'Select the earlier checkpoint and then the workspace. Reading all files may take a while. You can leave the editor open.'
+    source=$(choose_archive) || exit 0
+    workspace=$(choose_workspace) || exit 0
+    exec "$app" -compare-workspace "$source" -data-dir "$workspace"
+    ;;
   "") exit 0 ;;
-  *) printf '%s\n' 'Choose a number from 1 to 8.' >&2; exit 1 ;;
+  *) printf '%s\n' 'Choose a number from 1 to 9.' >&2; exit 1 ;;
 esac
