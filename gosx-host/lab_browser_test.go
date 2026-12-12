@@ -244,6 +244,7 @@ func TestWorkspaceGoClientEpisodeMap(t *testing.T) {
 func TestWorkspaceGoClientOverview(t *testing.T) {
 	s := testStore(t)
 	overviewFixture(t, s)
+	song := episodeFixture(t, s)
 	before := storeHashes(t, s.path)
 	r, e := openInspection(s.path)
 	if e != nil {
@@ -262,6 +263,16 @@ func TestWorkspaceGoClientOverview(t *testing.T) {
 	snap("overview")
 	run(chromedp.EmulateViewport(390, 844), chromedp.Evaluate("document.querySelector('#overview').scrollIntoView()", nil))
 	snap("overview-mobile")
+	run(chromedp.Navigate(origin+"/?view=overview&show=audio#overview"), browserReady())
+	res, err := chromedp.RunResponse(ctx, chromedp.Click("#overview a[href*='"+shotText(song, "id")+"'][href$='#song-coverage']", chromedp.ByQuery))
+	if err != nil || res == nil || res.Status != 200 {
+		t.Fatalf("follow song issue: %v %v", res, err)
+	}
+	run(browserReady(), browserText("#song-coverage .song-interval strong", "18.00–21.00 s"), chromedp.Evaluate("document.querySelector('#song-coverage').scrollIntoView()", nil))
+	snap("song-schedule-mobile")
+	run(chromedp.EmulateViewport(1410, 930), chromedp.Evaluate("document.querySelector('#song-coverage').scrollIntoView()", nil))
+	snap("song-schedule")
+	run(chromedp.Navigate(origin+"/?view=overview"), browserReady())
 	for _, sel := range []string{"#overview a[href*='show=activity']", ".overview-row a[href*='open=activity']"} {
 		res, err := chromedp.RunResponse(ctx, chromedp.Click(sel, chromedp.ByQuery))
 		if err != nil || res == nil || res.Status != 200 {

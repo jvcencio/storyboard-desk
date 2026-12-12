@@ -540,6 +540,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
  .move-row span:last-child {grid-column:2/-1}
  .move-row:not(.move-header) span:last-child:before {content:"Start · "}
 }
+@media(min-width:1121px){#overview .readiness-counts{grid-template-columns:repeat(7,minmax(0,1fr))}#overview .readiness-count{padding-inline:12px}}
+@media(max-width:1120px){#overview .readiness-counts{grid-template-columns:repeat(4,minmax(0,1fr))}#overview .readiness-count:first-child{grid-column:span 2}}
+@media(max-width:760px){#overview .readiness-counts{grid-template-columns:repeat(2,minmax(0,1fr))}#overview .readiness-count:first-child{flex-direction:row;align-items:center}#overview .readiness-count:first-child strong{margin-top:0}}
+.song-schedule {font-size:14px;margin:12px 0;font-variant-numeric:tabular-nums}
+.song-schedule p {margin:4px 0}
+.song-interval {display:flex;gap:8px 20px;align-items:center;flex-wrap:wrap;font-size:13px;border-top:1px solid var(--line);padding:8px 0}
+.song-interval>span:first-child {min-width:120px}
 .overview-list {padding:0 20px}
 .episode {overflow-wrap:anywhere}
 .episode-row {scroll-margin-top:140px}

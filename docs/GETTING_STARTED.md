@@ -79,6 +79,8 @@ In the lab or read-only inspector you can watch the file count and cancel a runn
 
 Open **Readiness** for a project overview. Choose a count to filter shots. The shot title opens the brief. The starter and footage columns open the corresponding library. Durations come from saved trim points and source metadata. A clip with no measured end is listed separately until you open the clip and save a range. A starter is optional for imported footage. Approvals refer to image generation.
 
+**Song coverage** shows the parts of the current recording that fall outside any section or inside multiple sections. Shared time counts once, even when three sections overlap. Check whether each overlap is intentional. Earlier recordings keep their own section lists.
+
 For music projects, the coverage bars compare usable preferred ranges included in the handoff with section length. The rough assembly counts only footage that fits inside the cut. An unavailable range leaves a gap in its original spot. Choose a section name to review the ranges and preview the cut against the song. Export checks the actual files.
 
 In audio-first projects the scene list identifies missing or outdated locks. Open findings include saved cuts.
@@ -109,7 +111,7 @@ Choose **Inspect** from **Storyboard Desk Tools.command** and select a workspace
 
 Open **Scene audio** or choose a scene under **Locked performances** in Readiness. Select **Set cue** beside a line, then **Play from cue** on each saved take to compare the same moment. Scene seconds count only shots in this scene, including return visits. The inspector shows lock changes and short takes. It has no recording, upload or locking controls.
 
-Choose **All projects · Overview** in the sidebar to compare saved revisions. The counters filter projects by footage gaps, starter approvals, outdated direction, open items and full shot coverage. Follow a count in a project row to see those shots or expand its open items. Full shot coverage means every selected clip has enough measured time. Use **Readiness** to check the actual files, song sections and locked performances before exporting. The overview reads projects individually, so a save during the scan may appear on the next refresh.
+Choose **All projects · Overview** in the sidebar to compare saved revisions. The counters filter projects by footage gaps, starter approvals, outdated direction, song and scene audio, open items and full shot coverage. **Song & scene audio** finds missing masters, incomplete or overlapping section plans and scenes without a current lock. Follow a count in a project row to see those shots or expand its open items. Full shot coverage means every selected clip has enough measured time. Use **Readiness** to check the actual files, song sections and locked performances before exporting. The overview reads projects individually, so a save during the scan may appear on the next refresh.
 
 ### Check a release before delivery
 

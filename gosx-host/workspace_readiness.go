@@ -295,9 +295,9 @@ func (w workspacePage) readinessReviews(base string, stale int) gosx.Node {
 	return gosx.Fragment(cls("div", "readiness-review", rows...), w.activityPanel(planning, open))
 }
 
-func (w workspacePage) performanceProgress(playback map[string]scenePlayback) gosx.Node {
+func (w workspacePage) pendingPerformances(playback map[string]scenePlayback) (int, []ProjectDocument) {
 	seen := map[string]bool{}
-	pending := []any{}
+	var pending []ProjectDocument
 	for _, s := range w.shots {
 		scene := shotText(s, "scene")
 		if seen[scene] {
@@ -305,14 +305,24 @@ func (w workspacePage) performanceProgress(playback map[string]scenePlayback) go
 		}
 		seen[scene] = true
 		if playback[shotText(s, "id")].take == nil {
-			if scene == "" {
-				scene = "Unnamed scene"
-			}
-			pending = append(pending, link(scene, pageURL(shotText(w.project, "id"), "scene-audio", shotText(s, "id"), ""), "ready-link needs-work"))
+			pending = append(pending, s)
 		}
 	}
-	label := fmt.Sprintf("Locked performances · %d of %d scenes", len(seen)-len(pending), len(seen))
-	return cls("section", "paper", el("h2", txt(label)), cls("div", "readiness-review", fragment(pending...)))
+	return len(seen), pending
+}
+
+func (w workspacePage) performanceProgress(playback map[string]scenePlayback) gosx.Node {
+	total, pending := w.pendingPerformances(playback)
+	var links []any
+	for _, s := range pending {
+		scene := shotText(s, "scene")
+		if scene == "" {
+			scene = "Unnamed scene"
+		}
+		links = append(links, link(scene, pageURL(shotText(w.project, "id"), "scene-audio", shotText(s, "id"), ""), "ready-link needs-work"))
+	}
+	label := fmt.Sprintf("Locked performances · %d of %d scenes", total-len(pending), total)
+	return cls("section", "paper", attrs("id", "performance-locks"), el("h2", txt(label)), cls("div", "readiness-review", fragment(links...)))
 }
 
 // The readiness view summarizes stored ranges only. Export still verifies files
@@ -336,26 +346,39 @@ func preferredSeconds(section ProjectDocument, assets map[[2]string]ProjectDocum
 }
 
 func (w workspacePage) sectionProgress() gosx.Node {
-	content := []any{cls("div", "readiness-head", el("h2", txt("Song coverage")), link("Edit sections", w.href("sections", ""), "ready-link"))}
+	action := "Edit sections"
 	if w.inspection() {
-		content[0] = cls("div", "readiness-head", el("h2", txt("Song coverage")), link("View sections", w.href("sections", ""), "ready-link"))
+		action = "View sections"
 	}
-	if object(w.project, "soundtrack") == nil {
+	content := []any{attrs("id", "song-coverage"), cls("div", "readiness-head", el("h2", txt("Song coverage")), link(action, w.href("sections", ""), "ready-link"))}
+	track := object(w.project, "soundtrack")
+	if track == nil {
 		if w.inspection() {
-			return cls("section", "paper", content[0], el("p", txt("No soundtrack attached.")))
+			return cls("section", "paper", content[0], content[1], el("p", txt("No soundtrack attached.")))
 		}
-		return cls("section", "paper", content[0], link("Attach a soundtrack", w.href("music", ""), "ready-link"))
+		return cls("section", "paper", content[0], content[1], link("Attach a soundtrack", w.href("music", ""), "ready-link"))
 	}
+	schedule := measureSongSchedule(w.project)
+	content = append(content, schedule.summary())
 	data := ProjectDocument{"music_sections": w.project["music_sections"]}
 	prepareCoverage(data)
 	sections := list(data, "music_sections")
 	if len(sections) == 0 {
-		return cls("section", "paper", content[0], el("p", txt("Add sections to compare preferred footage with song timing.")))
+		content = append(content, el("p", txt("Add sections to compare preferred footage with song timing.")))
+		return cls("section", "paper", content...)
 	}
+	var earlier []any
 	assets := indexSectionMedia(w.shots).assets
 	for _, s := range sections {
+		name := strings.TrimSpace(shotText(s, "label"))
+		href := sectionURL(shotText(w.project, "id"), "", w.scene, shotText(s, "id"))
+		sectionName := link(name, href, "ready-link")
+		if shotText(s, "track_sha256") != shotText(track, "sha256") {
+			earlier = append(earlier, sectionName)
+			continue
+		}
 		start, end := number(s, "start_seconds"), number(s, "end_seconds")
-		duration := roundSeconds(end - start)
+		duration := roundSeconds(roundSeconds(end) - roundSeconds(start))
 		assembly := measureAssembly(s, assets)
 		assemblyText := "Rough assembly · " + assembly.description()
 		secs, excluded := preferredSeconds(s, assets)
@@ -370,17 +393,17 @@ func (w workspacePage) sectionProgress() gosx.Node {
 		if excluded > 0 {
 			status += fmt.Sprintf(" · %d invalid", excluded)
 		}
-		if track, err := soundtrack(w.project, s); err != nil || duration <= 0 || start < 0 || end > number(track, "duration_seconds")+.001 {
+		if !(songBounds{Start: start, End: end}).validFor(schedule.duration) {
 			assemblyText = "Check the soundtrack and section boundaries before using this cut."
 			label, status = "Check timing", "Review soundtrack"
 			secs = 0
 		}
-		name := strings.TrimSpace(shotText(s, "label"))
-		href := sectionURL(shotText(w.project, "id"), "", w.scene, shotText(s, "id"))
-		sectionName := link(name, href, "ready-link")
 		content = append(content, cls("div", "coverage-line", sectionName, el("progress", attrs("aria-label", name+" footage", "max", fmt.Sprint(max(.001, duration)), "value", fmt.Sprint(min(secs, max(0, duration))))), el("span", txt(label)), el("strong", txt(status))))
 		content = append(content, cls("p", "assembly-info", txt(assemblyText)))
 	}
 	content = append(content, cls("p", "fine", txt("Preferred ranges included in the handoff, measured against section length. Extra footage gives you alternatives for the edit.")))
+	if len(earlier) > 0 {
+		content = append(content, el("details", el("summary", txt("Review soundtrack · earlier sections")), cls("div", "readiness-review", earlier...)))
+	}
 	return cls("section", "paper", content...)
 }

@@ -14,7 +14,7 @@ type projectOverview struct {
 	seconds                                                   float64
 	generation, plans, notes                                  int
 	planningUnavailable                                       bool
-	format                                                    string
+	format, audio, audioAnchor                                string
 }
 
 func summarizeBoard(p projectSnapshot) *projectOverview {
@@ -43,11 +43,19 @@ func summarizeBoard(p projectSnapshot) *projectOverview {
 	switch {
 	case boolean(p.document, "music_video"):
 		s.format = "Music video"
+		s.audioAnchor = "#song-coverage"
 		if object(p.document, "soundtrack") == nil {
 			s.format += " · No master"
+			s.audio = "Master recording missing"
+		} else {
+			s.audio = measureSongSchedule(p.document).issues()
 		}
 	case audioFirst(p.document):
 		s.format = "Audio first"
+		if _, pending := w.pendingPerformances(batch.playback); len(pending) > 0 {
+			s.audioAnchor = "#performance-locks"
+			s.audio = countLabel(len(pending), "scene") + " without a current lock"
+		}
 	default:
 		s.format = "Storyboard"
 	}
@@ -83,6 +91,8 @@ func (s projectOverview) matches(key string) bool {
 		return s.stale > 0
 	case "activity":
 		return s.open() > 0
+	case "audio":
+		return s.audio != ""
 	case "covered":
 		return s.shots > 0 && s.missing+s.short+s.unknown == 0
 	}
@@ -90,7 +100,7 @@ func (s projectOverview) matches(key string) bool {
 }
 
 func (w workspacePage) projectOverview() gosx.Node {
-	filters := [][2]string{{"", "All projects"}, {"footage", "Footage gaps"}, {"starter", "Starters to review"}, {"direction", "Outdated direction"}, {"activity", "Open items"}, {"covered", "Full shot coverage"}}
+	filters := [][2]string{{"", "All projects"}, {"footage", "Footage gaps"}, {"starter", "Starters to review"}, {"direction", "Outdated direction"}, {"audio", "Song & scene audio"}, {"activity", "Open items"}, {"covered", "Full shot coverage"}}
 	var counts, rows []any
 	selected := ""
 	for _, filter := range filters {
@@ -153,7 +163,7 @@ func (s projectOverview) row(id, title string) gosx.Node {
 			footage = append(footage, link(countLabel(v.n, v.label), ready+"&show="+v.key+"#readiness", "ready-link needs-work"))
 		}
 	}
-	review := []any{cls("p", "eyebrow", txt("Approvals")), el("strong", txt(fmt.Sprintf("%d of %d starters approved", s.approved, s.shots)))}
+	review := []any{cls("p", "eyebrow", txt("Approvals & audio")), el("strong", txt(fmt.Sprintf("%d of %d starters approved", s.approved, s.shots)))}
 	if n := s.shots - s.approved; n > 0 {
 		review = append(review, link(countLabel(n, "starter")+" to review", ready+"&show=starter#readiness", "ready-link"))
 	}
@@ -173,6 +183,9 @@ func (s projectOverview) row(id, title string) gosx.Node {
 		}
 	} else {
 		work = append(work, cls("span", "fine", txt("No known open items")))
+	}
+	if s.audio != "" {
+		review = append(review, link(s.audio, ready+s.audioAnchor, "ready-link needs-work"))
 	}
 	if s.planningUnavailable {
 		work = append(work, cls("span", "needs-work", txt("Planning status unavailable")))
