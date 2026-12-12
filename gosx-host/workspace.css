@@ -361,6 +361,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#eeeee
 .audition-cues h3 {margin-right:auto}
 .audition-cues summary,.audition-cues details {font-size:13px}
 .audition-cues details p,.audition-cues details textarea {margin-top:10px}
+.cue-import[open] {padding:10px 12px;border:1px solid var(--line);border-radius:5px;margin:6px 0}
+.cue-import label {margin-top:8px}
+.cue-import [role=status] {overflow-wrap:anywhere}
+.cue-import button {font-size:12px}
 .audition-results [data-cue-list] {display:grid;gap:5px;max-height:275px;overflow:auto;margin-top:10px}
 .audition-results button {display:block;text-align:left;padding:7px 12px;font-size:13px}
 .audition-results button span {display:block;font-size:12px;color:var(--muted);font-weight:400}

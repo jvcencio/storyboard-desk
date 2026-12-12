@@ -180,7 +180,23 @@ func TestWorkspaceGoClientSongAuditions(t *testing.T) {
 		js(`change("[data-match-cut] select","1")`), click("[data-match-here]"),
 		until(`q("[data-offset]").valueAsNumber===3 && current().currentTime===6 && q("[data-cue-ms='6000'] span").textContent.includes("020 · The pass +0.000 s")`), top)
 	snap("audition-match")
+	chooseSheet := func(name string) chromedp.Action {
+		return chromedp.SetUploadFiles("[data-cue-file]", []string{filepath.Join(dir, name)}, chromedp.ByQuery)
+	}
+	if e = os.WriteFile(filepath.Join(dir, "lyrics.lrc"), []byte("[00:00.25]Opening\n[00:04.80]Chorus"), 0600); e != nil {
+		t.Fatal(e)
+	}
 	run(js(`change("[data-song-shot]","4")`), until(`current().currentTime===15 && q("[data-song-art]").hidden && !q("[data-song-gap]").hidden`),
+		click(".cue-import summary"), chooseSheet("cue-sheet-A.csv"),
+		until(`!q("[data-apply-cues]").hidden && q("[data-import-status]").textContent.includes("3 cues") && q("[data-offset]").valueAsNumber===3 && q("[data-cue-ms='4875']")`),
+		js(`q(".audition-cues").scrollIntoView()`))
+	snap("cue-import")
+	run(click("[data-apply-cues]"), until(`q("[data-offset]").valueAsNumber===.25 && !q("[data-cue-ms='4875']") && q("[data-cue-ms='3250'] span").textContent.includes("020 · The pass +0.000 s")`),
+		chooseSheet("lyrics.lrc"), until(`!q("[data-apply-cues]").hidden`),
+		click("[data-track=B] [data-listen]"), until(`q("[data-apply-cues]").hidden`),
+		chooseSheet("cue-sheet-A.csv"), until(`q("[data-import-status]").textContent.includes("different filename") && q("[data-apply-cues]").hidden && q("[data-offset]").valueAsNumber===6`),
+		chooseSheet("lyrics.lrc"), until(`!q("[data-apply-cues]").hidden`), click("[data-apply-cues]"),
+		until(`q("[data-cue-ms='4800']") && q("[data-offset]").valueAsNumber===6`), click("[data-track=A] [data-listen]"),
 		click("[data-track=B] [data-clear-track]"), file("B", bad),
 		until(`q("[data-track=B] [data-fit]").textContent.includes("Can’t play") && current()===window.takeA`),
 		click("[data-track=A] [data-clear-track]"), until(`!current() && q("[data-timings]").disabled && !q("[data-cue-sheet]").hasAttribute("href") && !q("[data-current-cue]").textContent`))

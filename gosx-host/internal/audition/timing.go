@@ -137,11 +137,21 @@ func Mark(raw string, at, duration int64) (string, error) {
 	return result, nil
 }
 
-func CSV(track string, offset int64, cues []Cue, shots []Shot) string {
+var header = []string{"Track", "Picture starts (s)", "Song time (s)", "Cue", "Picture time (s)", "Shot", "Title", "Into shot (s)", "Position", "Track length (s)"}
+
+// Keep literal leading quotes distinguishable from spreadsheet protection.
+func quoted(s string) string {
+	if strings.HasPrefix(s, "'") {
+		return "'" + s
+	}
+	return sheet.Text(s)
+}
+
+func CSV(track string, duration, offset int64, cues []Cue, shots []Shot) string {
 	var b strings.Builder
 	w := csv.NewWriter(&b)
 	w.UseCRLF = true
-	w.Write([]string{"Track", "Picture starts (s)", "Song time (s)", "Cue", "Picture time (s)", "Shot", "Title", "Into shot (s)", "Position"})
+	w.Write(header)
 	for _, c := range cues {
 		ms := c.At - offset
 		i := Locate(shots, ms)
@@ -154,7 +164,7 @@ func CSV(track string, offset int64, cues []Cue, shots []Shot) string {
 		} else {
 			status = Position(shots, ms)
 		}
-		w.Write([]string{sheet.Text(track), Seconds(offset), Seconds(c.At), sheet.Text(c.Label), Seconds(ms), number, title, into, status})
+		w.Write([]string{quoted(track), Seconds(offset), Seconds(c.At), quoted(c.Label), Seconds(ms), number, title, into, status, Seconds(duration)})
 	}
 	w.Flush()
 	return b.String()

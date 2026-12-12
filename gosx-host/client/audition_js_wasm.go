@@ -63,6 +63,7 @@ type songDesk struct {
 	cut                                          int
 	picture                                      int64
 	csvURL                                       string
+	resetImport                                  func()
 }
 
 func mountAudition(parent context.Context, root js.Value) func() {
@@ -74,6 +75,7 @@ func mountAudition(parent context.Context, root js.Value) func() {
 		return d.Dispose
 	}
 	d.bindMarkers()
+	d.bindCueFile()
 	d.on(d.picker, "change", func(js.Value) {
 		if i := d.picker.Get("selectedIndex").Int(); i >= 0 {
 			d.jump(d.shots[i].Start)
@@ -464,6 +466,7 @@ func (d *songDesk) caption() {
 }
 
 func (d *songDesk) renderCues() {
+	d.resetImport()
 	releaseObjectURL(d.csvURL)
 	d.csvURL = ""
 	d.sheet.Set("hidden", true)
@@ -503,7 +506,7 @@ func (d *songDesk) renderCues() {
 		frag.Call("appendChild", b)
 	}
 	list.Call("appendChild", frag)
-	csv := audition.CSV(t.file, t.offset, t.cues, d.shots)
+	csv := audition.CSV(t.file, t.duration, t.offset, t.cues, d.shots)
 	blob := js.Global().Get("Blob").New([]any{csv}, map[string]any{"type": "text/csv;charset=utf-8"})
 	d.csvURL = js.Global().Get("URL").Call("createObjectURL", blob).String()
 	d.sheet.Set("download", "cue-sheet-"+t.name+".csv")
