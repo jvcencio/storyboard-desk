@@ -311,7 +311,7 @@ func TestWorkspaceGoClientAuditionDraft(t *testing.T) {
 	if !reflect.DeepEqual(before, storeHashes(t, s.path)) {
 		t.Fatal("preview or download changed storage")
 	}
-	run(click("[data-draft-form] button"), poll(`q('[data-song-draft]').open && draft().includes('Chorus')`))
+	run(click("[data-song-draft] [data-draft-form] button"), poll(`q('[data-song-draft]').open && draft().includes('Chorus')`))
 	var created ProjectDocument
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
 		projects, err := s.List()
